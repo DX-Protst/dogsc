@@ -54,6 +54,7 @@ public partial class MainWindow
         Right(trackMenu=Sky.Icon("keyboard","快捷键",()=>Settings(this,3),16,30));
         SetTool(TimelineTool.Select);ConfigureTracks();
         Rail.Picked+=PickObjectAt;
+        Rail.Many+=PickMany;
         Rail.Split+=(target,time)=>{PickObject(target,time);SplitSelected();};
         Rail.Moved+=EditTiming;
         Rail.Created+=CreateRange;
@@ -220,7 +221,7 @@ public partial class MainWindow
     private void TrackContext(Pick target,double time)
     {
         if(movie==null)return;
-        PickObject(target,time);
+        if(!batch.Contains(target))PickObject(target,time);
         var rows=new List<OptionRow>();
         if(target.Kind==SelectKind.Scene)
         {
@@ -232,11 +233,15 @@ public partial class MainWindow
         if(target.Kind!=SelectKind.None)
         {
             rows.AddRange([new("分割",SplitSelected,"scissors",BindingText(EditCommand.Split)),new("复制",CopyObject,"duplicate",BindingText(EditCommand.Copy)),
-                new("创建副本",DuplicateObject,"duplicate",BindingText(EditCommand.Duplicate)),
+                new("剪切",CutObject,"scissors",BindingText(EditCommand.Cut)),new("创建副本",DuplicateObject,"duplicate",BindingText(EditCommand.Duplicate)),
                 new("删除",()=>DeleteObject(this,new()),"trash",BindingText(EditCommand.Remove))]);
         }
-        rows.Add(new("粘贴",()=>PasteObject(targetTime:time),"paste",BindingText(EditCommand.Paste),Enabled:copiedItem!=null||copiedScene!=null||copiedCaption!=null||copiedHint!=null));
-        if(Selected!=null)rows.Add(new("只粘贴属性",()=>PasteObject(true),"sliders",BindingText(EditCommand.PasteAttributes),Enabled:copiedItem?.Kind==Selected.Kind));
+        rows.Add(new("粘贴",()=>PasteObject(targetTime:time),"paste",BindingText(EditCommand.Paste),Enabled:copiedBatch!=null||copiedItem!=null||copiedScene!=null||copiedCaption!=null||copiedHint!=null));
+        int count=Applicable().Length;
+        rows.Add(new("粘贴属性…",()=>PasteAttributes(),"sliders",BindingText(EditCommand.PasteAttributes),Enabled:count>0));
+        if(target.Kind==SelectKind.Scene&&copiedScene!=null)
+            rows.Add(new("仅粘贴…",()=>Options(toolPlus!,sceneGroups.Select(g=>new OptionRow(g.Title,()=>PasteAttributes(g.Value),"sliders",$"{count} 段")),274,true),
+                "paste",count>0?$"{count} 段":"没有可用目标",Enabled:count>0));
         rows.Add(new("在此添加",()=>AddMenu(toolPlus!),"plus"));
         var context=new ContextMenu{FontFamily=Sky.Family,FontSize=13,Background=Sky.Ink("Sheet"),Foreground=Sky.Ink("Ink")};
         foreach(var row in rows)

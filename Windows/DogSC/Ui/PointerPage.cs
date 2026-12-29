@@ -119,16 +119,60 @@ public partial class MainWindow
         Help("仅保留支持的快捷操作和输入活动时间。遇到密码或无法确认的输入区域时暂停提示。");
         if(!movie.Scenes.Any(s=>s.Edit.HintBlocks.Length>0))Help("没有按键记录。当前项目无法添加真实敲击提示或打字声。");
     }
+    private void AllCaptionStyles()
+    {
+        Deselect();Inspect(Pane.Caption);
+    }
     private void CaptionStylePage()
     {
-        var v=movie!.View;var s=v.Caption;
-        void Style(Func<CaptionStyle,CaptionStyle> f,string? merge=null)=>Global(v=>v with{Caption=f(v.Caption)},merge);
-        Check("显示字幕",v.ShowCaptions,b=>Global(a=>a with{ShowCaptions=b}));
-        TitleLine("全部字幕的样式");
+        if(movie==null)return;
+        if(picked.Kind==SelectKind.Caption&&picked.Index<movie.Subtitles().Length)
+        {
+            TitleLine($"第 {picked.Index+1} 条字幕的样式");
+            CaptionStyles([picked.Index]);
+        }
+        else
+        {
+            Check("显示字幕",movie.View.ShowCaptions,b=>Global(a=>a with{ShowCaptions=b}));
+            TitleLine("全部字幕的样式");
+            CaptionStyles([]);
+        }
+    }
+    private void CaptionStyles(int[] indices)
+    {
+        if(movie==null)return;
+        var all=indices.Length==0;
+        var cues=movie.Subtitles();
+        var v=all?movie.View:cues[indices[0]].Appearance?.Apply(movie.View)??movie.View;
+        var s=v.Caption;
+        void Change(Func<Layout,Layout> f,string? merge=null)
+        {
+            if(all){Global(f,merge);return;}
+            var lines=movie.Subtitles();
+            foreach(int n in indices)if(n<lines.Length)
+            {
+                var value=lines[n].Appearance?.Apply(movie.View)??movie.View;
+                lines[n]=lines[n] with{Appearance=SubtitleAppearance.From(f(value))};
+            }
+            captions=lines;
+            ApplyBatch(movie.WithSubtitles(lines),Targets,merge,"已更新所选字幕样式。");
+        }
+        if(!all)
+        {
+            var reset=Sky.Button("恢复跟随全片",()=>
+            {
+                var lines=movie.Subtitles();
+                foreach(int n in indices)lines[n]=lines[n] with{Appearance=null};
+                ApplyBatch(movie.WithSubtitles(lines),Targets,null,"字幕已恢复跟随全片。");
+            },"Tool","refresh",14);
+            reset.IsEnabled=indices.Any(n=>cues[n].Appearance!=null);
+            Append(reset);
+        }
+        void Style(Func<CaptionStyle,CaptionStyle> f,string? merge=null)=>Change(v=>v with{Caption=f(v.Caption)},merge);
         FontControl(s.Family,s.Bold,f=>Style(a=>a with{Family=f}),b=>Style(a=>a with{Bold=b}));
-        Append(Swatch("文字颜色",v.CaptionColor,x=>Global(a=>a with{CaptionColor=x},"captionColor")));
-        Value("字号",v.CaptionSize*100,1.5,16,3,x=>Global(a=>a with {CaptionSize=x/100},"captionSize"),"%",1);
-        Percent("底框",v.CaptionBox?s.Alpha:0,1,x=>Global(a=>a with {CaptionBox=x>0,Caption=a.Caption with {Alpha=x}},"captionAlpha"));
+        Append(Swatch("文字颜色",v.CaptionColor,x=>Change(a=>a with{CaptionColor=x},"captionColor")));
+        Value("字号",v.CaptionSize*100,1.5,16,3,x=>Change(a=>a with {CaptionSize=x/100},"captionSize"),"%",1);
+        Percent("底框",v.CaptionBox?s.Alpha:0,1,x=>Change(a=>a with {CaptionBox=x>0,Caption=a.Caption with {Alpha=x}},"captionAlpha"));
         Percent("离底部",s.Margin,.05,x=>Style(a=>a with {Margin=x},"captionMargin"),0,.9);
         Animation[] modes=[Animation.None,Animation.Fade,Animation.Rise,Animation.Pop,Animation.Type];
         Append(Sky.Segments(["无","淡入","上浮","弹出","打字"],Array.IndexOf(modes,s.Entrance),i=>Style(a=>a with{Entrance=modes[i]}),30).Space(0,4,0,5));

@@ -77,8 +77,17 @@ public partial class MainWindow
     }
     private void ExportVideo(object sender,RoutedEventArgs e)=>ShowExport(false);
     private void OnlyAudio(object sender,RoutedEventArgs e)=>ShowExport(true);
-    internal ExportScope? SelectionScope=>movie==null?null:Rail.Range is {Length:>.0001} range?ExportScope.At(movie,range):
-        picked.Kind==SelectKind.Scene&&picked.Index<movie.Scenes.Length?new(picked.Index,picked.Index):null;
+    internal ExportScope? SelectionScope
+    {
+        get
+        {
+            if(movie==null)return null;
+            if(Rail.Range is {Length:>.0001} range)return ExportScope.At(movie,range);
+            var selected=Targets.Where(p=>p.Kind==SelectKind.Scene).Select(p=>p.Index).Distinct().Order().ToArray();
+            if(selected.Length==0||selected[^1]>=movie.Scenes.Length||selected[^1]-selected[0]+1!=selected.Length)return null;
+            return new(selected[0],selected[^1]);
+        }
+    }
     private void ExportSelection()
     {
         if(SelectionScope is not {} scope){Notify("先选中主轨片段，按住 Shift 可连续选择多段。");return;}

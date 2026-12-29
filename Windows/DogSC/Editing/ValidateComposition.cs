@@ -41,7 +41,11 @@ internal static partial class ProjectFile
             ||a.Start is <0 or >86400||a.End>86400||a.End<a.Start))
             throw new InvalidDataException("工程轨道或素材库参数无效。");
         foreach(var scene in movie.Scenes)
+        {
             if(scene.Edit.Style!=null)ValidateOptions(scene.Edit.Style.Apply(movie.View),movie.Sound);
+            foreach(var appearance in scene.Edit.Captions.Select(c=>c.Appearance).OfType<SubtitleAppearance>().Distinct())
+                ValidateOptions(appearance.Apply(movie.View),movie.Sound);
+        }
         foreach(var e in movie.Items)
         {
             var t=e.Title;var l=e.Lens;var a=e.Audio;var f=e.Transition;

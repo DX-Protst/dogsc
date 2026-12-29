@@ -5,7 +5,7 @@ namespace DogSC.Windows;
 
 public sealed partial class TimelineView
 {
-    private enum Drag { None,Seek,Range,Pan,Overview,Trim,Create,Scroll }
+    private enum Drag { None,Seek,Range,Pan,Overview,Trim,Create,Scroll,RulerPress,Marquee }
     private Drag drag;
     private Point press;
     private double initial,originalView,originalVertical;
@@ -52,7 +52,7 @@ public sealed partial class TimelineView
     }
     private double Snap(double t)
     {
-        if(!Magnet||Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)||film==null)return t;
+        if(!Magnet||(Keyboard.Modifiers&(ModifierKeys.Alt|ModifierKeys.Control))!=0||film==null)return t;
         double nearest=t,distance=7/Pps;
         void Try(double point)
         {
@@ -82,7 +82,7 @@ public sealed partial class TimelineView
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         if(film==null)return;
-        Focus();press=e.GetPosition(this);e.Handled=true;
+        Focus();press=e.GetPosition(this);e.Handled=true;pressMods=Keyboard.Modifiers;
         originRow=RowAt(press);originPart=ItemAt(originRow,press.X);
         originalView=ViewStart;originalVertical=vertical;
         initial=Time(press.X);changed=false;hover=null;
@@ -112,32 +112,30 @@ public sealed partial class TimelineView
             if(Zoom<=1)SeekRequested?.Invoke(initial);
         }
         else if(press.X>ActualWidth-8&&MaxVertical>0)drag=Drag.Scroll;
-        else if(Tool==TimelineTool.Hand)drag=Drag.Pan;
-        else if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-        {
-            if(originPart?.Pick.Kind==SelectKind.Scene&&selection.Kind==SelectKind.Scene&&
-                selection.Index>=0&&selection.Index<film.Scenes.Length)
-            {
-                var span=new ExportScope(Math.Min(selection.Index,originPart.Pick.Index),
-                    Math.Max(selection.Index,originPart.Pick.Index)).Times(film);
-                SetSelection(span);SeekRequested?.Invoke(span.Start);return;
-            }
-            drag=Drag.Range;initial=Snap(initial);SetSelection(new(initial,initial));
-        }
         else if(press.Y<Ruler)
         {
-            foreach(var (mark,index) in film.Markers().Select((x,i)=>(x.Marker,i)))
-                if(Math.Abs(X(mark.Time)-press.X)<6)
-                {Picked?.Invoke(new(SelectKind.Mark,index),mark.Time);return;}
+            if(press.Y<MarkHeight&&TryMarker(press,e.ClickCount))return;
             if(e.ClickCount==2){BookmarkRequested?.Invoke(initial);return;}
-            drag=Drag.Seek;ClearSelection();SeekRequested?.Invoke(Snap(initial));
+            if(Math.Abs(press.X-X(position))<=6)drag=Drag.Seek;
+            else if(press.Y<MarkHeight)drag=Drag.Marquee;
+            else drag=Drag.RulerPress;
+        }
+        else if(Tool==TimelineTool.Hand)drag=Drag.Pan;
+        else if(originPart!=null&&originRow!=null&&(pressMods&(ModifierKeys.Control|ModifierKeys.Shift))!=0&&
+            !(pressMods==ModifierKeys.Control&&Handle(originPart,press.X)==TrimMode.Rate))
+        {
+            SelectMore(originRow,originPart);return;
+        }
+        else if(pressMods==ModifierKeys.Shift)
+        {
+            drag=Drag.Range;initial=Snap(initial);SetSelection(new(initial,initial));
         }
         else if(originRow!=null&&film.Tracks.CanEdit(originRow.Lane))
         {
             if(originPart!=null)
             {
                 mode=Handle(originPart,press.X);
-                if(Tool==TimelineTool.Blade||Keyboard.Modifiers==ModifierKeys.Alt)
+                if(Tool==TimelineTool.Blade||pressMods==ModifierKeys.Alt)
                 {Split?.Invoke(originPart.Pick,initial);return;}
                 if(e.ClickCount==2&&originRow.Lane==Lane.Picture&&mode!=TrimMode.Move)
                 {Merge?.Invoke(originPart.Pick.Index+(mode==TrimMode.Right?1:0));return;}
@@ -146,6 +144,7 @@ public sealed partial class TimelineView
             }
             else if(originRow.Lane is Lane.Zoom or Lane.Tilt or Lane.Effect or Lane.Title or Lane.Caption)
             {
+                if(selection.Kind!=SelectKind.None&&e.ClickCount==1){Picked?.Invoke(default,initial);return;}
                 if(e.ClickCount==2&&originRow.Lane==Lane.Caption){CaptionRequested?.Invoke(initial);return;}
                 drag=Drag.Create;initial=Snap(initial);
             }
@@ -174,8 +173,17 @@ public sealed partial class TimelineView
         if(!IsMouseCaptured||e.LeftButton!=MouseButtonState.Pressed)return;
         if((press-p).Length>2)changed=true;
         if(!changed)return;
+        if(drag==Drag.RulerPress)
+        {
+            if((press-p).Length<4)return;
+            drag=p.Y-press.Y>Math.Abs(p.X-press.X)?Drag.Marquee:Drag.Seek;
+        }
         switch(drag)
         {
+            case Drag.Marquee:
+                lasso=new Rect(press,new Point(Math.Clamp(p.X,Left,ActualWidth),Math.Clamp(p.Y,0,Bottom)));
+                highlighted=Marquee(lasso.Value);
+                break;
             case Drag.Seek:SeekRequested?.Invoke(Snap(time));break;
             case Drag.Range:
                 time=Snap(time);SetSelection(new(Math.Min(initial,time),Math.Max(initial,time)));break;
@@ -208,7 +216,18 @@ public sealed partial class TimelineView
     {
         if(drag==Drag.None)return;
         var operation=drag;var next=proposal;var part=originPart;var row=originRow;
+        var boxed=highlighted;
         EndDrag();ReleaseMouseCapture();e.Handled=true;
+        if(operation==Drag.Marquee&&changed)
+        {
+            Many?.Invoke(boxed,boxed.FirstOrDefault());return;
+        }
+        if(operation==Drag.RulerPress||operation==Drag.Marquee||operation==Drag.Seek&&!changed)
+        {
+            if(selection.Kind!=SelectKind.Key&&operation!=Drag.Seek)Picked?.Invoke(default,Snap(initial));
+            else SeekRequested?.Invoke(Snap(initial));
+            return;
+        }
         if(operation==Drag.Create&&row!=null)
         {
             if(next is {Length:>.035} r)Created?.Invoke(row.Lane,r);
@@ -223,6 +242,7 @@ public sealed partial class TimelineView
     }
     private void EndDrag()
     {
+        lasso=null;highlighted=[];
         proposal=null;originRow=null;originPart=null;drag=Drag.None;InvalidateVisual();
     }
     protected override void OnLostMouseCapture(MouseEventArgs e){if(drag!=Drag.None)EndDrag();}

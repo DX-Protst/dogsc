@@ -219,7 +219,10 @@ internal static class UiChecks
         for(int i=0;i<pixels.Length;i+=4)if(pixels[i+1]>165&&pixels[i+2]<100)colorful++;
         Check(colorful>pixels.Length/150,"missing content in preview");
         editor.Seek(2.5);
-        Click(editor.PlayButton);await Task.Delay(1150);Click(editor.PlayButton);
+        Click(editor.PlayButton);
+        await WaitFor(()=>editor.VirtualFrame,"enter freeze");
+        await WaitFor(()=>!editor.VirtualFrame&&editor.Player.Position.TotalSeconds>2.7,"resume after freeze");
+        Click(editor.PlayButton);
         Check(!editor.VirtualFrame&&editor.Player.Position.TotalSeconds>2.7,"play through freeze");
         await editor.LoadVideoAsync(project);
         await WaitFor(()=>editor.Transport.IsEnabled,"editor reload");
@@ -229,9 +232,13 @@ internal static class UiChecks
         SaveLayout(editor,Path.Combine(output,"compact.png"));
         editor.Seek(2.65);
         Click(editor.PlayButton);
-        await Task.Delay(1250);
+        await WaitFor(()=>editor.Transport.IsEnabled&&editor.Player.Source?.LocalPath==file&&editor.Player.Position.TotalSeconds>.1,
+            "resume after changing media");
+        Click(editor.PlayButton);
         Check(editor.Player.Source.LocalPath==file && editor.Player.Position.TotalSeconds>.1,
             "preview did not cross a source boundary");
+        editor.Width=1460;editor.Height=946;
+        await BatchTests.RunAsync(editor,folder,output);
         editor.Close();
         Console.WriteLine("PASS WPF editing: startup, multi-source playback, split/delete, undo/redo, project reopen, inspectors and export settings");
     }

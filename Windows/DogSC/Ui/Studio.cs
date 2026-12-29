@@ -155,7 +155,7 @@ public partial class MainWindow
             case DrawerPage.Media:MediaShelf();break;
             case DrawerPage.Titles:TitleShelf();break;
             case DrawerPage.Subtitles:
-                ShelfTools.Children.Add(Sky.Icon("sliders","全部字幕的样式",()=>Inspect(Pane.Caption),16,28));
+                ShelfTools.Children.Add(Sky.Icon("sliders","全部字幕的样式",AllCaptionStyles,16,28));
                 break;
             case DrawerPage.Music:MusicShelf();break;
             case DrawerPage.Assistant:AssistantShelf();break;
@@ -164,6 +164,7 @@ public partial class MainWindow
 
     private void ResetStudio()
     {
+        ForgetMany();
         picked=default;pane=Pane.Canvas;
         assets.Clear();inProgress.Clear();
         SpeechOptions.Visibility=Visibility.Collapsed;
@@ -278,7 +279,7 @@ public partial class MainWindow
             new("用 AI 生成字幕",()=>{SpeechOptions.Visibility=Visible(SpeechOptions.Visibility!=Visibility.Visible);},"sparkle"),
             new("导入 SRT…",()=>ImportCaptions(this,new()),"folder"),
             new("导出 SRT…",()=>SaveCaptions(this,new()),"download",Enabled:captions.Length>0),
-            new("全部字幕的样式",()=>Inspect(Pane.Caption),"sliders"),
+            new("全部字幕的样式",AllCaptionStyles,"sliders"),
             new("清空字幕",()=>{if(movie!=null&&MayReplaceCaptions())ReplaceCues([],"已清空字幕。");},"trash",Enabled:captions.Length>0)
         ],244);
     }

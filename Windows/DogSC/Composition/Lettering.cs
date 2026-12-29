@@ -105,8 +105,9 @@ internal sealed partial class FrameComposer
     {
         var cues=scene.Edit.Captions.Where(a=>a.Covers(instant)).ToArray();
         if(cues.Length==0)return;
-        var s=view.Caption;
-        float size=(float)(Height*view.CaptionSize);
+        var style=cues[0].Appearance?.Apply(view)??view;
+        var s=style.Caption;
+        float size=(float)(Height*style.CaptionSize);
         using var main=Font(s.Family,size,s.Bold);
         using var second=Font(s.Family,size*(float)s.TranslationSize,s.Bold);
         var lines=new List<(string Text,SKFont Font,SKColor Color)>();
@@ -120,7 +121,7 @@ internal sealed partial class FrameComposer
             {
                 var font=i==0?main:second;
                 foreach(string text in Wrap(parts[i],font,(float)(Width*s.Width)-size*.7f).Take(15))
-                    lines.Add((text,font,Color(i==0?view.CaptionColor:s.SecondColor)));
+                    lines.Add((text,font,Color(i==0?style.CaptionColor:s.SecondColor)));
             }
         }
         if(lines.Count==0)return;
@@ -134,7 +135,7 @@ internal sealed partial class FrameComposer
         float a=Animated(c,s.Entrance,SceneCamera.Ease(k,Timing.Ease),box);
         using var layer=Paint(SKColors.White.WithAlpha(Alpha(a)));
         if(a<1)c.SaveLayer(layer);
-        if(view.CaptionBox&&s.Alpha>0)
+        if(style.CaptionBox&&s.Alpha>0)
         {
             using var fill=Paint(Color(s.Fill,s.Alpha));float r=(float)s.Radius*unit;c.DrawRoundRect(box,r,r,fill);
         }

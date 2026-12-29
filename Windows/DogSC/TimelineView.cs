@@ -9,7 +9,7 @@ namespace DogSC.Windows;
 /// trim handles, snapping and insert indicators. No edit is committed before the drag ends.</summary>
 public sealed partial class TimelineView:FrameworkElement
 {
-    private const double Ruler=31,Overview=24;
+    private const double MarkHeight=18,Ruler=45,Overview=24;
     private sealed record Segment(Pick Pick,double Start,double End,string Label,Element? Element=null,string? Path=null);
     private sealed record Row(Lane Lane,string Name,string Icon,double Height,List<Segment> Parts,int Layer=0);
     private readonly List<Row> rows=[];
@@ -79,7 +79,7 @@ public sealed partial class TimelineView:FrameworkElement
     internal void Update(Movie movie,bool reset)
     {
         film=movie;length=movie.Length;
-        if(reset){ViewStart=vertical=0;Zoom=1;samples.Clear();waveDuration.Clear();posters.Clear();Collapsed.Clear();Forced.Clear();selection=default;}
+        if(reset){group.Clear();ViewStart=vertical=0;Zoom=1;samples.Clear();waveDuration.Clear();posters.Clear();Collapsed.Clear();Forced.Clear();selection=default;}
         Zoom=Math.Clamp(Zoom,1,MaximumZoom);
         ViewStart=Math.Clamp(ViewStart,0,Math.Max(0,length-ViewDuration));
         BuildTracks();
@@ -263,7 +263,7 @@ public sealed partial class TimelineView:FrameworkElement
         {
             double x=X(m.Time);
             if(x<Left||x>ActualWidth)continue;
-            Icon(g,"bookmark",x,20,14,"Accent");Line(g,x,Ruler,x,Bottom,"Accent",.7);
+            Icon(g,"bookmark",x,9,14,"Accent");
         }
         if(Range is {} range)
         {
@@ -278,23 +278,24 @@ public sealed partial class TimelineView:FrameworkElement
             string tip=$"{next.Length:0.00}s";
             Text(g,tip,x+6,top+6,"Accent",11,120,true,true);
         }
+        if(lasso is {} rectangle)g.DrawRoundedRectangle(Wash,new Pen(B("Accent"),1),rectangle,3,3);
         if(insertion is double at)Line(g,X(at),0,X(at),Bottom,"Accent",3);
         if(hover is double v&&Skim)Line(g,X(v),Ruler,X(v),Bottom,"Mark",.85);
-        double head=X(position);Line(g,head,11,head,Bottom,"FocusInk",1.6);
-        g.DrawRoundedRectangle(B("FocusInk"),null,new(head-6,4,12,11),2,2);
+        double head=X(position);Line(g,head,MarkHeight+11,head,Bottom,"FocusInk",1.6);
+        g.DrawRoundedRectangle(B("FocusInk"),null,new(head-6,MarkHeight+3,12,11),2,2);
         var marker=new StreamGeometry();
-        using(var shape=marker.Open()){shape.BeginFigure(new(head-6,13),true,true);shape.LineTo(new(head+6,13),true,false);shape.LineTo(new(head,21),true,false);}
+        using(var shape=marker.Open()){shape.BeginFigure(new(head-6,MarkHeight+12),true,true);shape.LineTo(new(head+6,MarkHeight+12),true,false);shape.LineTo(new(head,MarkHeight+19),true,false);}
         g.DrawGeometry(B("FocusInk"),null,marker);
-        g.DrawEllipse(B("Sheet"),null,new(head,10),2.1,2.1);
+        g.DrawEllipse(B("Sheet"),null,new(head,MarkHeight+9),2.1,2.1);
         g.Pop();
         DrawOverview(g);
     }
 
     private void DrawRuler(DrawingContext g)
     {
-        Icon(g,"layers",19,15,15);
-        if(headers){Text(g,"轨道",32,8,"Muted");Icon(g,"chevronLeft",88,15,12);}
-        Line(g,Left,0,Left,Ruler);Line(g,0,Ruler,ActualWidth,Ruler);
+        Icon(g,"layers",19,30,15);
+        if(headers){Text(g,"轨道",32,23,"Muted");Icon(g,"chevronLeft",88,30,12);}
+        Line(g,Left,MarkHeight,Left,Ruler);Line(g,0,Ruler,ActualWidth,Ruler);
         double[] steps=[1d/60,1d/30,.05,.1,.2,.5,1,2,5,10,15,30,60,120,300,600,1200,1800,3600,7200,14400,86400];
         double step=steps.FirstOrDefault(s=>s*Pps>=96);
         if(step==0)step=Math.Max(1,ViewDuration/8);
@@ -308,7 +309,7 @@ public sealed partial class TimelineView:FrameworkElement
             {
                 string format=length>=3600?@"hh\:mm\:ss":step>=1?@"mm\:ss":@"mm\:ss\.ff";
                 string label=TimeSpan.FromSeconds(Math.Max(0,t+.00001)).ToString(format);
-                Text(g,label,Math.Min(x+3,ActualWidth-label.Length*6.5-9),8,"Muted",10.7,88,true);
+                Text(g,label,Math.Min(x+3,ActualWidth-label.Length*6.5-9),22,"Muted",10.7,88,true);
             }
         }
     }
@@ -321,7 +322,7 @@ public sealed partial class TimelineView:FrameworkElement
         if(w<=0||end<Left)return;
         var rect=new Rect(x,y,w,h);
         var geometry=new RectangleGeometry(rect,6,6);
-        bool selected=selection==part.Pick;
+        bool selected=lasso!=null?highlighted.Contains(part.Pick):selection==part.Pick||group.Contains(part.Pick);
         g.PushClip(geometry);
         g.DrawRectangle(B(selected?"Wash":row.Lane is Lane.Zoom or Lane.Tilt?"Well":"Hot"),null,rect);
         bool audio=row.Lane is Lane.Music or Lane.Audio or Lane.Narration;
@@ -398,7 +399,7 @@ public sealed partial class TimelineView:FrameworkElement
         if(selected)
         {
             g.DrawRoundedRectangle(null,new Pen(B("Accent"),2),rect,6,6);
-            foreach(double left in new[]{x,end-6})
+            foreach(double left in w<36?new[]{x-5,end}:new[]{x,end-6})
             {
                 g.DrawRoundedRectangle(B("Accent"),null,new(left,y,5,h),2,2);
                 for(int i=-1;i<=1;i++)g.DrawEllipse(Brushes.White,null,new(left+2.5,y+h/2+i*3),.65,.65);

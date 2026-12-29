@@ -55,7 +55,7 @@ internal sealed record Cut(double In, double Out, double Speed, double Volume, C
                 .Select(h=>h with { Start=Math.Max(begin,h.Start),End=Math.Min(end,h.End) }).ToArray(),
             Added = Added.Where(p => p.Time >= begin && p.Time < end).ToArray(),
             Captions = Captions.Where(c => c.Start < end && c.End > begin)
-                .Select(c => new Subtitle(Math.Max(begin,c.Start), Math.Min(end,c.End),c.Text)).ToArray(),
+                .Select(c => c with{Start=Math.Max(begin,c.Start), End=Math.Min(end,c.End)}).ToArray(),
             Markers = Markers.Where(m => m.Time >= begin && m.Time < end).ToArray()
         };
     }
@@ -201,9 +201,9 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
         {
             foreach (var cue in scene.Edit.Captions)
             {
-                var mapped = new Subtitle(offset + scene.Edit.ToLocal(cue.Start),
-                    offset + scene.Edit.ToLocal(cue.End), cue.Text);
-                if (list.Count > 0 && list[^1].Text == mapped.Text && Math.Abs(list[^1].End - mapped.Start) < .001)
+                var mapped = cue with {Start=offset + scene.Edit.ToLocal(cue.Start),
+                    End=offset + scene.Edit.ToLocal(cue.End)};
+                if (list.Count > 0 && list[^1].Text == mapped.Text && list[^1].Appearance==mapped.Appearance && Math.Abs(list[^1].End - mapped.Start) < .001)
                     list[^1] = list[^1] with { End = mapped.End };
                 else list.Add(mapped);
             }
@@ -227,7 +227,7 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
             {
                 var item = cues[i];
                 double a = scene.Edit.ToSource(item.Start-offset), b = scene.Edit.ToSource(item.End-offset);
-                if (b > a + 1e-6) local.Add(new(a, b, item.Text));
+                if (b > a + 1e-6) local.Add(item with{Start=a,End=b});
             }
             scenes.Add(scene with { Edit = scene.Edit with { Captions = local.ToArray() } });
             offset += scene.Length;

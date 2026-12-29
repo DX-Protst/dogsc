@@ -11,6 +11,7 @@ public partial class MainWindow
 {
     private Element? copiedItem;
     private Scene? copiedScene;
+    private EditBundle? copiedBatch;
     private Subtitle? copiedCaption;
     private HintBlock? copiedHint;
     private double pasteAt=-1;
@@ -88,6 +89,7 @@ public partial class MainWindow
     }
     private void Deselect()
     {
+        ForgetMany();
         picked=default;pane=Pane.Canvas;Rail.Choose(default);
         CaptionEdit.Visibility=Visibility.Collapsed;
         Rail.ClearSelection();
@@ -96,6 +98,7 @@ public partial class MainWindow
     internal void PickObject(Pick target,double? seek=null)
     {
         if(movie==null||!Idle)return;
+        ForgetMany();
         Pause();
         Rail.ClearSelection();picked=target;
         if(seek!=null)Seek(seek.Value);
@@ -161,6 +164,7 @@ public partial class MainWindow
     private void DeleteObject(object sender,RoutedEventArgs e)
     {
         if(movie==null||!Idle)return;
+        if(batch.Length>1){RemoveMany();return;}
         if(Rail.Range!=null){DeleteClip(sender,e);return;}
         if(!CanChange())return;
         var sel=picked;
@@ -273,12 +277,20 @@ public partial class MainWindow
             int split=Math.Clamp((int)Math.Round(count*(position-span.Start)/span.Length),1,count-1);
             if(char.IsLowSurrogate(c.Text[split]))split--;
             if(split<=0||string.IsNullOrWhiteSpace(c.Text[..split])||string.IsNullOrWhiteSpace(c.Text[split..]))return;
-            Apply(UpdateCaption(movie,picked,[new(c.Start,position,c.Text[..split]),new(position,c.End,c.Text[split..])]),position,"已分割字幕。");
+            Apply(UpdateCaption(movie,picked,[c with{End=position,Text=c.Text[..split]},c with{Start=position,Text=c.Text[split..]}]),position,"已分割字幕。");
         }
     }
     private void CopyObject()
     {
         if(movie==null)return;
+        copiedBatch=null;
+        if(batch.Length>1)
+        {
+            copiedBatch=EditBundle.Capture(movie,batch);
+            clipboardView=null;copiedScene=null;copiedItem=null;copiedCaption=null;copiedHint=null;
+            Notify($"已复制 {batch.Length} 项。");return;
+        }
+        clipboardView=movie.StyleAt(picked.Kind==SelectKind.Scene?picked.Index:cursor.Index);
         copiedItem=Selected;copiedScene=null;copiedCaption=null;copiedHint=null;
         if(picked.Kind is SelectKind.Scene or SelectKind.None)copiedScene=picked.Kind==SelectKind.Scene?movie.Scenes[picked.Index]:Current;
         else if(picked.Kind==SelectKind.Caption)copiedCaption=captions[picked.Index];
@@ -287,23 +299,15 @@ public partial class MainWindow
     }
     private void PasteObject(bool attributes=false,double? targetTime=null)
     {
-        if(movie==null||!CanChange())return;
+        if(movie==null)return;
         var t=Math.Clamp(targetTime??(pasteAt>=0?pasteAt:position),0,movie.Length);
-        if(attributes)
-        {
-            if(copiedItem!=null&&Selected?.Kind==copiedItem.Kind)
-                AdjustElement(e=>copiedItem with {Start=e.Start,End=e.End,File=e.File,SourceIn=e.SourceIn,Layer=e.Layer,
-                    Title=copiedItem.Title with {Text=e.Title.Text,Secondary=e.Title.Secondary}});
-            else if(copiedScene!=null)
-                AdjustCut(c=>c with {Style=copiedScene.Edit.Style??SceneStyle.From(movie.View),Volume=copiedScene.Edit.Volume});
-            else Notify("请先复制同类片段。");
-            return;
-        }
+        if(attributes){PasteAttributes();return;}
+        if(copiedBatch!=null){Change(m=>copiedBatch.Insert(m,t),t,"已粘贴所选片段。");return;}
         if(copiedScene!=null){picked=default;Apply(movie.Insert(t,copiedScene),t,"已粘贴画面片段。");return;}
         if(t>=movie.Length-.016){Notify("请在时间线内粘贴。");return;}
         if(copiedItem!=null)AddItem(copiedItem.Shift(t-copiedItem.Start) with {End=Math.Min(movie.Length,t+copiedItem.Length)});
         else if(copiedCaption is {} c)
-            Apply(movie.WithSubtitles([..captions,new(t,Math.Min(movie.Length,t+c.End-c.Start),c.Text)]),t,"已粘贴字幕。");
+            Apply(movie.WithSubtitles([..captions,c with {Start=t,End=Math.Min(movie.Length,t+c.End-c.Start)}]),t,"已粘贴字幕。");
         else if(copiedHint is {} h)
         {
             var loc=movie.Locate(t);var cut=movie.Scenes[loc.Index].Edit;
@@ -313,22 +317,31 @@ public partial class MainWindow
     private void DuplicateObject()
     {
         if(movie==null||!CanChange())return;
-        if(picked.Kind is SelectKind.Scene or SelectKind.None){Duplicate(this,new());return;}
+        if(batch.Length>1)
+        {
+            var content=EditBundle.Capture(movie,batch);
+            Change(m=>content.Insert(m,content.End),content.End,"已在选区后制作副本。");return;
+        }
+        if(picked.Kind is SelectKind.Scene or SelectKind.None)
+        {
+            int index=picked.Kind==SelectKind.Scene?picked.Index:cursor.Index;
+            Change(m=>m.Duplicate(index),movie.Start(index)+movie.Scenes[index].Length,"已制作副本。");return;
+        }
         if(TimingOf(movie,picked) is not {} span)return;
-        var prior=(copiedScene,copiedItem,copiedCaption,copiedHint);
+        var prior=(copiedScene,copiedItem,copiedCaption,copiedHint,clipboardView,copiedBatch);
         CopyObject();
         try{PasteObject(targetTime:span.End<movie.Length-.15?span.End:Math.Max(0,Math.Min(span.Start+.16,movie.Length-.15)));}
-        finally{(copiedScene,copiedItem,copiedCaption,copiedHint)=prior;}
+        finally{(copiedScene,copiedItem,copiedCaption,copiedHint,clipboardView,copiedBatch)=prior;}
     }
     private void CutObject()
     {
         if(movie==null||!CanChange())return;
-        var prior=(copiedScene,copiedItem,copiedCaption,copiedHint);
+        var prior=(copiedScene,copiedItem,copiedCaption,copiedHint,clipboardView,copiedBatch);
         var old=movie;var selection=picked;var before=pane;
         CopyObject();DeleteObject(this,new());
         if(movie==old)
         {
-            (copiedScene,copiedItem,copiedCaption,copiedHint)=prior;
+            (copiedScene,copiedItem,copiedCaption,copiedHint,clipboardView,copiedBatch)=prior;
             picked=selection;pane=before;RefreshSelection();
         }
     }

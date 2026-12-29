@@ -88,6 +88,7 @@ public partial class MainWindow
         if(pane==Pane.Hint&&(picked.Kind!=SelectKind.Key||picked.Scene>=movie.Scenes.Length||
             picked.Index>=movie.Scenes[picked.Scene].Edit.HintBlocks.Length))pane=Pane.Canvas;
         InspectorBody.Children.Clear();InspectorTools.Children.Clear();
+        if(batch.Length>1){BatchInspect();return;}
         InspectorBack.Visibility=Visible(pane!=Pane.Canvas);
         InspectorTitle.Text=PageTitles[(int)pane];
         if(pane!=Pane.Caption)CaptionEdit.Visibility=Visibility.Collapsed;

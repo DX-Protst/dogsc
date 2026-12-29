@@ -19,8 +19,11 @@ public partial class MainWindow
     private void SyncCaptions()
     {
         if(movie==null)return;
+        var previous=editingCue>=0&&editingCue<captions.Length?captions[editingCue]:(Subtitle?)null;
         captions=movie.Subtitles();
         CaptionList.ItemsSource=captions.Select(c=>new CaptionItem($"{Stamp(c.Start)} – {Stamp(c.End)}",c.Text)).ToArray();
+        if(previous is {} before&&picked.Kind==SelectKind.Caption&&picked.Index==editingCue&&editingCue<captions.Length&&
+            before with {Appearance=null}==captions[editingCue] with{Appearance=null})return;
         editingCue=-1;
         CaptionEdit.Visibility=Visibility.Collapsed;
     }
@@ -100,6 +103,7 @@ public partial class MainWindow
 
     private void EditCue(int index, Subtitle cue)
     {
+        ForgetMany();
         picked=index<0?default:new(SelectKind.Caption,index);
         Inspect(Pane.Caption);
         editingCue=index;
@@ -143,7 +147,8 @@ public partial class MainWindow
         }
         string text=CueText.Text.Trim().ReplaceLineEndings("\n");
         if(!string.IsNullOrWhiteSpace(SecondText.Text))text+="\n"+SecondText.Text.Trim().ReplaceLineEndings("\n");
-        var updated=captions.Where((_,i)=>i!=editingCue).Append(new(start,Math.Min(movie.Length,end),text));
+        var appearance=editingCue>=0&&editingCue<captions.Length?captions[editingCue].Appearance:null;
+        var updated=captions.Where((_,i)=>i!=editingCue).Append(new(start,Math.Min(movie.Length,end),text,appearance));
         Apply(movie.WithSubtitles(updated),start+.001,"字幕已更新。");
     }
 

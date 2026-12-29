@@ -85,6 +85,7 @@ public partial class MainWindow
             return;
         }
         Pause();
+        if(!retainingPicks&&batch.Length>1){ForgetMany();picked=default;pane=Pane.Canvas;}
         if (merge==null || mergeKey!=merge || Environment.TickCount64-lastEdit>700)
         {
             undo.Add((movie,position));
@@ -115,7 +116,7 @@ public partial class MainWindow
         var locks=movie.Tracks.Locked;
         (movie,double at)=from[^1];
         movie=movie with {Tracks=movie.Tracks with {Locked=locks}};
-        picked=default;pane=Pane.Canvas;Rail.Choose(default);
+        ForgetMany();picked=default;pane=Pane.Canvas;Rail.Choose(default);
         from.RemoveAt(from.Count-1);
         RefreshMovie(at,false);
         Notify(text);
@@ -177,6 +178,7 @@ public partial class MainWindow
         if (e.Key==Key.Escape && CancelButton.Visibility==Visibility.Visible) { CancelAction(sender,e); e.Handled=true; return; }
         if (!Idle || Keyboard.FocusedElement is TextBoxBase or ComboBox or ComboBoxItem) return;
         if(LessonKey(e))return;
+        if(e.Key==Key.Escape&&Rail.CancelDrag()){e.Handled=true;return;}
         if(e.Key==Key.D0&&Keyboard.Modifiers==ModifierKeys.Control){RestartLessons();e.Handled=true;return;}
         if(previewOnly&&e.Key==Key.Escape){FullPreview();e.Handled=true;return;}
         if(e.Key==Key.Escape&&audition!=null){CloseAssetPreview();e.Handled=true;return;}
