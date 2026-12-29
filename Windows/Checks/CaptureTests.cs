@@ -110,6 +110,9 @@ internal static class CaptureTests
             60, false, EncoderKind.Automatic);
         foreach(var format in new[]{FormatKind.H264,FormatKind.Hevc,FormatKind.ProRes})
         {
+        window.BackColor=Color.Navy;
+        window.Refresh();
+        await Task.Delay(100);
         config=config with {Codec=format,Fps=format==FormatKind.ProRes?30:60};
         var encoder = await CaptureRun.ProbeAsync(config,tools,default);
         var files = new TakeFiles(folder,3+(int)format);
