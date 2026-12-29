@@ -1,181 +1,363 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace DogSC.Windows;
 
 public partial class MainWindow
 {
-    private bool ready, playing;
-    private double position;
+    private readonly AuxAudio sysPreview=new(), micPreview=new(), extraPreview=new();
+    private readonly Dictionary<string,string> proxies=new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> peaksStarted=new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim peakLimit=new(1);
+    private DirectoryInfo? previewFolder;
+    private string? activePath,pipPath;
+    private bool ready,playing,pipReady,pipPlaying;
+    private double? auditionEnd;
+    private double ignorePlayerUntil;
+    private ZoomPlan plan=ZoomPlan.Create([],0);
+    private ClickPoint[] points=[];
+    private string? lastCaption;
+    private double previewWidth,previewHeight;
 
-    private static string Stamp(double seconds) =>
-        TimeSpan.FromSeconds(seconds).ToString(seconds >= 3600 ? @"hh\:mm\:ss\.ff" : @"mm\:ss\.ff");
-
-    private void VideoReady(object sender, RoutedEventArgs e)
+    private void StartPeaks()
     {
-        ready = true;
-        Transport.IsEnabled = phase == Phase.Idle;
-        Seek(position);
+        if(movie==null)return;
+        foreach(var clip in movie.Scenes.Select(s=>s.Source.Video).Distinct())
+            if (clip.HasAudio && peaksStarted.Add(clip.Path)) _=ReadPeakAsync(clip,lifetime.Token);
     }
 
-    private void VideoEnded(object sender, RoutedEventArgs e)
+    private async Task ReadPeakAsync(Clip clip,CancellationToken token)
     {
+        try
+        {
+            await peakLimit.WaitAsync(token);
+            try
+            {
+                var wave=await Tools.WaveformAsync(clip,token);
+                if(!token.IsCancellationRequested && peaksStarted.Contains(clip.Path)) Rail.SetWave(clip.Path,wave);
+            }
+            finally {peakLimit.Release();}
+        }
+        catch (OperationCanceledException) {}
+        catch (Exception) {peaksStarted.Remove(clip.Path);}
+    }
+
+    private void ClosePlayers()
+    {
+        ready=pipReady=pipPlaying=playing=false;
+        activePath=pipPath=null;
+        Player.Close();Player.Source=null;
+        Pip.Close();Pip.Source=null;
+        sysPreview.Close();micPreview.Close();extraPreview.Close();
+        peaksStarted.Clear();
+    }
+
+    private void ShutdownPlayback()
+    {
+        ClosePlayers();
+        if(previewFolder!=null)MediaTools.ClearScratch(previewFolder);
+    }
+
+    private void VideoReady(object sender,RoutedEventArgs e)
+    {
+        if (movie==null || Player.Source==null) return;
+        ready=true;
+        LoadingFrame.Visibility=Visibility.Collapsed;
+        Transport.IsEnabled=true;
+        Seek(position,true);
+    }
+
+    private void VideoEnded(object sender,RoutedEventArgs e)
+    {
+        if (movie==null || !playing || !ready) return;
+        if (MediaClock.Now<ignorePlayerUntil && Player.Position.TotalSeconds+0.05<movie.Scenes[cursor.Index].Edit.Out) return;
+        AdvanceScene();
+    }
+
+    private async void VideoFailed(object sender,ExceptionRoutedEventArgs e)
+    {
+        if (movie==null || activePath==null || lifetime.IsCancellationRequested) return;
+        string failed=activePath;
         Pause();
-        Seek(cut.End);
+        ready=false; Transport.IsEnabled=false;
+        LoadingFrame.Visibility=Visibility.Visible;
+        if(proxies.ContainsKey(failed))
+        {
+            LoadingMessage.Text="此视频无法预览。可尝试重新编码为标准 H.264 MP4。";
+            Notify(LoadingMessage.Text);
+            return;
+        }
+        LoadingMessage.Text="Windows 无法直接解码，正在建立兼容预览…";
+        try
+        {
+            previewFolder??=Directory.CreateTempSubdirectory("dogsc-preview-");
+            string file=Path.Combine(previewFolder.FullName,Guid.NewGuid().ToString("N")+".mp4");
+            proxies[failed]=file;
+            await Tools.ProxyAsync(failed,file,lifetime.Token);
+            if (activePath==failed && !lifetime.IsCancellationRequested)
+            {
+                activePath=null;
+                Seek(position,true);
+                Notify("已建立兼容预览，导出仍使用原始文件。");
+            }
+        }
+        catch (Exception ex)
+        {
+            if (activePath!=failed) return;
+            LoadingMessage.Text="预览转码失败。请检查原始视频格式。";
+            Notify(ex.Message);
+        }
     }
 
-    private void VideoFailed(object sender, ExceptionRoutedEventArgs e)
+    private void PipOpened(object sender,RoutedEventArgs e)
     {
-        ready = playing = Transport.IsEnabled = false;
-        PlayButton.Content = "\uE768";
-        Notify("Windows 无法预览此视频。仍可用时间线定位并导出 H.264，再打开导出的视频。");
+        if (movie==null || Pip.Source==null)return;
+        pipReady=true;
+        FitPreview();
+        SyncAux(true);
     }
 
-    private void Play(object sender, RoutedEventArgs e)
+    private void PipFailed(object sender, ExceptionRoutedEventArgs e)
     {
-        if (!ready || clip == null) return;
-        if (playing) { Pause(); return; }
-        if (position < cut.Start || position >= cut.End - 0.5 / clip.Fps) Seek(cut.Start);
-        playing = true;
-        Player.Play();
-        PlayButton.Content = "\uE769";
+        pipReady=false;
+        PipBorder.Visibility=Visibility.Collapsed;
+        Notify("无法预览画中画文件，请检查视频格式。");
+    }
+
+    private void Play(object sender,RoutedEventArgs e)
+    {
+        if(!ready || movie==null || !Idle)return;
+        if(playing){Pause();return;}
+        if(position>=movie.Length-.01)Seek(0);
+        if(Rail.Range is { } selected)
+        {
+            if(position<selected.Start || position>=selected.End-.01)Seek(selected.Start);
+            auditionEnd=selected.End;
+        }
+        StartPlayback();
+    }
+
+    private void StartPlayback()
+    {
+        playing=true;
+        PlayButton.Content="\uE769";
+        if(ready){Player.Play();SyncAux(true);}
     }
 
     private void Pause()
     {
-        if (!playing) return;
-        playing = false;
-        Player.Pause();
-        PlayButton.Content = "\uE768";
+        auditionEnd=null;
+        playing=false;
+        if(ready)Player.Pause();
+        if(pipPlaying)Pip.Pause();
+        pipPlaying=false;
+        sysPreview.Pause();micPreview.Pause();extraPreview.Pause();
+        PlayButton.Content="\uE768";
     }
 
-    private void Seek(double time)
+    private void AdvanceScene()
     {
-        if (clip == null) return;
-        position = Math.Clamp(time, 0, clip.Duration);
-        if (ready)
-            Player.Position = TimeSpan.FromSeconds(Math.Min(position, Math.Max(0, clip.Duration - 0.5 / clip.Fps)));
+        if(movie==null)return;
+        if(cursor.Index+1>=movie.Scenes.Length)
+        {
+            Pause();Seek(movie.Length);return;
+        }
+        double next=cursor.Offset+movie.Scenes[cursor.Index].Length;
+        if (auditionEnd is double end && end<=next+.001) {Pause();Seek(end);return;}
+        Seek(next,true);
+    }
+
+    internal void Seek(double time,bool refresh=false)
+    {
+        if(movie==null)return;
+        position=Math.Clamp(time,0,movie.Length);
+        var old=cursor.Index;
+        cursor=movie.Locate(position);
+        Scene scene=movie.Scenes[cursor.Index];
+        var file=scene.Source.Video;
+        bool loading=activePath!=file.Path;
+        if(loading)
+        {
+            ready=false;
+            Transport.IsEnabled=false;
+            activePath=file.Path;
+            LoadingMessage.Text="正在加载画面…";
+            LoadingFrame.Visibility=Visibility.Visible;
+            Player.Close();
+            Player.IsMuted=true;
+            Player.Source=new Uri(proxies.GetValueOrDefault(file.Path,file.Path));
+            Player.Play();
+            Player.Pause();
+        }
+        if(old!=cursor.Index || refresh || loading)
+        {
+            points=scene.Clicks();
+            plan=ZoomPlan.Create(points,scene.Length,movie.View.Zoom);
+            lastCaption=null;
+            SyncSelectedScene();
+            FitPreview();
+        }
+        if(ready)
+        {
+            Player.SpeedRatio=scene.Edit.Speed;
+            double end=Math.Max(scene.Edit.In,scene.Edit.Out-.5/file.Fps);
+            Player.Position=TimeSpan.FromSeconds(Math.Min(cursor.Source,end));
+            ignorePlayerUntil=MediaClock.Now+.055;
+            if(playing)Player.Play();
+        }
+        SyncAux(true);
         UpdateHead();
     }
 
-    private void PreviousFrame(object sender, RoutedEventArgs e) => Step(-1);
-    private void NextFrame(object sender, RoutedEventArgs e) => Step(1);
+    private void SyncAux(bool force)
+    {
+        if(movie==null)return;
+        var scene=movie.Scenes[cursor.Index];
+        var edit=scene.Edit;
+        var source=scene.Source;
+        var mix=movie.Sound;
+        double volume=mix.Mute?0:edit.Volume;
+        bool run=ready && playing;
+        Player.IsMuted=!ready || source.HasSeparateAudio || mix.Mute;
+        Player.Volume=Math.Clamp(volume*mix.SystemVolume,0,1);
+        sysPreview.Sync(source.SystemAudio,cursor.Source,edit.Speed,volume*mix.SystemVolume,run,force);
+        micPreview.Sync(source.Microphone,cursor.Source-mix.MicDelay,edit.Speed,volume*mix.MicVolume,run,force);
+        extraPreview.Sync(mix.ExtraAudio,position-mix.ExtraStart,1,mix.Mute?0:mix.ExtraVolume,run,force);
+        string? file=movie.View.Camera ? movie.View.Overlay??source.Camera:null;
+        if(file!=pipPath)
+        {
+            pipPath=file;pipReady=pipPlaying=false;
+            Pip.Close(); Pip.Source=null;
+            if (file!=null)
+            {
+                Pip.Source=new Uri(file);
+                Pip.Play();Pip.Pause();
+            }
+        }
+        double t=movie.View.Overlay==null ? cursor.Source-source.CameraOffset : position;
+        bool show=pipReady && file!=null && t>=0 &&
+            (!Pip.NaturalDuration.HasTimeSpan || t<Pip.NaturalDuration.TimeSpan.TotalSeconds);
+        PipBorder.Visibility=Visible(show);
+        if(!show){if(pipPlaying)Pip.Pause();pipPlaying=false;return;}
+        if(force || (run && (!pipPlaying || Math.Abs(Pip.Position.TotalSeconds-t)>.12)))
+            Pip.Position=TimeSpan.FromSeconds(t);
+        Pip.SpeedRatio=movie.View.Overlay==null?edit.Speed:1;
+        if(run && !pipPlaying)Pip.Play();
+        else if(!run && pipPlaying)Pip.Pause();
+        pipPlaying=run;
+    }
 
+    private void Tick(object? sender, EventArgs e)
+    {
+        if (phase is Phase.Recording or Phase.Paused) { RecordingTick();return; }
+        if (!playing || !ready || movie==null || MediaClock.Now<ignorePlayerUntil) return;
+        var edit=movie.Scenes[cursor.Index].Edit;
+        double source=Player.Position.TotalSeconds;
+        double local=Math.Clamp(edit.ToLocal(source),0,edit.Length);
+        if(auditionEnd is double end && cursor.Offset+local>=end)
+        {
+            Pause();Seek(end);return;
+        }
+        if(source>=edit.Out-1e-5){AdvanceScene();return;}
+        position=cursor.Offset+local;
+        cursor=cursor with {Source=source,Local=local};
+        SyncAux(false);
+        UpdateHead();
+    }
+
+    private void PreviousFrame(object sender,RoutedEventArgs e)=>Step(-1);
+    private void NextFrame(object sender,RoutedEventArgs e)=>Step(1);
     private void Step(int direction)
     {
-        if (clip == null) return;
+        if(movie==null)return;
         Pause();
-        Seek(position + (double)direction / clip.Fps);
+        Seek(position+(double)direction/movie.Scenes[cursor.Index].Source.Video.Fps);
     }
 
     private void ResizeStage(object sender, SizeChangedEventArgs e) => FitPreview();
+    private static SolidColorBrush Hex(string text) => new((Color)ColorConverter.ConvertFromString("#"+text));
+
     private void FitPreview()
     {
-        if (clip == null || Stage.ActualHeight < 1 || Stage.ActualWidth < 1) return;
-        double fit = Math.Min(Stage.ActualWidth / clip.Width, Stage.ActualHeight / clip.Height);
-        Viewport.Width = Player.Width = fit * clip.Width;
-        Viewport.Height = Player.Height = fit * clip.Height;
+        if(movie==null || Stage.ActualWidth<1 || Stage.ActualHeight<1)return;
+        var first=movie.Scenes[0].Source.Video;
+        var clip=movie.Scenes[cursor.Index].Source.Video;
+        var view=movie.View;
+        double fit=Math.Min(Stage.ActualWidth/first.Width,Stage.ActualHeight/first.Height);
+        previewWidth=MovieCanvas.Width=first.Width*fit;
+        previewHeight=MovieCanvas.Height=first.Height*fit;
+        MovieCanvas.Background=Hex(view.Background);
+        double imageFit=Math.Min(previewWidth/clip.Width,previewHeight/clip.Height)*(1-2*view.Inset);
+        Viewport.Width=Player.Width=clip.Width*imageFit;
+        Viewport.Height=Player.Height=clip.Height*imageFit;
+        double font=previewHeight*view.CaptionSize;
+        CaptionLine.FontSize=Math.Max(7,font);
+        CaptionLine.Foreground=Hex(view.CaptionColor);
+        CaptionBox.MaxWidth=previewWidth*.9;
+        CaptionBox.Margin=new Thickness(0,0,0,previewHeight/16);
+        CaptionBox.Background=view.CaptionBox?new SolidColorBrush(Color.FromArgb(147,10,10,10)):Brushes.Transparent;
+        if(pipReady && Pip.NaturalVideoWidth>0 && Pip.NaturalVideoHeight>0)
+        {
+            double scale=Math.Min(previewWidth*view.CameraWidth/Pip.NaturalVideoWidth,
+                previewHeight*.72/Pip.NaturalVideoHeight);
+            double border=Math.Max(1,Math.Min(previewWidth,previewHeight)*.002);
+            PipBorder.BorderThickness=new Thickness(border);
+            PipBorder.Width=Pip.NaturalVideoWidth*scale+2*border;
+            PipBorder.Height=Pip.NaturalVideoHeight*scale+2*border;
+            PipBorder.Margin=new Thickness(Math.Min(previewWidth,previewHeight)*.04);
+            PipBorder.HorizontalAlignment=view.CameraCorner is Corner.TopLeft or Corner.BottomLeft ? HorizontalAlignment.Left:HorizontalAlignment.Right;
+            PipBorder.VerticalAlignment=view.CameraCorner is Corner.TopLeft or Corner.TopRight?VerticalAlignment.Top:VerticalAlignment.Bottom;
+            Pip.RenderTransform=new ScaleTransform(view.Mirror?-1:1,1);
+        }
         UpdateHead();
     }
 
     private void UpdateHead()
     {
-        if (clip == null) return;
-        Playhead.Text = Stamp(position);
-        Needle.Margin = new Thickness(Math.Max(0, Rail.ActualWidth - 2) * position / clip.Duration, 0, 0, 0);
-        var view = plan.At(position - cut.Start);
-        Camera.Matrix = new Matrix(view.Scale, 0, 0, view.Scale,
-            (0.5 - view.Scale * view.X) * Viewport.Width, (0.5 - view.Scale * view.Y) * Viewport.Height);
-    }
-
-    private void StartSeek(object sender, MouseButtonEventArgs e)
-    {
-        Pause();
-        Rail.CaptureMouse();
-        DragSeek(sender, e);
-    }
-
-    private void DragSeek(object sender, MouseEventArgs e)
-    {
-        if (Rail.IsMouseCaptured && clip != null)
-            Seek(clip.Duration * e.GetPosition(Rail).X / Rail.ActualWidth);
-    }
-
-    private void EndSeek(object sender, MouseButtonEventArgs e) => Rail.ReleaseMouseCapture();
-
-    private void TrimStart(object sender, RoutedEventArgs e) => SetRange(new(position, cut.End));
-    private void TrimEnd(object sender, RoutedEventArgs e) => SetRange(new(cut.Start, position));
-    private void ResetCut(object sender, RoutedEventArgs e) => SetRange(new(0, clip?.Duration ?? 0));
-
-    private void SetRange(EditRange range)
-    {
-        if (clip == null) return;
-        Pause();
-        if (!range.IsValid(clip)) { Notify("终点必须晚于起点，至少保留一帧。"); return; }
-        cut = range;
-        Replan();
-        Notify("蓝色范围将导出为新视频。原片保持不变。");
-    }
-
-    private void AddFocus(object sender, MouseButtonEventArgs e)
-    {
-        if (!ready || clip == null || phase != Phase.Idle) return;
-        if (position < cut.Start || position >= cut.End) { Notify("请先将播放头移到蓝色范围内。"); return; }
-        Pause();
-        // WPF translates the click back through the current camera transform.
-        Point p = e.GetPosition(Player);
-        clicks.Add(new(position, Math.Clamp(p.X / Player.ActualWidth, 0, 1), Math.Clamp(p.Y / Player.ActualHeight, 0, 1)));
-        Replan();
-        Notify(scale > 1 ? "已添加焦点。播放可查看运镜效果，Ctrl+Z 可撤销。" : "已添加焦点。选择缩放倍率即可查看效果。");
-    }
-
-    private void UndoPoint(object sender, RoutedEventArgs e)
-    {
-        if (clicks.Count <= originalClicks) return;
-        clicks.RemoveAt(clicks.Count - 1);
-        Replan();
-        Notify("已撤销最近添加的焦点。");
-    }
-
-    private void ScaleChanged(object sender, RoutedEventArgs e)
-    {
-        scale = double.Parse((string)((RadioButton)sender).Tag, CultureInfo.InvariantCulture);
-        if (clip != null) Replan();
-    }
-
-    private void Replan()
-    {
-        plan = cut.Plan(clicks, scale);
-        Shots.Text = scale > 1 ? $"{plan.Count} 段运镜" : "已关闭";
-        UndoFocus.Visibility = clicks.Count > originalClicks ? Visibility.Visible : Visibility.Collapsed;
-        Selection.Text = $"{Stamp(cut.Start)}  –  {Stamp(cut.End)}    ·    {cut.Duration:0.00} 秒";
-        DrawRail();
-    }
-
-    private void ResizeRail(object sender, SizeChangedEventArgs e) => DrawRail();
-
-    private void DrawRail()
-    {
-        if (clip == null) return;
-        double factor = Rail.ActualWidth / clip.Duration;
-        Retained.Visibility = Visibility.Visible;
-        Retained.Margin = new Thickness(cut.Start * factor, 0, (clip.Duration - cut.End) * factor, 0);
-        Pins.Children.Clear();
-        // Limit the number of WPF elements to one per four logical pixels even on long recordings.
-        var positions = new HashSet<int>();
-        foreach (var click in clicks)
+        if(movie==null)return;
+        Playhead.Text=Stamp(position);
+        Rail.SetHead(position,cursor.Index,playing);
+        var view=plan.At(cursor.Local);
+        double w=Viewport.Width, h=Viewport.Height;
+        if(!double.IsFinite(w) || !double.IsFinite(h))return;
+        Camera.Matrix=new Matrix(view.Scale,0,0,view.Scale,(.5-view.X*view.Scale)*w,(.5-view.Y*view.Scale)*h);
+        Ring.Visibility=Visibility.Collapsed;
+        if(movie.View.ClickRings && points.Length>0)
         {
-            int x = (int)(click.Time * factor);
-            if (!positions.Add(x / 4)) continue;
-            var pin = new Rectangle { Width = 2, Height = 16, Fill = Brushes.CornflowerBlue };
-            Canvas.SetLeft(pin, x);
-            Canvas.SetTop(pin, 6);
-            Pins.Children.Add(pin);
+            int lo=0,hi=points.Length;
+            while(lo<hi){int mid=lo+(hi-lo)/2;if(points[mid].Time<=cursor.Local)lo=mid+1;else hi=mid;}
+            if(lo>0 && cursor.Local-points[lo-1].Time is >=0 and <.38)
+            {
+                var p=points[lo-1];
+                double size=Math.Max(10,h*.048);
+                Ring.Width=Ring.Height=size;
+                Ring.Opacity=Math.Clamp((.38-(cursor.Local-p.Time))/.23,0,1);
+                Canvas.SetLeft(Ring,w*p.X-size/2);Canvas.SetTop(Ring,h*p.Y-size/2);
+                Ring.Visibility=Visibility.Visible;
+            }
         }
-        UpdateHead();
+        var cues=movie.Scenes[cursor.Index].Edit.Captions;
+        string text=movie.View.ShowCaptions && cues.Length>0
+            ? string.Join("\n",cues.Where(c=>c.Covers(cursor.Source)).Select(c=>c.Text)):"";
+        if(text!=lastCaption)
+        {
+            lastCaption=text;
+            CaptionLine.Text=text;
+            CaptionBox.Visibility=Visible(text.Length>0);
+        }
+    }
+
+    private void AddFocus(object sender,MouseButtonEventArgs e)
+    {
+        if (!Idle || movie==null || !ready) return;
+        Pause();
+        var edit=movie.Scenes[cursor.Index].Edit;
+        if(cursor.Source>=edit.Out){Notify("请先将播放头移到片段内。");return;}
+        var p=e.GetPosition(Player);
+        var click=new ClickPoint(cursor.Source,Math.Clamp(p.X/Player.ActualWidth,0,1),Math.Clamp(p.Y/Player.ActualHeight,0,1));
+        var next=movie.Update(cursor.Index,edit with {Added=[.. edit.Added,click]});
+        Apply(next,position,movie.View.Zoom>1?"已添加运镜焦点。按空格预览，Ctrl + Z 撤销。":"已添加焦点。请在画面面板开启缩放。");
     }
 }

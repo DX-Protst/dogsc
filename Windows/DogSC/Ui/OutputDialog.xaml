@@ -1,0 +1,41 @@
+<Window x:Class="DogSC.Windows.OutputDialog" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="导出设置 · DogSC" Icon="/DogSC.Windows;component/DogSC.ico"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13"
+        Foreground="{StaticResource Ink}" Width="425" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="White">
+    <StackPanel Margin="24,19,24,23">
+        <TextBlock Text="导出成片" FontSize="20" FontWeight="SemiBold"/>
+        <TextBlock x:Name="Details" Style="{StaticResource Small}" Margin="0,5,0,22"/>
+        <DockPanel>
+            <TextBlock Width="100" Text="格式" VerticalAlignment="Center"/>
+            <ComboBox x:Name="Format" SelectionChanged="Refresh"/>
+        </DockPanel>
+        <StackPanel x:Name="VideoOptions">
+            <DockPanel Margin="0,13,0,0">
+                <TextBlock Width="100" Text="分辨率" VerticalAlignment="Center"/>
+                <ComboBox x:Name="Resolution" SelectionChanged="Refresh"/>
+            </DockPanel>
+            <DockPanel Margin="0,13,0,0">
+                <TextBlock Width="100" Text="帧率" VerticalAlignment="Center"/>
+                <ComboBox x:Name="Rate" SelectionChanged="Refresh"/>
+            </DockPanel>
+            <DockPanel Margin="0,13,0,0">
+                <TextBlock Width="100" Text="画质" VerticalAlignment="Center"/>
+                <ComboBox x:Name="Quality"/>
+            </DockPanel>
+            <DockPanel Margin="0,13,0,0">
+                <TextBlock Width="100" Text="编码器" VerticalAlignment="Center"/>
+                <ComboBox x:Name="Hardware"/>
+            </DockPanel>
+        </StackPanel>
+        <Border Background="#F2F6FD" CornerRadius="8" Margin="0,20,0,20" Padding="13">
+            <TextBlock Style="{StaticResource Hint}" Foreground="#354F7B" x:Name="Summary"/>
+        </Border>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button IsCancel="True" Content="取消" Width="76" Margin="0,0,10,0"/>
+            <Button IsDefault="True" Style="{StaticResource Primary}" Content="选择保存位置…" Click="Confirm"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

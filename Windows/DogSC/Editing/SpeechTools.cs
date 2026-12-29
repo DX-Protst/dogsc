@@ -83,16 +83,16 @@ internal sealed partial class MediaTools
         foreach (var cue in original)
         {
             while (first < translation.Length && translation[first].End <= cue.Start) first++;
-            double best = 0;
-            string? line = null;
+            var matches = new List<string>();
             for (int j=first; j<translation.Length && translation[j].Start<cue.End; j++)
             {
                 double overlap = Math.Min(cue.End,translation[j].End)-Math.Max(cue.Start,translation[j].Start);
-                if (overlap <= best) continue;
-                line = translation[j].Text;
-                best = overlap;
+                double shortest = Math.Min(cue.End-cue.Start,translation[j].End-translation[j].Start);
+                if (overlap <= 0 || overlap < .15*shortest) continue;
+                matches.Add(translation[j].Text);
             }
-            output.Add(line == null || line == cue.Text ? cue : cue with {Text = $"{cue.Text}\n{line}"});
+            string line = string.Join(' ',matches);
+            output.Add(line.Length == 0 || line == cue.Text ? cue : cue with {Text = $"{cue.Text}\n{line}"});
         }
         return output.ToArray();
     }

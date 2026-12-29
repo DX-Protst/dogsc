@@ -21,6 +21,10 @@ internal static class Program
             var temp = Directory.CreateTempSubdirectory("dogsc-win-check-");
             try
             {
+                if (Array.IndexOf(args,"--soak") is int soak && soak>=0)
+                    await SoakTests.RunAsync(temp.FullName,Math.Clamp(int.Parse(args[soak+1]),5,3600));
+                else if (!args.Contains("--ui-only"))
+                {
                 ZoomTests.Run();
                 MacClickTests.Run();
                 var rect = AreaSelector.Constrain(new Drawing.Rectangle(-1280, 0, 1280, 720),
@@ -39,8 +43,10 @@ internal static class Program
                     await CheckWindow(temp.FullName);
                     await CaptureTests.CheckHardware(temp.FullName);
                 }
+                }
+                if (args.Contains("--session")) await UiChecks.RecordingAsync(temp.FullName);
                 if (Array.IndexOf(args, "--preview") is int index && index >= 0)
-                    await CheckEditor(args[index + 1], temp.FullName);
+                    await UiChecks.EditorAsync(args[index + 1], temp.FullName);
                 exitCode = 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); }
@@ -91,46 +97,5 @@ internal static class Program
         if (sample.ExitCode != 0 || pixels.Length < 6 || pixels[2] - pixels[0] < 80 || pixels[^3] - pixels[^1] < 80)
             throw new Exception($"Unexpected capture pixels: {string.Join(',', pixels.Take(3))} / {string.Join(',', pixels.TakeLast(3))}");
         Console.WriteLine($"PASS dedicated-window capture and color changes, {video.Width}x{video.Height}, {video.Duration:F2} s");
-    }
-
-    private static async Task CheckEditor(string output, string folder)
-    {
-        Directory.CreateDirectory(output);
-        var editor = new MainWindow { ShowInTaskbar = false, ShowActivated = false, Left = -20000, Top = -20000,
-            WindowStartupLocation = WindowStartupLocation.Manual };
-        editor.Show();
-        await Task.Delay(300);
-        if (editor.RegisterShortcut())
-        {
-            editor.ReleaseShortcut();
-            if (!editor.RegisterShortcut()) throw new Exception("Stop shortcut was not released");
-            editor.ReleaseShortcut();
-            Console.WriteLine("PASS Ctrl+Shift+F9 registration and release");
-        }
-        else Console.WriteLine("SKIP Ctrl+Shift+F9 already in use");
-        SaveLayout(editor, Path.Combine(output, "home.png"));
-        var file = Directory.GetFiles(folder, "原始 30 fps.mp4", SearchOption.AllDirectories).Single();
-        await editor.LoadVideoAsync(file);
-        await Task.Delay(800);
-        if (!editor.ExportButton.IsEnabled || !editor.Transport.IsEnabled || editor.Shots.Text != "3 段运镜")
-            throw new InvalidOperationException($"Preview did not load: {editor.Status.Text}, {editor.Shots.Text}");
-        editor.PlayButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-        await Task.Delay(500);
-        if (editor.Player.Position.TotalSeconds <= 0) throw new Exception("Preview did not advance");
-        SaveLayout(editor, Path.Combine(output, "edit.png"));
-        editor.Close();
-        Console.WriteLine("PASS WPF editor startup, sidecar, playback and layout");
-    }
-
-    private static void SaveLayout(MainWindow window, string output)
-    {
-        window.UpdateLayout();
-        var root = (FrameworkElement)window.Content;
-        var target = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        target.Render(root);
-        var png = new PngBitmapEncoder();
-        png.Frames.Add(BitmapFrame.Create(target));
-        using var file = File.Create(output);
-        png.Save(file);
     }
 }

@@ -1,200 +1,290 @@
-using System.Drawing;
+using Microsoft.Win32;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Shell;
-using Screen = System.Windows.Forms.Screen;
-using Brushes = System.Windows.Media.Brushes;
+using Rectangle=System.Drawing.Rectangle;
+using Screen=System.Windows.Forms.Screen;
 
 namespace DogSC.Windows;
 
 public partial class MainWindow
 {
-    private const int StopKey = 1269;
-    private Screen[] screens = [];
-    private Rectangle bounds;
-    private ScreenRecording? recording;
-    private string take = "";
-    private WindowState restore;
+    private const int StopKey=1269, PauseKey=1270, MarkKey=1271;
     private nint handle;
-    private bool stopRequested;
-    private bool registered;
-    private bool displayChanged;
+    private bool registered, pauseKey, markKey, displayChanged, refreshInProgress;
+    private Screen[] screens=[];
+    private CaptureTarget? target;
+    private CaptureRequest? liveRequest;
+    private CaptureRun? run;
+    private RecordingBar? bar;
+    private WindowState restore;
+    private VideoEncoding liveCodec;
+    private string folder="", sessionFolder="", sessionProject="", targetName="";
+    private readonly List<RecordedTake> sessionTakes=[];
+    private TimeSpan beforePause;
+    private int partNumber;
+    private long nextDiskCheck;
+    private string? interruption;
+
+    private void SetupRecorder()
+    {
+        string parent=Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        if(string.IsNullOrWhiteSpace(parent))parent=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        SetRecordingFolder(Path.Combine(parent,"DogSC"));
+        EncoderSelect.ItemsSource=OutputDialog.Engines;
+        EncoderSelect.SelectedIndex=0;
+        RefreshDisplays();
+    }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        handle = new WindowInteropHelper(this).Handle;
+        handle=new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(handle)?.AddHook(WindowMessage);
     }
 
-    private nint WindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    private nint WindowMessage(nint hwnd,int message,nint key,nint data,ref bool handled)
     {
-        if (message == 0x0312 && registered && wParam == StopKey) // WM_HOTKEY
+        if(message==0x0312)
         {
-            handled = true;
-            if (phase == Phase.Recording) _ = StopRecordingAsync();
-            else if (phase == Phase.Preparing)
+            if(registered && key==StopKey)
             {
-                stopRequested = true;
-                cancel?.Cancel();
+                handled=true;
+                if(phase==Phase.Preparing)operation?.Cancel();
+                else if(phase is Phase.Recording or Phase.Paused) Dispatcher.InvokeAsync(()=>StopCapture(this,new()));
+            }
+            else if(pauseKey && key==PauseKey)
+            {
+                handled=true;
+                Dispatcher.InvokeAsync(()=>PauseCapture(this,new()));
+            }
+            else if(markKey && key==MarkKey)
+            {
+                handled=true;
+                Dispatcher.InvokeAsync(()=>MarkCapture(this,new()));
             }
         }
-        if (message == 0x007E) // WM_DISPLAYCHANGE: never silently expand a selected region
+        if(message==0x007E)
         {
-            displayChanged = true;
-            stopRequested = true;
-            if (phase == Phase.Preparing) cancel?.Cancel();
-            Dispatcher.InvokeAsync(async () =>
+            displayChanged=true;
+            if(phase==Phase.Preparing)operation?.Cancel();
+            Dispatcher.InvokeAsync(async ()=>
             {
-                if (phase == Phase.Recording) await StopRecordingAsync();
-                if (phase == Phase.Idle && displayChanged) RefreshDisplays();
+                if(phase is Phase.Recording or Phase.Paused)
+                {
+                    interruption="显示器布局发生变化，录制已停止。";
+                    await EndCaptureAsync(false);
+                }
+                if(phase==Phase.Idle && displayChanged)RefreshDisplays();
             });
         }
         return 0;
     }
 
-    private void RefreshDisplays()
-    {
-        bool initial = screens.Length == 0;
-        displayChanged = false;
-        screens = Screen.AllScreens.OrderByDescending(s => s.Primary).ToArray();
-        Displays.ItemsSource = screens.Select((s, i) =>
-            $"{(s.Primary ? "主屏幕" : $"屏幕 {i + 1}")}   ·   {s.Bounds.Width} × {s.Bounds.Height}").ToArray();
-        Displays.SelectedIndex = 0;
-        if (!initial)
-        {
-            bounds = Rectangle.Empty;
-            BoundsText.Text = "屏幕布局已变，请重新选择范围";
-            RecordButton.IsEnabled = false;
-            FullButton.Foreground = AreaButton.Foreground = Brushes.SlateGray;
-        }
-    }
-
-    private void SwitchDisplay(object sender, SelectionChangedEventArgs e)
-    {
-        if (Displays.SelectedIndex >= 0) FullDisplay(sender, e);
-    }
-
-    private void FullDisplay(object sender, RoutedEventArgs e)
-    {
-        if (Displays.SelectedIndex >= 0) SetBounds(screens[Displays.SelectedIndex].Bounds, true);
-    }
-
-    private void SelectRegion(object sender, RoutedEventArgs e)
-    {
-        if (Displays.SelectedIndex < 0) return;
-        Pause();
-        var overlay = new AreaSelector(screens[Displays.SelectedIndex].Bounds) { Owner = this };
-        if (overlay.ShowDialog() == true) SetBounds(overlay.Result, false);
-    }
-
-    private void SetBounds(Rectangle selected, bool full)
-    {
-        bounds = new(selected.X, selected.Y, selected.Width & ~1, selected.Height & ~1);
-        RecordButton.IsEnabled = phase == Phase.Idle && !bounds.IsEmpty;
-        BoundsText.Text = $"{(full ? "全屏" : "所选区域")}   ·   {bounds.Width} × {bounds.Height} px";
-        FullButton.Foreground = full ? (System.Windows.Media.Brush)FindResource("Accent") : Brushes.SlateGray;
-        AreaButton.Foreground = !full ? (System.Windows.Media.Brush)FindResource("Accent") : Brushes.SlateGray;
-    }
-
-    private async void ToggleRecording(object sender, RoutedEventArgs e)
-    {
-        if (phase == Phase.Recording) { await StopRecordingAsync(manual: true); return; }
-        if (phase != Phase.Idle) return;
-        Pause();
-        restore = WindowState;
-        stopRequested = false;
-        try
-        {
-            var tools = MediaTools.Find();
-            if (!Screen.AllScreens.Any(s => s.Bounds.Contains(bounds)) || bounds.Width < 2 || bounds.Height < 2)
-            {
-                RefreshDisplays();
-                throw new InvalidOperationException("屏幕布局已改变，请重新选择录制范围。");
-            }
-            int fps = Rate60.IsChecked == true ? 60 : 30;
-            take = Path.Combine(DogSC.Windows.Clip.RecordingsFolder(), $"DogSC-{DateTime.Now:yyyyMMdd-HHmmss-fff}.mp4");
-            if (!RegisterShortcut() && MessageBox.Show(this, "停止快捷键被占用。继续后，请从任务栏恢复 DogSC 并单击“停止录制”。",
-                "快捷键不可用", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
-
-            using var countdown = new CancellationTokenSource();
-            cancel = countdown;
-            SetPhase(Phase.Preparing, "", registered ? "Ctrl + Shift + F9 停止录制" : "从任务栏恢复窗口即可停止录制");
-            for (int i = 3; i > 0; i--)
-            {
-                Activity.Text = $"即将开始录制    {i}";
-                await Task.Delay(1000, countdown.Token);
-            }
-            cancel = null;
-            WindowState = WindowState.Minimized;
-            await Task.Delay(300);
-            if (stopRequested || closeRequested || displayChanged) return;
-            recording = await ScreenRecording.StartAsync(tools.FFmpeg, take, bounds.X, bounds.Y, bounds.Width, bounds.Height, fps, scale > 1);
-            TaskbarItemInfo = new TaskbarItemInfo { ProgressState = TaskbarItemProgressState.Error, ProgressValue = 1 };
-            SetPhase(Phase.Recording, "正在录制", registered ? "Ctrl + Shift + F9 停止录制" : "单击右侧按钮停止录制");
-            Notify(scale > 1 ? "正在录制画面和点击位置。" : "正在录制画面，点击记录已关闭。");
-            if (stopRequested || closeRequested) await StopRecordingAsync();
-        }
-        catch (OperationCanceledException) { Notify("录制已取消"); }
-        catch (Exception ex) { WindowState = restore; Problem(ex); }
-        finally
-        {
-            cancel = null;
-            if (phase == Phase.Preparing || phase == Phase.Idle)
-            {
-                ReleaseShortcut();
-                WindowState = restore;
-                SetPhase(Phase.Idle);
-            }
-        }
-    }
-
-    private async Task StopRecordingAsync(bool manual = false)
-    {
-        if (phase != Phase.Recording || recording == null) return;
-        SetPhase(Phase.Saving, "正在保存原片");
-        ReleaseShortcut();
-        TaskbarItemInfo = null;
-        var active = recording;
-        recording = null;
-        try
-        {
-            await using var lifetime = active;
-            var points = await active.StopAsync();
-            if (manual && points.Count > 0 && active.Elapsed.TotalSeconds - points[^1].Time < 0.45)
-            {
-                // Suppress only a click on our stop button, never a hotkey user's final edit.
-                var last = points[^1];
-                var p = RecordButton.PointFromScreen(new System.Windows.Point(
-                    bounds.Left + last.X * bounds.Width, bounds.Top + last.Y * bounds.Height));
-                if (new Rect(RecordButton.RenderSize).Contains(p)) points = points.SkipLast(1).ToArray();
-            }
-            WindowState = restore;
-            try { if (scale > 1) await DogSC.Windows.Clip.SaveClicksAsync(take, points); }
-            catch (Exception ex) { Problem(new IOException($"原片已保存，点击记录写入失败。{ex.Message}")); }
-            if (closeRequested) return;
-            Activate();
-            await LoadVideoAsync(take, points);
-        }
-        catch (Exception ex) { WindowState = restore; Problem(ex); }
-        finally { if (phase == Phase.Saving) SetPhase(Phase.Idle); }
-    }
-
     internal bool RegisterShortcut()
     {
-        // MOD_NOREPEAT | CTRL | SHIFT, F9. Release immediately after recording ends.
-        registered = registered || RegisterHotKey(handle, StopKey, 0x4006, 0x78);
+        registered=registered||RegisterHotKey(handle,StopKey,0x4006,0x78);
+        pauseKey=pauseKey||RegisterHotKey(handle,PauseKey,0x4006,0x79);
+        markKey=markKey||RegisterHotKey(handle,MarkKey,0x4003,0x4D);
         return registered;
     }
 
     internal void ReleaseShortcut()
     {
-        if (registered) UnregisterHotKey(handle, StopKey);
-        registered = false;
+        if(registered)UnregisterHotKey(handle,StopKey);
+        if(pauseKey)UnregisterHotKey(handle,PauseKey);
+        if(markKey)UnregisterHotKey(handle,MarkKey);
+        registered=pauseKey=markKey=false;
     }
 
-    [DllImport("user32.dll")] private static extern bool RegisterHotKey(nint window, int id, uint mods, uint key);
-    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint window, int id);
+    private void RefreshDisplays()
+    {
+        bool invalidate=displayChanged;
+        displayChanged=false;
+        screens=Screen.AllScreens.OrderByDescending(s=>s.Primary).ToArray();
+        Displays.ItemsSource=screens.Select((s,i)=>$"{(s.Primary?"主屏幕":$"屏幕 {i+1}")}    ·    {s.Bounds.Width} × {s.Bounds.Height}").ToArray();
+        Displays.SelectedIndex=0;
+        if(invalidate)
+        {
+            target=null;
+            FullMode.IsChecked=WindowMode.IsChecked=AreaMode.IsChecked=CameraMode.IsChecked=false;
+            BoundsText.Text="显示器布局已变，请重新选择范围。";
+            RecordButton.IsEnabled=false;
+        }
+    }
+
+    private async void RefreshInputs(object sender,RoutedEventArgs e)
+    {
+        try {await RefreshDevicesAsync();Notify("已刷新可用输入设备。");}
+        catch(Exception ex){Problem(ex);}
+    }
+
+    private async Task RefreshDevicesAsync()
+    {
+        if(refreshInProgress)return;
+        refreshInProgress=true;
+        RefreshDevices.IsEnabled=false;
+        try
+        {
+            foreach(var (box,system) in new[] {(SystemDevice,true),(MicDevice,false)})
+            {
+                string? previous=(box.SelectedItem as DeviceChoice)?.Id;
+                try
+                {
+                    var items=AudioDevices.List(system);
+                    box.ItemsSource=items;
+                    var selected=items.FirstOrDefault(s=>s.Id==previous);
+                    box.SelectedItem=selected??items[0];
+                    if(selected==null && !string.IsNullOrEmpty(previous))
+                    {
+                        if(system)SystemCheck.IsChecked=false;else MicCheck.IsChecked=false;
+                    }
+                    if(items.Count==1 && items[0].Name.StartsWith("默认") && !items[0].Name.Contains('·'))
+                    {
+                        if(system)SystemCheck.IsChecked=false;else MicCheck.IsChecked=false;
+                    }
+                }
+                catch(Exception ex)
+                {
+                    if(system) SystemCheck.IsChecked=false;else MicCheck.IsChecked=false;
+                    Notify("设备枚举失败。"+ex.Message);
+                }
+            }
+            string? camera=CamDevice.SelectedItem as string;
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            var cameras=await CaptureTarget.CamerasAsync(Tools,timeout.Token);
+            CamDevice.ItemsSource=cameras;
+            CamDevice.SelectedIndex=cameras.Contains(camera??"")?Array.IndexOf(cameras.ToArray(),camera):0;
+            if(camera!=null && !cameras.Contains(camera))CamCheck.IsChecked=false;
+            if(target?.IsCamera==true)UpdateTarget();
+        }
+        catch(OperationCanceledException){Notify("摄像头枚举超时，可稍后刷新。");}
+        finally {refreshInProgress=false;RefreshDevices.IsEnabled=true;}
+    }
+
+    private void SwitchDisplay(object sender,SelectionChangedEventArgs e)
+    {
+        if(Displays.SelectedIndex>=0)FullDisplay(sender,e);
+    }
+
+    private void FullDisplay(object sender,RoutedEventArgs e)
+    {
+        if(Displays.SelectedIndex<0)return;
+        var bounds=screens[Displays.SelectedIndex].Bounds;
+        target=new CaptureTarget(new Rectangle(bounds.X,bounds.Y,bounds.Width&~1,bounds.Height&~1));
+        targetName="整个屏幕";
+        UpdateTarget();
+    }
+
+    private void SelectRegion(object sender,RoutedEventArgs e)
+    {
+        if(Displays.SelectedIndex<0)return;
+        Pause();
+        var overlay=new AreaSelector(screens[Displays.SelectedIndex].Bounds){Owner=this};
+        if(overlay.ShowDialog()==true){target=new CaptureTarget(overlay.Result);targetName="所选区域";}
+        UpdateTarget();
+    }
+
+    private void SelectWindow(object sender,RoutedEventArgs e)
+    {
+        Pause();
+        try
+        {
+            var choice=new WindowPicker{Owner=this};
+            if(choice.ShowDialog()==true && choice.Target!=null)
+                UseWindow(choice.Target,choice.TargetName??"所选窗口");
+        }
+        catch(Exception ex){Problem(ex);}
+        UpdateTarget();
+    }
+
+    internal void UseWindow(CaptureTarget chosen,string name)
+    {
+        if(!chosen.IsWindow || chosen.CurrentBounds().IsEmpty)
+            throw new InvalidOperationException("录制目标窗口已关闭。");
+        target=chosen;
+        targetName=name;
+        UpdateTarget();
+    }
+
+    private void CameraOnly(object sender,RoutedEventArgs e)
+    {
+        target=new(default,Camera:"");
+        targetName="仅录摄像头";
+        UpdateTarget();
+    }
+
+    private void InputChanged(object sender,RoutedEventArgs e) => UpdateTarget();
+
+    private void UpdateTarget()
+    {
+        bool liveCamera=target?.IsCamera==true, window=target?.IsWindow==true;
+        bool area=target!=null && !liveCamera && !window && targetName=="所选区域";
+        FullMode.IsChecked=target!=null && !area && !window && !liveCamera;
+        AreaMode.IsChecked=area;WindowMode.IsChecked=window;CameraMode.IsChecked=liveCamera;
+        Displays.Visibility=Visible(!window&&!liveCamera);
+        if(!CamCheck.IsEnabled && !liveCamera)CamCheck.IsChecked=false;
+        CamCheck.IsEnabled=TrackClicks.IsEnabled=CursorOn.IsEnabled=!liveCamera;
+        if(liveCamera)CamCheck.IsChecked=true;
+        if(target==null){RecordButton.IsEnabled=false;return;}
+        RecordButton.IsEnabled=true;
+        string size=liveCamera ? "相机原生输入" : $"{target.Bounds.Width} × {target.Bounds.Height}";
+        BoundsText.Text=window?$"{size}   ·   {targetName}":$"{targetName}    ·    {size}";
+        BoundsText.ToolTip=BoundsText.Text;
+        WelcomeBadge.Text=$"{size}    ·    {(Rate60.IsChecked==true?60:30)} fps";
+    }
+
+    private void ChooseFolder(object sender,RoutedEventArgs e)
+    {
+        var dialog=new OpenFolderDialog{Title="选择保存录制文件的文件夹"};
+        if(Directory.Exists(folder))dialog.InitialDirectory=folder;
+        if(dialog.ShowDialog(this)!=true)return;
+        SetRecordingFolder(dialog.FolderName);
+    }
+
+    internal void SetRecordingFolder(string path)
+    {
+        folder=Path.GetFullPath(path);
+        string videos=Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        FolderName.Text=!string.IsNullOrEmpty(videos) && folder.Equals(Path.Combine(videos,"DogSC"),StringComparison.OrdinalIgnoreCase)
+            ? "视频  /  DogSC" : folder;
+        FolderName.ToolTip=folder;
+    }
+
+    private void ShowFolder(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});
+        }
+        catch(Exception ex){Problem(ex);}
+    }
+
+    internal CaptureRequest ReadInputs()
+    {
+        if(target==null || displayChanged)throw new InvalidOperationException("请重新选择录制范围。");
+        if(!target.IsWindow && !target.IsCamera && !Screen.AllScreens.Any(s=>s.Bounds.Contains(target.Bounds)))
+            throw new InvalidOperationException("屏幕布局已经变化，请重新选择范围。");
+        string? camera=CamCheck.IsChecked==true||target.IsCamera
+            ? CamDevice.SelectedItem as string??throw new InvalidOperationException("请选择摄像头，可以用右上角刷新按钮重新查找设备。"):null;
+        var current=target with {Cursor=CursorOn.IsChecked==true,Camera=target.IsCamera?camera:null};
+        if(current.IsWindow)
+        {
+            current=current with{Bounds=current.CurrentBounds()};
+            if(current.Bounds.Width<32||current.Bounds.Height<32)throw new InvalidOperationException("目标窗口不可用，请先还原它。");
+        }
+        string? Device(CheckBox toggle,ComboBox select) => toggle.IsChecked==true
+            ? (select.SelectedItem as DeviceChoice)?.Id??throw new InvalidOperationException("请先选择声音设备。"):null;
+        return new(current,Rate60.IsChecked==true?60:30,TrackClicks.IsChecked==true,
+            (EncoderKind)Math.Max(0,EncoderSelect.SelectedIndex),Device(SystemCheck,SystemDevice),Device(MicCheck,MicDevice),
+            target.IsCamera?null:camera);
+    }
+
+    [DllImport("user32.dll")] private static extern bool RegisterHotKey(nint window,int id,uint mods,uint key);
+    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint window,int id);
 }

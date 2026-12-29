@@ -14,6 +14,8 @@ internal static class SpeechTests
         Check(repeats.Length==1 && repeats[0].Range.Start==0, "retake detection");
         var translation = MediaTools.MatchTranslation([new(0,1,"蓝色")],[new(.1,1.1,"blue")]);
         Check(translation[0].Text=="蓝色\nblue","caption matching");
+        var many = MediaTools.MatchTranslation([new(0,3,"点击开始录制")],[new(0,1,"Click"),new(1,3,"Start recording")]);
+        Check(many[0].Text.EndsWith("Click Start recording"),"split translation lost");
         Console.WriteLine("PASS microphone-only pause analysis, repeat suggestions and bilingual cue matching");
         if (model == null) return;
         string speech=Path.Combine(folder,"本机语音测试.mp4");
