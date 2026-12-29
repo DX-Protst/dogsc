@@ -60,6 +60,19 @@ internal static class MotionAndAudioTests
         await ProjectFile.SaveAsync(film,project);
         var reopened=await ProjectFile.OpenAsync(project,tools);
         Check(reopened.Items[0]==edited&&reopened.Items[0].Html.Nodes[0].Text=="完成了","motion project");
+        var main=reopened.TransferToMain(0,0,null);
+        var mainPath=Path.Combine(root,"main-motion.dogscwin");
+        await ProjectFile.SaveAsync(main,mainPath);
+        var mainClip=await ProjectFile.OpenAsync(mainPath,tools);
+        Check(mainClip.Scenes.Length==2&&mainClip.PrimaryMotion(0)?.Html.Nodes.Single().Text=="完成了"&&
+            mainClip.Items.Length==0&&mainClip.HasHtml,"main-track HTML round trip");
+        var primaryPixels=await tools.ExactAsync(mainClip,mainClip.Locate(.3),640,360,default);
+        Check(primaryPixels[(251*640+218)*4+1]>240&&primaryPixels[0]<10,"CSS movement on primary card");
+        var splitMain=mainClip.Split(.2);
+        var offsetPixels=await tools.ExactAsync(splitMain,splitMain.Locate(.3),640,360,default);
+        Check(offsetPixels[(251*640+218)*4+1]>240,"HTML content keeps source time after split");
+        var raised=mainClip.TransferToOverlay(0,0,false);
+        Check(raised.Scenes.Length==1&&raised.Items.Single().Html.Nodes[0].Text=="完成了","motion returned to overlay");
         var watch=Stopwatch.StartNew();
         await tools.RenderAsync(reopened,new(Encoder:EncoderKind.Software),output,null,default);
         var raw=await FF("-i",output,"-an","-pix_fmt","rgb24","-f","rawvideo","pipe:1");

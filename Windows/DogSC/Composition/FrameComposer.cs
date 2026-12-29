@@ -28,6 +28,7 @@ internal sealed partial class FrameComposer : IDisposable
         offset=movie.Start(index);
         elements=movie.ActiveElements(offset,offset+scene.Length).Where(x=>!x.AudioOnly&&!x.IsLens).ToArray();
         pictureVisible=movie.Tracks.Visible(Lane.Picture);
+        if(pictureVisible&&movie.PrimaryMotion(index) is {} motion)elements=[motion,..elements];
         Motion=new(movie,index);
         Width=width;Height=height;
         unit=Math.Min(width,height)/1080f;

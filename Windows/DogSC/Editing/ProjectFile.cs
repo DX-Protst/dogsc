@@ -30,10 +30,13 @@ internal static partial class ProjectFile
         if (movie.Files.Contains(path, StringComparer.OrdinalIgnoreCase))
             throw new IOException("工程不能覆盖素材。");
         string folder = Path.GetDirectoryName(path)!;
-        string? Relative(string? file) => file == null ? null : Soundtrack.Reference(file)??Path.GetRelativePath(folder,file);
+        string? Relative(string? file) => file == null ? null : Soundtrack.Reference(file)??SolidFrame.Reference(file)??Path.GetRelativePath(folder,file);
         ValidateComposition(movie);
-        Cut RelativeCut(Cut cut)=>cut.Style is {} style?cut with {Style=style with
-            {Decor=style.Decor with {Picture=Relative(style.Decor.Picture)}}}:cut;
+        Cut RelativeCut(Cut cut)=>cut with
+        {
+            Style=cut.Style is {} style?style with {Decor=style.Decor with {Picture=Relative(style.Decor.Picture)}}:null,
+            Motion=cut.Motion is {} item?item with {File=Relative(item.File)}:null
+        };
         var sources = movie.Scenes.Select(s => s.Source).Distinct().ToArray();
         var manifest = new Manifest(1, sources.Select(source => new Media(Relative(source.Video.Path)!,
                 source.Clicks, Relative(source.SystemAudio), Relative(source.Microphone), Relative(source.Camera),
@@ -88,6 +91,7 @@ internal static partial class ProjectFile
         {
             if (item == null) return null;
             if(audio&&Soundtrack.Resolve(item) is {} bundled)return bundled;
+            if(!audio&&!html&&SolidFrame.Resolve(item) is {} frame)return frame;
             if (item.Length is < 1 or > 32767 || item.Contains('\0') ||
                 item.StartsWith('\\') || item.StartsWith('/') || item.Contains("://", StringComparison.Ordinal))
                 throw new InvalidDataException("工程应引用本机素材。");
@@ -124,6 +128,12 @@ internal static partial class ProjectFile
                 throw new InvalidDataException("片段缺少素材。");
             var media = assets[segment.Media];
             var cut = segment.Edit;
+            if(cut.Motion is {} motion)
+            {
+                if(motion.Kind!=ElementKind.Html||!SolidFrame.IsBlack(media.Video.Path))
+                    throw new InvalidDataException("主轨动效引用无效。");
+                cut=cut with{Motion=motion with {File=Resolve(motion.File,false,true)}};
+            }
             if(cut.Markers?.Any(m=>m.Id==Guid.Empty)==true)
                 cut=cut with{Markers=cut.Markers.Select(m=>m.Id==Guid.Empty?m with{Id=Guid.NewGuid()}:m).ToArray()};
             if(cut.Style is {} style)

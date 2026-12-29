@@ -158,6 +158,14 @@ public partial class MainWindow
             cameraFocusX=ViewAtHead.Pip.FocusX;cameraFocusY=ViewAtHead.Pip.FocusY;
             target=BoxTarget.Camera;
         }
+        else if(item.it==null&&Current.Edit.Motion!=null&&handle<0&&movie.Tracks.CanEdit(Lane.Picture))
+        {
+            if(picked!=new Pick(SelectKind.Scene,cursor.Index)||Selected==null)PickObject(new(SelectKind.Scene,cursor.Index));
+            if(BeginHtmlDrag(p,e.ClickCount)){e.Handled=true;return;}
+            nodeTargeted=false;DrawSelection();
+            if(Selected?.Bounds.Contains(p.X,p.Y)!=true)return;
+            target=BoxTarget.Item;
+        }
         else if(handle>=0&&Selected!=null||item.it!=null)
         {
             framingCamera=false;

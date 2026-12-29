@@ -79,7 +79,13 @@ public partial class MainWindow
         Rail.SkimRequested+=SkimAt;
         Rail.LockRequested+=ToggleTrackLock;
         Rail.LaneMenu+=TracksMenu;
+        Rail.RowMenu+=TrackActions;
+        Rail.FlipWave+=()=>{Prefs.WaveMode=!Prefs.WaveMode;ConfigureTracks();};
+        timeZoom.MouseDoubleClick+=(_,e)=>{e.Handled=true;Rail.SetZoom(1,position);};
         Rail.Merge+=MergeAt;
+        Rail.Lifted+=(index,t,layer)=>LiftScene(index,t,false,layer);
+        Rail.Lowered+=(index,t)=>_ = LowerLayerAsync(index,t);
+        Deactivated+=(_,_)=>Rail.CancelDrag();
     }
     private void PickObjectAt(Pick target,double time)=>PickObject(target,time);
     private void SetTool(TimelineTool t)
@@ -150,18 +156,15 @@ public partial class MainWindow
         picked=new(SelectKind.Scene,n);pane=Pane.Clip;
         Apply(f,f.Start(n),"已定格 2 秒。拖动右边缘调整时长。");
     }
-    private void MergeAt(int i)
+    internal void MergeAt(int i)
     {
-        if(movie==null||i<=0||i>=movie.Scenes.Length||!movie.Tracks.CanEdit(Lane.Picture))return;
-        var a=movie.Scenes[i-1];var b=movie.Scenes[i];
-        var c=a.Edit;var d=b.Edit;
-        if(a.Source!=b.Source||c.BookmarkSource!=d.BookmarkSource||Math.Abs(c.Out-d.In)>.00001||c.Speed!=d.Speed||c.Style!=d.Style||c.Volume!=d.Volume||
-            c.FreezeAt!=d.FreezeAt||c.SuppressClicks!=d.SuppressClicks||c.DisableAutomatic!=d.DisableAutomatic)
-        {Notify("仅可合并同一素材上相邻、速度与外观一致的分段。");return;}
-        var edit=c with {Out=d.Out,Markers=[..c.Markers,..d.Markers],Captions=[..c.Captions,..d.Captions],
-            Added=[..c.Added,..d.Added],HintBlocks=[..c.HintBlocks,..d.HintBlocks]};
+        if(movie==null)return;
+        if(movie.MissingAt(i) is not double gap){Notify("请先解锁，确认原素材、速度及外观一致。");return;}
+        var next=movie.JoinAt(i);
+        if(TrackProtection.Conflict(movie,next) is {} locked)
+        {Notify($"请先解锁「{laneNames[(int)locked]}」。");return;}
         picked=new(SelectKind.Scene,i-1);
-        Apply(movie with {Scenes=[..movie.Scenes[..(i-1)],a with {Edit=edit},..movie.Scenes[(i+1)..]]},position,"已合并切口。");
+        Apply(next,position,gap>.0001?$"已恢复 {gap:0.##} 秒原始画面。":"已合并切口。");
     }
     internal void ToggleTrackLock(Lane lane)
     {
@@ -197,11 +200,8 @@ public partial class MainWindow
                 });
                 toggle.IsEnabled=lane!=Lane.Picture;
                 var lockButton=Sky.Icon(movie.Tracks.CanEdit(lane)?"shield":"pin","切换锁定",()=>{ToggleTrackLock(lane);Render();},16);
-                var eye=Sky.Icon(movie.Tracks.Visible(lane)?"eye":"eyeOff","切换是否在成片显示",()=>
-                {
-                    Apply(movie with {Tracks=movie.Tracks.Toggle(lane,false)},position,"已更新轨道输出。");Render();
-                },16);
-                s.Children.Add(Sky.Pair(Sky.Label(laneNames[(int)lane],13,"Ink",true),Sky.Row(eye,lockButton,toggle.Space(8)),35));
+                var more=Sky.Icon("ellipsis","轨道操作",()=>{panel.Close();TrackActions(lane,0);},16);
+                s.Children.Add(Sky.Pair(Sky.Label(laneNames[(int)lane],13,"Ink",true),Sky.Row(more,lockButton,toggle.Space(8)),35));
             }
         });
         Render();panel.Present();
@@ -209,6 +209,7 @@ public partial class MainWindow
     private void AddMenu(FrameworkElement anchor)=>Options(anchor,[
         new("导入素材…",ImportAssets,"folderAdd","Ctrl + I"),
         new("在播放头定格",FreezeFrame,"freezeFrame"),
+        new("在播放头插入黑场",()=>InsertBlank(position),"noFrame"),
         new("添加缩放",()=>AddMotion(false),"target"),
         new("添加屏幕 3D",()=>AddMotion(true),"cube"),
         new("标题",()=>ShowPage(DrawerPage.Titles),"text"),
@@ -227,9 +228,15 @@ public partial class MainWindow
         {
             rows.Add(new("片段速度",()=>Options(toolPlus!,Speeds.Select(n=>new OptionRow($"{n:0.##}×",()=>SetSpeed(n),Selected:Math.Abs(Current.Edit.Speed-n)<.001)),160,true),"speed"));
             rows.Add(new("在播放头定格",FreezeFrame,"freezeFrame"));
-            if(target.Index>0)rows.Add(new("与上一段合并",()=>MergeAt(target.Index),"converge"));
+            if(movie.MissingAt(target.Index) is double gap)rows.Add(new(gap>.0001?$"恢复 {gap:0.##} 秒":"与上一段合并",()=>MergeAt(target.Index),"converge"));
             rows.Add(new("在此插入素材",()=>ShowPage(DrawerPage.Media),"mediaLibrary"));
+            rows.Add(new("复制到画面叠加",()=>LiftScene(target.Index,time,true),"overlayStack",Enabled:movie.Tracks.CanEdit(Lane.Overlay)));
+            if(movie.Scenes.Length>1)rows.Add(new("移到画面叠加",()=>LiftScene(target.Index,movie.Start(target.Index),false),"layers",
+                Enabled:movie.Tracks.CanEdit(Lane.Overlay)&&movie.Tracks.CanEdit(Lane.Picture)));
         }
+        if(target.Kind==SelectKind.Element&&movie.Items[target.Index].Lane==Lane.Overlay)
+            rows.Add(new("移到主轨",()=>_ = LowerLayerAsync(target.Index,movie.Items[target.Index].Start),"film",
+                Enabled:movie.Tracks.CanEdit(Lane.Overlay)&&movie.Tracks.CanEdit(Lane.Picture)));
         if(target.Kind!=SelectKind.None)
         {
             rows.AddRange([new("分割",SplitSelected,"scissors",BindingText(EditCommand.Split)),new("复制",CopyObject,"duplicate",BindingText(EditCommand.Copy)),

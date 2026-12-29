@@ -78,6 +78,7 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     public string Name {get;init;}="";
     public int Layer {get;init;}
     public double SourceIn {get;init;}
+    public double? StillAt {get;init;}
     public double Speed {get;init;}=1;
     public double Rotation {get;init;}
     public double Opacity {get;init;}=1;
@@ -118,7 +119,7 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     };
     public bool Active(double t)=>!Hidden&&t>=Start&&t<End;
     public Element Shift(double d)=>this with {Start=Start+d,End=End+d};
-    public Element Trim(double start,double end)=>this with {Start=start,End=end,SourceIn=Math.Max(0,SourceIn+(start-Start)*Speed)};
+    public Element Trim(double start,double end)=>this with {Start=start,End=end,SourceIn=StillAt??Math.Max(0,SourceIn+(start-Start)*Speed)};
 }
 
 internal sealed record TrackState(Lane[] Locked,Lane[] Hidden)
@@ -176,8 +177,13 @@ internal sealed partial record Movie
         else if(s.Length-loc.Local<min){time=loc.Offset+s.Length;index++;}
         else {target=Split(time);index++;}
         double delta=insert.Sum(item=>item.Length);
-        return target.WithScenes([..target.Scenes[..index],..insert,..target.Scenes[index..]]) with
-            {Items=Items.Select(it=>it.Start>=time-1e-6?it.Shift(delta):it).ToArray()};
+        var result=target.WithScenes([..target.Scenes[..index],..insert,..target.Scenes[index..]]) with
+            {Items=InsertItems(Items,time,delta).ToArray()};
+        var crossing=Subtitles().Where(c=>c.Start<time-1e-6&&c.End>time+1e-6).ToArray();
+        if(crossing.Length!=0&&insert.All(s=>s.Edit.Captions.Length==0))
+            result=result.WithSubtitles(Subtitles().Select(c=>c.Start>=time-1e-6?c with{Start=c.Start+delta,End=c.End+delta}:
+                c.End>time+1e-6?c with{End=c.End+delta}:c));
+        return result;
     }
     public Movie Freeze(double at,double duration=2)
     {

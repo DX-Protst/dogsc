@@ -134,7 +134,7 @@ internal sealed class ComposedPreview:IDisposable
             if(item.Kind!=ElementKind.Video||item.File==null)return null;
             if(!media.TryGetValue(item,out var reader))
                 media[item]=reader=new(item.File,Math.Max(Width,Height),changed);
-            return reader.At(item.SourceIn+(t-item.Start)*item.Speed,item.Speed,run);
+            return reader.At(item.StillAt??item.SourceIn+(t-item.Start)*item.Speed,item.Speed,run&&item.StillAt==null);
         }
         using var frame=player.ActualWidth>0?main?.From(player):null;
         if(camera is {NaturalVideoWidth:>0,NaturalVideoHeight:>0})

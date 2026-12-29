@@ -46,7 +46,7 @@ internal static partial class ProjectFile
             foreach(var appearance in scene.Edit.Captions.Select(c=>c.Appearance).OfType<SubtitleAppearance>().Distinct())
                 ValidateOptions(appearance.Apply(movie.View),movie.Sound);
         }
-        foreach(var e in movie.Items)
+        foreach(var e in movie.Items.Concat(movie.Scenes.Select(s=>s.Edit.Motion).OfType<Element>()))
         {
             var t=e.Title;var l=e.Lens;var a=e.Audio;var f=e.Transition;
             if(e.Html==null||e.Html.Fields==null||e.Html.Nodes==null||e.Html.Fields.Length>256||e.Html.Nodes.Length>512||
@@ -56,7 +56,7 @@ internal static partial class ProjectFile
                     Math.Abs(p.X)>8||Math.Abs(p.Y)>8||p.Size is <.01 or >10||!Unit(p.Opacity)||Math.Abs(p.Angle)>3600))
                 throw new InvalidDataException("HTML 动效编辑参数无效。");
             if(!Enum.IsDefined(e.Kind)||e.Start<-.0001||e.End<=e.Start||e.End>86400*2000d||
-                e.SourceIn is <0 or >86400||e.Speed is <.25 or >4||!Text(e.Name,1024)||
+                e.SourceIn is <0 or >86400||e.StillAt is <0 or >86400||e.Speed is <.25 or >4||!Text(e.Name,1024)||
                 !Rect(e.Bounds)||!Color(e.Color)||Math.Abs(e.Rotation)>3600||!Unit(e.Opacity)||!Unit(e.Strength)||
                 !Unit(e.Shadow)||!Unit(e.BackgroundBlur)||e.Width is <0 or >200||e.Radius is <0 or >1024||!Enum.IsDefined(e.Shape)||
                 (e.AudioOnly||e.Lane==Lane.Overlay)&&string.IsNullOrWhiteSpace(e.File)||

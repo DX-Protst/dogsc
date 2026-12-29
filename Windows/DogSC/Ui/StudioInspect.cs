@@ -12,7 +12,8 @@ public partial class MainWindow
     private static readonly string[] PageTitles=["画布","片段","背景","布局","样机","光标","摄像头","运镜","按键","声音","开场","字幕","叠加","按键提示","缩放","屏幕 3D","声音片段","裁剪"];
     private Layout ViewAtHead=>movie!.StyleAt(cursor.Index);
     private Scene Current=>movie!.Scenes[cursor.Index];
-    private Element? Selected=>movie==null?null:SelectionItem(movie,picked);
+    private Element? Selected=>movie==null?null:pane==Pane.Element&&picked.Kind==SelectKind.Scene?
+        movie.PrimaryMotion(picked.Index):SelectionItem(movie,picked);
     private void Append(FrameworkElement child)=>InspectorBody.Children.Add(child);
     private void TitleLine(string text)=>Append(Sky.Label(text,13,"Ink",true).Space(0,10,0,6));
     private void Rule()=>Append(Sky.Rule(10));
@@ -74,6 +75,15 @@ public partial class MainWindow
     }
     private void AdjustElement(Func<Element,Element> f,string? key=null)
     {
+        if(movie!=null&&picked.Kind==SelectKind.Scene&&Selected is {Kind:ElementKind.Html} primary)
+        {
+            if(!movie.Tracks.CanEdit(Lane.Picture))return;
+            var edit=movie.Scenes[picked.Index].Edit;
+            var next=f(primary);
+            Refine(movie.Update(picked.Index,edit with{Motion=next,Speed=next.Speed,In=next.SourceIn,
+                Out=Math.Min(86400,next.SourceIn+next.Length*next.Speed)}),key);
+            return;
+        }
         if(movie!=null&&Selected is {} item&&movie.Tracks.CanEdit(item.Lane))
         {
             var film=DetachAutomatic(movie,ref picked);

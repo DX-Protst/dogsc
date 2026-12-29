@@ -80,6 +80,8 @@ public partial class MainWindow
         foreach(var scene in movie.Scenes)
         {
             var f=scene.Source;var video=f.Video;
+            if(scene.Edit.Motion is {File:{ } motion}){Add(GetAsset(motion));continue;}
+            if(SolidFrame.IsBlack(video.Path))continue;
             var item=GetAsset(video.Path);
             if(f.Input!=null||f.HasSeparateAudio||f.Clicks.Length>0||f.Camera!=null)item.Type=1;
             item.Original=f;item.Video=video;item.Duration=video.Duration;
@@ -286,12 +288,17 @@ public partial class MainWindow
             await ProbeAsset(a,lifetime.Token);
             if(a.Unavailable||!File.Exists(a.File))throw new FileNotFoundException("素材无法读取，请重新关联。");
             if(a.Sound)lane=lane is Lane.Music or Lane.Narration?lane:Lane.Audio;
-            else if(a.Type==5)lane=Lane.Overlay;
             else if(lane!=Lane.Picture)lane=Lane.Overlay;
             if(!movie.Tracks.CanEdit(lane)){Notify("目标轨道已锁定。");return;}
             Pause();CloseAssetPreview();
             if(lane==Lane.Picture)
             {
+                if(a.Type==5)
+                {
+                    var html=new Element(ElementKind.Html,0,a.Length,UnitRect.Full)
+                        {File=a.File,SourceIn=a.Start,Name=a.Title,Radius=0,Shadow=0,Width=0};
+                    InsertBlank(time,a.Length,html);return;
+                }
                 var source=a.Original??await LoadMediaAsync(a.File,lifetime.Token);
                 var cut=Scene.Full(source).Slice(a.Start,a.End);
                 if(a.Type==1&&movie.Scenes.FirstOrDefault(s=>s.Source==source&&s.Edit.FreezeAt==null) is {} recording)
@@ -309,7 +316,7 @@ public partial class MainWindow
             if(h>.88&&a.Type!=5){w*=.88/h;h=.88;}
             var box=a.Type==5?UnitRect.Full:new UnitRect(.5-w/2,.5-h/2,w,h);
             var e=new Element(kind,time,Math.Min(movie.Length,time+a.Length),box){File=a.File,SourceIn=a.Start,Name=a.Title,
-                Width=0,Radius=a.Type==5?0:18,Shadow=a.Type==5?0:.24,Layer=movie.Items.Select(it=>it.Layer).DefaultIfEmpty().Max()+1,
+                Width=0,Radius=a.Type==5?0:18,Shadow=a.Type==5?0:.24,Layer=lane==Lane.Overlay?movie.NextArtworkLayer(time,time+a.Length):0,
                 Audio=new(lane==Lane.Music?.25:1),Sound=a.Video?.HasAudio==true,Transition=lane==Lane.Overlay&&a.Type!=5?new(Animation.Pop,Animation.Fade):new()};
             AddItem(e);
         }

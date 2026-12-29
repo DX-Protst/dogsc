@@ -10,8 +10,11 @@ namespace DogSC.Windows;
 public sealed partial class TimelineView:FrameworkElement
 {
     private const double MarkHeight=18,Ruler=45,Overview=24;
-    private sealed record Segment(Pick Pick,double Start,double End,string Label,Element? Element=null,string? Path=null);
-    private sealed record Row(Lane Lane,string Name,string Icon,double Height,List<Segment> Parts,int Layer=0);
+    private sealed record Segment(Pick Pick,double Start,double End,string Label,Element? Element=null,string? Path=null,double SampleShift=0);
+    private sealed record Row(Lane Lane,string Name,string Icon,double Height,List<Segment> Parts,int Layer=0,bool Folded=false)
+    {
+        internal bool Audio=>Lane is Lane.Audio or Lane.Music or Lane.Narration;
+    }
     private readonly List<Row> rows=[];
     private readonly Dictionary<string,float[]> samples=new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string,double> waveDuration=new(StringComparer.OrdinalIgnoreCase);
@@ -37,6 +40,7 @@ public sealed partial class TimelineView:FrameworkElement
     internal TimelineTool Tool {get;set;}
     internal bool WaveMode,Magnet,ShowKeys=true,Skim=true;
     internal readonly HashSet<Lane> Collapsed=[];
+    internal readonly HashSet<Lane> Folded=[];
     internal readonly HashSet<Lane> Forced=[];
     internal event Action<double>? SeekRequested,BookmarkRequested,CaptionRequested,Hover;
     internal event Action? RangeChanged,ScrollChanged;
@@ -45,6 +49,8 @@ public sealed partial class TimelineView:FrameworkElement
     internal event Action<Lane,SpanTime>? Created;
     internal event Action<Lane>? LockRequested;
     internal event Action? LaneMenu;
+    internal event Action<Lane,int>? RowMenu;
+    internal event Action? FlipWave;
     internal event Action<Pick,double>? ContextRequested;
     internal event Action<Asset,double,Lane>? AssetDropped;
     internal event Action<string[],double,Lane>? FilesDropped;
@@ -53,7 +59,7 @@ public sealed partial class TimelineView:FrameworkElement
 
     public TimelineView()
     {
-        ClipToBounds=true;SnapsToDevicePixels=true;Focusable=true;AllowDrop=true;
+        IsManipulationEnabled=true;ClipToBounds=true;SnapsToDevicePixels=true;Focusable=true;AllowDrop=true;
         SizeChanged+=(_,_)=>{vertical=Math.Min(vertical,MaxVertical);InvalidateVisual();};
     }
     internal Pick FocusedPick=>selection;
@@ -78,15 +84,22 @@ public sealed partial class TimelineView:FrameworkElement
     }
     internal void Update(Movie movie,bool reset)
     {
-        EndMarkName(false);markItems=movie.Markers().Select(x=>x.Marker).ToArray();
+        seam=-1;EndMarkName(false);markItems=movie.Markers().Select(x=>x.Marker).ToArray();
         film=movie;length=movie.Length;
-        if(reset){group.Clear();ViewStart=vertical=0;Zoom=1;samples.Clear();waveDuration.Clear();posters.Clear();Collapsed.Clear();Forced.Clear();selection=default;}
+        if(reset){group.Clear();ViewStart=vertical=0;Zoom=1;samples.Clear();waveDuration.Clear();posters.Clear();Collapsed.Clear();Folded.Clear();Forced.Clear();selection=default;}
         Zoom=Math.Clamp(Zoom,1,MaximumZoom);
         ViewStart=Math.Clamp(ViewStart,0,Math.Max(0,length-ViewDuration));
         BuildTracks();
         ClearSelection();ScrollChanged?.Invoke();InvalidateVisual();
     }
     internal bool Includes(Lane lane)=>rows.Any(r=>r.Lane==lane);
+    internal int RowCount(Lane lane)=>rows.Count(r=>r.Lane==lane);
+    internal void Fold(Lane lane)
+    {
+        if(lane==Lane.Picture)return;
+        if(!Folded.Remove(lane))Folded.Add(lane);
+        BuildTracks();
+    }
     internal void BuildTracks()
     {
         rows.Clear();
@@ -98,7 +111,8 @@ public sealed partial class TimelineView:FrameworkElement
         {
             var scene=film.Scenes[i];var cut=scene.Edit;var source=scene.Source;
             double end=t+scene.Length;
-            picture.Add(new(new(SelectKind.Scene,i),t,end,cut.FreezeAt!=null?"定格":$"第 {i+1} 段",Path:source.Video.Path));
+            string title=cut.Motion?.Label??(SolidFrame.IsBlack(source.Video.Path)?"黑场":cut.FreezeAt!=null?"定格":$"第 {i+1} 段");
+            picture.Add(new(new(SelectKind.Scene,i),t,end,title,cut.Motion,source.Video.Path));
             if(source.Camera!=null||film.View.Overlay!=null)
                 camera.Add(new(new(SelectKind.Camera,i),t,end,"摄像头",Path:film.View.Overlay??source.Camera));
             if(ShowKeys)for(int j=0;j<cut.HintBlocks.Length;j++)
@@ -116,23 +130,42 @@ public sealed partial class TimelineView:FrameworkElement
         void Add(Lane lane,string name,string icon,double height,List<Segment> entries,bool permanent=false,int depth=0)
         {
             if((lane!=Lane.Picture&&Collapsed.Contains(lane))||(!permanent&&!Forced.Contains(lane)&&entries.Count==0))return;
-            rows.Add(new(lane,name,icon,height,entries,depth));
+            if(lane==Lane.Overlay&&entries.Count>0)
+            {
+                var kinds=entries.Select(p=>p.Element?.Kind).Distinct().ToArray();
+                icon=kinds.Length!=1?"layers":kinds[0] switch{ElementKind.Html=>"code",ElementKind.Image=>"image",_=>"film"};
+            }
+            if(Folded.Contains(lane))
+            {
+                var stripe=rows.FirstOrDefault(r=>r.Lane==lane);
+                if(stripe==null)rows.Add(new(lane,name,icon,24,entries,depth,true));
+                else stripe.Parts.AddRange(entries);
+                return;
+            }
+            if(entries.Count<2||lane==Lane.Picture){rows.Add(new(lane,name,icon,height,entries,depth));return;}
+            var stack=new List<List<Segment>>();
+            foreach(var part in entries.OrderBy(e=>e.Start).ThenBy(e=>e.End))
+            {
+                var line=stack.FirstOrDefault(parts=>parts[^1].End<=part.Start+.000001);
+                if(line==null){line=[];stack.Add(line);}
+                line.Add(part);
+            }
+            foreach(var line in stack)rows.Add(new(lane,name,icon,height,line,depth));
         }
         var artwork=items.Where(p=>p.Element!.Lane is Lane.Title or Lane.Overlay).GroupBy(p=>p.Element!.Layer)
             .OrderByDescending(g=>g.Key).ToArray();
         foreach(var group in artwork)
         {
-            Add(Lane.Title,"标题","text",36,group.Where(x=>x.Element!.Lane==Lane.Title).ToList(),depth:group.Key);
-            Add(Lane.Overlay,"叠加","layers",46,group.Where(x=>x.Element!.Lane==Lane.Overlay).ToList(),depth:group.Key);
+            if(group.Any(p=>p.Element!.Lane==Lane.Title))
+                Add(Lane.Title,"标题","text",36,group.Where(x=>x.Element!.Lane==Lane.Title).ToList(),depth:group.Key);
+            if(group.Any(p=>p.Element!.Lane==Lane.Overlay))
+                Add(Lane.Overlay,"叠加","layers",46,group.Where(x=>x.Element!.Lane==Lane.Overlay).ToList(),depth:group.Key);
         }
-        if(artwork.Length==0)
-        {
-            Add(Lane.Title,"标题","text",36,[]);
-            Add(Lane.Overlay,"叠加","layers",46,[]);
-        }
+        if(!Includes(Lane.Title))Add(Lane.Title,"标题","text",36,[]);
+        if(!Includes(Lane.Overlay))Add(Lane.Overlay,"叠加","layers",46,[]);
         Add(Lane.Keys,"按键","keyboard",34,keys);
         Add(Lane.Caption,"字幕","subtitle",38,captions);
-        Add(Lane.Picture,"画面","film",ActualHeight<225&&ActualHeight>0?72:96,picture,true);
+        Add(Lane.Picture,"画面","film",ActualHeight<225&&ActualHeight>0?73:98,picture,true);
         zoom.AddRange(Layer(Lane.Zoom));Add(Lane.Zoom,"运镜","target",38,zoom,true);
         Add(Lane.Tilt,"3D","cube",38,Layer(Lane.Tilt),true);
         Add(Lane.Camera,"摄像","camera",46,camera);
@@ -240,14 +273,15 @@ public sealed partial class TimelineView:FrameworkElement
                 Line(g,0,y,ActualWidth,y,"Rule",.55);
                 if(headers)
                 {
-                    if(row.Lane==Lane.Zoom)Icon(g,"chevronDown",6,cy,9);
+                    if(row.Folded||row.Lane==Lane.Zoom||row.Lane!=Lane.Picture&&RowCount(row.Lane)>1)
+                        Icon(g,row.Folded?"chevron":"chevronDown",6,cy,9);
                     Icon(g,row.Icon,18,cy,15,"Body");Text(g,row.Name,30,cy-8,"Ink",11,35);
-                    Lock(g,70,cy,!film.Tracks.CanEdit(row.Lane));Icon(g,"eye",90,cy,16);
+                    Lock(g,70,cy,!film.Tracks.CanEdit(row.Lane));
+                    Icon(g,row.Audio?(row.Parts.Count>0&&row.Parts.All(p=>p.Element?.Muted==true)?"speakerOff":"speaker"):"eye",90,cy,16);
                 }
                 else Icon(g,row.Icon,22,cy,18,"Body");
                 g.PushClip(new RectangleGeometry(new(Left,y,ActualWidth-Left,h)));
-                foreach(var part in row.Parts)
-                    if(part.End>=ViewStart&&part.Start<=ViewStart+ViewDuration)DrawSegment(g,row,part,y+4,h-8);
+                DrawRow(g,row,y);
                 g.Pop();
             }
             y+=h;
@@ -260,13 +294,14 @@ public sealed partial class TimelineView:FrameworkElement
         }
         g.Pop();
         g.PushClip(new RectangleGeometry(new(Left,0,ActualWidth-Left,Bottom)));
-        DrawMarkers(g);
+        DrawMarkers(g);DrawSpanBars(g);
         if(Range is {} range)
         {
             double x=X(range.Start),w=X(range.End)-x;
             g.DrawRectangle(Wash,new Pen(B("Accent"),1),new(x,1,Math.Max(0,w),Bottom-2));
         }
-        if(proposal is {} next&&originRow!=null)
+        if(drag==Drag.Trim)DrawTrim(g);
+        else if(proposal is {} next&&originRow!=null)
         {
             double x=X(next.Start),w=Math.Max(1,next.Length*Pps);
             double top=RowY(originRow);
@@ -284,7 +319,7 @@ public sealed partial class TimelineView:FrameworkElement
         g.DrawGeometry(B("FocusInk"),null,marker);
         g.DrawEllipse(B("Sheet"),null,new(head,MarkHeight+9),2.1,2.1);
         g.Pop();
-        DrawOverview(g);
+        DrawSeam(g);DrawOverview(g);
     }
 
     private void DrawRuler(DrawingContext g)
@@ -318,9 +353,9 @@ public sealed partial class TimelineView:FrameworkElement
         if(w<=0||end<Left)return;
         var rect=new Rect(x,y,w,h);
         var geometry=new RectangleGeometry(rect,6,6);
-        bool selected=lasso!=null?highlighted.Contains(part.Pick):selection==part.Pick||group.Contains(part.Pick);
+        bool selected=Highlighted(part.Pick);
         g.PushClip(geometry);
-        g.DrawRectangle(B(selected?"Wash":row.Lane is Lane.Zoom or Lane.Tilt?"Well":"Hot"),null,rect);
+        g.DrawRectangle(B(selected?"Wash":row.Lane is Lane.Zoom or Lane.Tilt or Lane.Title?"Well":"Hot"),null,rect);
         bool audio=row.Lane is Lane.Music or Lane.Audio or Lane.Narration;
         bool screen=row.Lane==Lane.Picture;
         if((screen&&!WaveMode||row.Lane is Lane.Camera or Lane.Overlay)&&part.Path!=null&&posters.TryGetValue(part.Path,out var shots))
@@ -330,7 +365,8 @@ public sealed partial class TimelineView:FrameworkElement
             var cut=screen?film!.Scenes[part.Pick.Index].Edit:null;
             for(double p=first;p<x+w;p+=tw)
             {
-                double src=cut==null?part.Element?.SourceIn??0:cut.FreezeAt??cut.ToSource((p-natural+tw*.42)/Pps);
+                double offset=part.SampleShift+Math.Min(part.End-part.Start,(p-natural+tw*.42)/Pps);
+                double src=cut==null?part.Element?.StillAt??(part.Element?.SourceIn??0)+offset*(part.Element?.Speed??1):cut.FreezeAt??cut.ToSource(offset);
                 var picture=shots.MinBy(k=>Math.Abs(k.Key-src)).Value;
                 g.DrawImage(picture,new(p,y,tw+.6,h));
                 if(p>first)g.DrawRectangle(Badge,null,new(p,y,.4,h));
@@ -339,13 +375,13 @@ public sealed partial class TimelineView:FrameworkElement
         if(screen)
         {
             var cut=film!.Scenes[part.Pick.Index].Edit;
-            if(WaveMode)Wave(g,part,rect,cut);
-            if(w>38)
+            if(cut.FreezeAt==null&&part.Path!=null&&samples.ContainsKey(part.Path))
             {
-                Text(g,part.Label,x+10,y+7,max:w-18,badge:true);
-                if(w>94)Text(g,$"{(part.End-part.Start):0.#}s",end-41,y+7,max:32,badge:true);
-                if(cut.Speed!=1)Text(g,$"{cut.Speed:0.##}×",x+10,y+h-22,max:w-16,badge:true);
+                var area=WaveMode?rect:new Rect(x,y+h*.68,w,h*.32);
+                g.DrawRectangle(selected?B("Accent"):B("Well"),null,area);
+                Wave(g,part,area,cut,!WaveMode);
             }
+            SceneTag(g,part,cut,rect);
         }
         else if(row.Lane is Lane.Zoom or Lane.Tilt&&part.Element is {} cue)
         {
@@ -385,37 +421,33 @@ public sealed partial class TimelineView:FrameworkElement
         }
         else
         {
-            if(audio)Wave(g,part,rect,null);
+            if(audio)
+            {
+                if(selected)g.DrawRectangle(B("Accent"),null,new(x,y+19,w,Math.Max(1,h-19)));
+                Wave(g,part,rect,null);
+            }
             bool overlay=part.Path!=null&&!audio;
             Icon(g,row.Icon,x+14,audio?y+10:y+h/2,13,"Body");
             Text(g,part.Label,x+24,audio?y+3:y+h/2-8,selected?"Accent":"Body",11,w-31,false,overlay);
         }
         if(part.Element is {Hidden:true} or {Muted:true})g.DrawRectangle(Badge,null,rect);
         g.Pop();
-        if(selected)
-        {
-            g.DrawRoundedRectangle(null,new Pen(B("Accent"),2),rect,6,6);
-            foreach(double left in w<36?new[]{x-5,end}:new[]{x,end-6})
-            {
-                g.DrawRoundedRectangle(B("Accent"),null,new(left,y,5,h),2,2);
-                for(int i=-1;i<=1;i++)g.DrawEllipse(Brushes.White,null,new(left+2.5,y+h/2+i*3),.65,.65);
-            }
-        }
     }
-    private void Wave(DrawingContext g,Segment part,Rect r,Cut? cut)
+    private void Wave(DrawingContext g,Segment part,Rect r,Cut? cut,bool compact=false)
     {
         if(part.Path==null||!samples.TryGetValue(part.Path,out var wave)||wave.Length==0)return;
-        double h=r.Height-21;
+        double h=r.Height-(compact?3:21);
         if(h<1)return;
-        var pen=new Pen(B(selection==part.Pick?"Accent":"Mark"),1.25);
-        double center=r.Y+18+h/2;
+        var pen=new Pen(Highlighted(part.Pick)?Brushes.White:B("Mark"),1.25);
+        double center=r.Y+(compact?1.5:18)+h/2;
         for(double x=r.X+2;x<r.Right-1;x+=2)
         {
-            double p=(Time(x)-part.Start)/(part.End-part.Start);
-            if(cut!=null)p=(cut.In+(cut.Out-cut.In)*p)/film!.Scenes[part.Pick.Index].Source.Video.Duration;
+            double local=ViewStart+(x-Left-12)/Pps-part.Start+part.SampleShift;
+            double p=local/(part.End-part.Start);
+            if(cut!=null)p=(cut.In+cut.Speed*local)/film!.Scenes[part.Pick.Index].Source.Video.Duration;
             else if(part.Element is {} e&&waveDuration.TryGetValue(part.Path,out double duration))
             {
-                p=(e.SourceIn+p*e.Length*e.Speed)/duration;
+                p=(e.SourceIn+local*e.Speed)/duration;
                 if(e.Audio.Loop)p%=1;else if(p>=1)continue;
             }
             int i=Math.Clamp((int)(p*wave.Length),0,wave.Length-1);
@@ -437,6 +469,8 @@ public sealed partial class TimelineView:FrameworkElement
                     Math.Max(1,Pixels*(part.End-part.Start)/length-1),1.3));
         }
         g.DrawRoundedRectangle(null,new Pen(B("Mark"),.9),new(bar.X+Pixels*ViewStart/length,bar.Y,Math.Max(3,Pixels/Zoom),bar.Height),3,3);
+        if(Zoom>1)foreach(double t in new[]{ViewStart,ViewStart+ViewDuration})
+            g.DrawRoundedRectangle(B("Mark"),null,new(bar.X+Pixels*t/length-1.6,bar.Y,3.2,bar.Height),1.6,1.6);
         double x=bar.X+Pixels*position/length;Line(g,x,bar.Top,x,bar.Bottom,"FocusInk",1.2);
     }
 }

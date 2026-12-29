@@ -57,7 +57,7 @@ public sealed partial class TimelineView
         grip=m.Duration==0&&pressMods.HasFlag(ModifierKeys.Alt)?MarkGrip.Expand:handle;
         draggedMark=index;
         drag=Drag.Marker;
-        CaptureMouse();
+
         return true;
     }
 
@@ -99,7 +99,7 @@ public sealed partial class TimelineView
     {
         var m=markItems[draggedMark];
         double delta=(x-press.X)/Pps;
-        bool magnetic=Magnet&&!Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        bool magnetic=Magnet&&!moveMods.HasFlag(ModifierKeys.Control);
         double edge=grip==MarkGrip.Right?m.End:m.Time;
         double t=SnapMark(draggedMark,edge+delta,grip==MarkGrip.Body?m.Duration:0,magnetic);
         double fixedEdge=grip==MarkGrip.Left?m.End:m.Time;

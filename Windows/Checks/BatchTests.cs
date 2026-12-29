@@ -78,5 +78,6 @@ internal static class BatchTests
         Undo();editor.PickObject(default);
         Console.WriteLine("PASS mixed selection, batch copy/paste and undo, appearance groups, per-line subtitles and red caption pixels");
         await MarkTests.RunAsync(editor,folder,preview);
+        await TimelineTests.RunAsync(editor,folder,preview);
     }
 }

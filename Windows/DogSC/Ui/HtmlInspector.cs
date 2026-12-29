@@ -13,6 +13,7 @@ public partial class MainWindow
     private MotionSource? htmlDoc;
     private Element? htmlItem;
     private string activeNode="";
+    private bool nodeTargeted;
     private double htmlTime;
     private CancellationTokenSource? htmlInspection;
     private MotionPatch? htmlDrag;
@@ -108,7 +109,7 @@ public partial class MainWindow
             {
                 Rule();TitleLine("画面元素");
                 var list=new ComboBox{ItemsSource=info.Nodes.Select(n=>n.Name).ToArray(),SelectedIndex=Array.FindIndex(info.Nodes,n=>n.Key==activeNode)};
-                list.SelectionChanged+=(_,_)=>{if(list.IsLoaded&&list.SelectedIndex>=0){activeNode=info.Nodes[list.SelectedIndex].Key;RebuildInspector();DrawSelection();}};
+                list.SelectionChanged+=(_,_)=>{if(list.IsLoaded&&list.SelectedIndex>=0){nodeTargeted=true;activeNode=info.Nodes[list.SelectedIndex].Key;RebuildInspector();DrawSelection();}};
                 Append(list.Space(0,4,0,5));
                 if(CurrentNode is {} node)
                 {
@@ -167,7 +168,7 @@ public partial class MainWindow
     }
     private void DrawHtmlNode(Rect outer)
     {
-        if(CurrentNode is not {} n||n.Key=="background"||n.Hidden||n.Box.W<=0||n.Box.H<=0)return;
+        if(!nodeTargeted||CurrentNode is not {} n||n.Key=="background"||n.Hidden||n.Box.W<=0||n.Box.H<=0)return;
         var box=n.Box;double x=outer.X+box.X*outer.Width,y=outer.Y+box.Y*outer.Height;
         if(dragging==BoxTarget.HtmlNode&&htmlDrag!=null&&Selected is {} draggingItem)
         {
@@ -206,7 +207,7 @@ public partial class MainWindow
         var b=item.Bounds;
         var n=htmlInfo.Nodes.LastOrDefault(n=>n.Key!="background"&&!n.Hidden&&n.Box.Contains((p.X-b.X)/b.W,(p.Y-b.Y)/b.H));
         if(n==null)return false;
-        activeNode=n.Key;RebuildInspector();DrawSelection();
+        nodeTargeted=true;activeNode=n.Key;RebuildInspector();DrawSelection();
         if(count==2&&n.Text!=null){EditHtmlText();return true;}
         htmlDrag=PatchOf(item,activeNode);dragging=BoxTarget.HtmlNode;dragOrigin=p;dragBounds=b;grip=-1;
         Adorners.CaptureMouse();return true;
@@ -219,7 +220,7 @@ public partial class MainWindow
     }
     private bool HtmlKey(KeyEventArgs e)
     {
-        if(Selected?.Kind!=ElementKind.Html||CurrentNode is not {} n||n.Key=="background"||n.Hidden||
+        if(!nodeTargeted||Selected?.Kind!=ElementKind.Html||CurrentNode is not {} n||n.Key=="background"||n.Hidden||
             Keyboard.Modifiers is not (ModifierKeys.None or ModifierKeys.Shift))return false;
         double step=Keyboard.Modifiers==ModifierKeys.Shift?10:1;
         if(e.Key==Key.Delete)ChangeNode(p=>p with{Hidden=true});

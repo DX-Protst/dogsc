@@ -36,6 +36,7 @@ internal sealed record Cut(double In, double Out, double Speed, double Volume, C
     Subtitle[] Captions, Marker[] Markers, bool SuppressClicks = false)
 {
     public Guid BookmarkSource {get;init;}=Guid.NewGuid();
+    public Element? Motion {get;init;}
     public bool DisableAutomatic {get;init;}
     public double? FreezeAt {get;init;}
     public SceneStyle? Style {get;init;}
@@ -95,6 +96,7 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
     public IEnumerable<string> Files => Scenes.Select(s => s.Source).Distinct().SelectMany(m => m.Files())
         .Concat(new[] { View.Overlay, Sound.ExtraAudio,View.Decor.Picture }.OfType<string>())
         .Concat(Scenes.Select(s=>s.Edit.Style?.Decor.Picture).OfType<string>())
+        .Concat(Scenes.Select(s=>s.Edit.Motion?.File).OfType<string>())
         .Concat(Items.Select(e=>e.File).OfType<string>()).Concat(Library.Select(a=>a.Path)).Distinct(StringComparer.OrdinalIgnoreCase);
 
     public double Start(int index) => Scenes.Take(index).Sum(s => s.Length);

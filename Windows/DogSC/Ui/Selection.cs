@@ -100,7 +100,7 @@ public partial class MainWindow
         if(movie==null||!Idle)return;
         ForgetMany();
         Pause();
-        Rail.ClearSelection();picked=target;
+        Rail.ClearSelection();picked=target;nodeTargeted=false;
         if(seek!=null)Seek(seek.Value);
         if(target.Kind==SelectKind.Caption&&target.Index<captions.Length)
         {
@@ -108,7 +108,7 @@ public partial class MainWindow
         }
         var page=picked.Kind switch
         {
-            SelectKind.Scene=>Pane.Clip,SelectKind.Key=>Pane.Hint,SelectKind.Camera=>Pane.Camera,
+            SelectKind.Scene=>movie.PrimaryMotion(target.Index)==null?Pane.Clip:Pane.Element,SelectKind.Key=>Pane.Hint,SelectKind.Camera=>Pane.Camera,
             SelectKind.Automatic=>Pane.Zoom,SelectKind.Element=>Selected?.Lane switch{Lane.Zoom=>Pane.Zoom,
                 Lane.Tilt=>Pane.Tilt,Lane.Audio or Lane.Narration or Lane.Music=>Pane.Audio,_=>Pane.Element},
             _=>Pane.Canvas
@@ -165,6 +165,8 @@ public partial class MainWindow
     {
         if(movie==null||!Idle)return;
         if(batch.Length>1){RemoveMany();return;}
+        if(nodeTargeted&&Selected?.Kind==ElementKind.Html&&CurrentNode is {Hidden:false} node&&node.Key!="background")
+        {ChangeNode(p=>p with{Hidden=true});nodeTargeted=false;return;}
         if(Rail.Range!=null){DeleteClip(sender,e);return;}
         if(!CanChange())return;
         var sel=picked;
@@ -201,7 +203,7 @@ public partial class MainWindow
             min=1d/scene.Source.Video.Fps;
             if(mode==TrimMode.Move)
             {
-                int to=film.Locate(Math.Clamp(start+old.Length/2,0,film.Length)).Index;
+                int to=film.ReorderIndex(n,start);
                 var moved=film.Move(n,to);picked=sel with {Index=to};
                 Apply(moved,moved.Start(to),"已重新排序。");return;
             }
@@ -289,7 +291,7 @@ public partial class MainWindow
             Notify($"已复制 {batch.Length} 项。");return;
         }
         clipboardView=movie.StyleAt(picked.Kind==SelectKind.Scene?picked.Index:cursor.Index);
-        copiedItem=Selected;copiedScene=null;copiedCaption=null;copiedHint=null;
+        copiedItem=picked.Kind==SelectKind.Scene?null:Selected;copiedScene=null;copiedCaption=null;copiedHint=null;
         if(picked.Kind is SelectKind.Scene or SelectKind.None)copiedScene=picked.Kind==SelectKind.Scene?movie.Scenes[picked.Index]:Current;
         else if(picked.Kind==SelectKind.Caption)copiedCaption=captions[picked.Index];
         else if(picked.Kind==SelectKind.Key)copiedHint=movie.Scenes[picked.Scene].Edit.HintBlocks[picked.Index];

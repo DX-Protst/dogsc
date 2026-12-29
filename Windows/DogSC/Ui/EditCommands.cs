@@ -47,11 +47,7 @@ public partial class MainWindow
                 case EditCommand.Cut:CutObject();break;
                 case EditCommand.Paste:PasteObject();break;
                 case EditCommand.PasteAttributes:PasteObject(true);break;
-                case EditCommand.Remove:
-                    if(Selected?.Kind==ElementKind.Html&&CurrentNode is {Hidden:false} node&&node.Key!="background")
-                        ChangeNode(p=>p with{Hidden=true});
-                    else DeleteObject(this,new());
-                    break;
+                case EditCommand.Remove:DeleteObject(this,new());break;
                 case EditCommand.Split:SplitSelected();break;
                 case EditCommand.Marker:ToggleMarker();break;
                 case EditCommand.ExportSelection:ExportSelection();break;

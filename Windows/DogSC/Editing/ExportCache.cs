@@ -59,7 +59,7 @@ internal sealed class ExportCache : IDisposable
     {
         lock(gate)
         {
-            if(disposed||film.Length<10||options.Format==FormatKind.Audio||film.Items.Any(e=>e.Kind==ElementKind.Html))
+            if(disposed||film.Length<10||options.Format==FormatKind.Audio||film.HasHtml)
                 return Task.CompletedTask;
             if(worker!=null)
             {

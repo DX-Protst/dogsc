@@ -141,7 +141,7 @@ public partial class MainWindow
             bool cached=preparation.PreparedFor(film,draft);
             double progress=cached?1:preparation.Active&&draft==CurrentOutput?preparation.Progress:0;
             line.Text=film.Length<10?"不足 10 秒，按常规导出":cached?"应用后可直接保存成片":
-                !Prefs.PrepareExport?"已关闭":film.Items.Any(i=>i.Kind==ElementKind.Html)?"含 HTML 动效，按常规导出":
+                !Prefs.PrepareExport?"已关闭":film.HasHtml?"含 HTML 动效，按常规导出":
                 preparation.Active&&draft==CurrentOutput?$"正在准备 {progress:P0}":"这组参数暂无缓存";
             fill.Width=progress*312;
         }

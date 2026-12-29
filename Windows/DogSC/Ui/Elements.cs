@@ -13,11 +13,11 @@ public partial class MainWindow
         if(movie==null||item.End<=item.Start)return;
         if(!movie.Tracks.CanEdit(item.Lane)){Notify("轨道已锁定。");return;}
         if(item.EditableBox&&item.Layer==0)
-            item=item with {Layer=movie.Items.Where(e=>e.EditableBox).Select(e=>e.Layer).DefaultIfEmpty().Max()+1};
+            item=item with {Layer=movie.NextArtworkLayer(item.Start,item.End)};
         var film=movie.Add(item);
         picked=new(SelectKind.Element,film.Items.Length-1);
         pane=item.Kind switch {ElementKind.Zoom=>Pane.Zoom,ElementKind.Tilt=>Pane.Tilt,_=>item.AudioOnly?Pane.Audio:Pane.Element};
-        Rail.Collapsed.Remove(item.Lane);
+        Rail.Collapsed.Remove(item.Lane);Rail.Folded.Remove(item.Lane);
         double at=item.Start+Math.Min(item.Length*.5,item.Transition.In==Animation.None?.01:item.Transition.Enter+.03);
         if(item.IsLens)at=(item.Start+item.End)*.5;
         Apply(film,at,"已添加"+item.Label+"。");

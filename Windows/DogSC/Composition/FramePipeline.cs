@@ -128,6 +128,7 @@ internal sealed partial class MediaTools
         var overlays=movie.ActiveElements(absolute,absolute+part.Length).Where(e=>e.Kind==ElementKind.Video).Distinct().ToArray();
         var streams=new Dictionary<Element,VideoReader>();
         var html=movie.ActiveElements(absolute,absolute+part.Length).Where(e=>e.Kind==ElementKind.Html).Distinct().ToArray();
+        if(movie.Tracks.Visible(Lane.Picture)&&movie.PrimaryMotion(part.Index) is {} motion)html=[motion,..html];
         var animations=new Dictionary<Element,SKImage>();
         try
         {
@@ -149,12 +150,12 @@ internal sealed partial class MediaTools
                     {
                         if(streams.Count>=24)throw new InvalidDataException("同时解码的视频超过 24 路。");
                         var media=await ProbeAsync(layer.File!).ConfigureAwait(false);
-                        var start=layer.SourceIn+(time-layer.Start)*layer.Speed;
-                        reader=new VideoReader(FFmpeg,media,start,layer.Speed,part.Fps,part.Frames-i,ct,false,
+                        var start=layer.StillAt??layer.SourceIn+(time-layer.Start)*layer.Speed;
+                        reader=new VideoReader(FFmpeg,media,start,layer.Speed,part.Fps,layer.StillAt!=null?1:part.Frames-i,ct,layer.StillAt!=null,
                             Math.Max(960,plan.Width));
                         streams[layer]=reader;
                     }
-                    await reader.ReadAsync(ct).ConfigureAwait(false);
+                    if(layer.StillAt==null||reader.Image==null)await reader.ReadAsync(ct).ConfigureAwait(false);
                 }
                 foreach(var layer in html)
                 {
