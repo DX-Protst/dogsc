@@ -4,7 +4,7 @@ namespace DogSC.Windows;
 
 /// <summary>Null disables an input. An empty endpoint ID selects the Windows default.</summary>
 internal sealed record CaptureRequest(CaptureTarget Target, int Fps, bool TrackClicks, EncoderKind Encoder,
-    string? SystemId = null, string? MicrophoneId = null, string? CameraName = null);
+    string? SystemId = null, string? MicrophoneId = null, string? CameraName = null, FormatKind Codec = FormatKind.H264, bool DeviceAudio=false);
 
 /// <summary>One uninterrupted take. Pausing closes all physical inputs and resuming creates a new take.</summary>
 internal sealed class CaptureRun : IAsyncDisposable
@@ -35,9 +35,9 @@ internal sealed class CaptureRun : IAsyncDisposable
 
     public static async Task<VideoEncoding> ProbeAsync(CaptureRequest request, MediaTools tools, CancellationToken ct)
     {
-        var size = request.Target.IsCamera ? new Size(1920, 1080) : request.Target.CurrentBounds().Size;
+        var size = request.Target.OutputSize();
         if (size.Width < 2 || size.Height < 2) throw new InvalidOperationException("请重新选择录制目标。");
-        return await VideoEncoding.SelectAsync(tools, request.Encoder, FormatKind.H264, size.Width, size.Height,
+        return await VideoEncoding.SelectAsync(tools, request.Encoder, request.Codec, size.Width, size.Height,
             request.Fps, true, ct).ConfigureAwait(false);
     }
 
@@ -45,16 +45,17 @@ internal sealed class CaptureRun : IAsyncDisposable
         VideoEncoding profile, CancellationToken ct)
     {
         var run = new CaptureRun(settings, files, tools);
+        files.Mov = profile.Format == FormatKind.ProRes;
         if (File.Exists(files.RawVideo) || File.Exists(files.Original) || File.Exists(files.ResumeFile))
             throw new IOException("录制名称已存在，请另存新录制。");
         try
         {
             if (settings.CameraName != null && !settings.Target.IsCamera)
                 run.camera = await ScreenRecording.OpenAsync(tools.FFmpeg, files.RawCamera, 30,
-                    new(default, Camera: settings.CameraName), false, new(EncoderKind.Software, FormatKind.H264), ct)
+                    new(default, Camera: settings.CameraName, CameraHeight:settings.Target.CameraHeight), false, new(EncoderKind.Software, FormatKind.H264), ct)
                     .ConfigureAwait(false);
             if (settings.SystemId != null)
-                run.system = await EndpointCapture.StartAsync(files.RawSystem, true, settings.SystemId, ct).ConfigureAwait(false);
+                run.system = await EndpointCapture.StartAsync(files.RawSystem, !settings.DeviceAudio, settings.SystemId, ct).ConfigureAwait(false);
             if (settings.MicrophoneId != null)
                 run.mic = await EndpointCapture.StartAsync(files.RawMic, false, settings.MicrophoneId, ct).ConfigureAwait(false);
 
@@ -68,7 +69,7 @@ internal sealed class CaptureRun : IAsyncDisposable
                 ct.ThrowIfCancellationRequested();
                 if (File.Exists(files.RawVideo) && new FileInfo(files.RawVideo).Length > 0) throw;
                 TakeFiles.TryDelete(files.RawVideo);
-                profile = new(EncoderKind.Software, FormatKind.H264);
+                profile = new(EncoderKind.Software, profile.Format);
                 run.video = await StartScreen(profile).ConfigureAwait(false);
             }
             run.fallback = settings.Encoder is not (EncoderKind.Software or EncoderKind.Automatic) &&
@@ -76,7 +77,7 @@ internal sealed class CaptureRun : IAsyncDisposable
             run.Engine = profile.Name;
             double zero = run.video.Origin;
             run.clocks = new(run.system?.Origin - zero, run.mic?.Origin - zero, run.camera?.Origin - zero,
-                settings.TrackClicks && !settings.Target.IsCamera);
+                settings.TrackClicks && !settings.Target.IsCamera, files.Mov);
             await files.JournalAsync(run.clocks).ConfigureAwait(false);
             return run;
         }
@@ -92,6 +93,18 @@ internal sealed class CaptureRun : IAsyncDisposable
             }
             throw;
         }
+    }
+
+    public bool MicrophoneOn => mic is { Muted:false };
+    public async Task ToggleMicrophoneAsync(string id,CancellationToken ct)
+    {
+        if (mic!=null){mic.Muted=!mic.Muted;return;}
+        if (clocks==null || ended!=null || video==null)return;
+        var input=await EndpointCapture.StartAsync(files.RawMic,false,id,ct);
+        if(ended!=null){await input.DisposeAsync();return;}
+        mic=input;
+        clocks=clocks with {MicStart=input.Origin-video.Origin};
+        await files.UpdateJournalAsync(clocks);
     }
 
     public int Mark()

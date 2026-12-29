@@ -108,8 +108,11 @@ internal static class CaptureTests
         window.Show();
         var config = new CaptureRequest(new(new Rectangle(Point.Empty,window.ClientSize),window.Handle,Cursor:false),
             60, false, EncoderKind.Automatic);
+        foreach(var format in new[]{FormatKind.H264,FormatKind.Hevc,FormatKind.ProRes})
+        {
+        config=config with {Codec=format,Fps=format==FormatKind.ProRes?30:60};
         var encoder = await CaptureRun.ProbeAsync(config,tools,default);
-        var files = new TakeFiles(folder,3);
+        var files = new TakeFiles(folder,3+(int)format);
         await using var capture = await CaptureRun.StartAsync(config,files,tools,encoder,default);
         for (int i=0; i<12; i++)
         {
@@ -119,15 +122,16 @@ internal static class CaptureTests
             await Task.Delay(110);
         }
         var saved = await capture.StopAsync();
-        window.Close();
-        Fixtures.Check(saved.Warning == null && saved.Media.Video.Fps == 60 && saved.Markers.Length == 1 &&
+        Fixtures.Check(saved.Warning == null && saved.Media.Video.Fps == config.Fps && saved.Markers.Length == 1 &&
             saved.Media.Video.Duration >= 1.1 && !saved.Media.Video.HasAudio && !File.Exists(Clip.Sidecar(files.Original)),
             saved.Warning ?? "invalid hardware capture");
         var pixels = await Fixtures.FF("-i",saved.Media.Video.Path,"-vf","scale=1:1","-pix_fmt","rgb24","-f","rawvideo","pipe:1");
         int change = Enumerable.Range(0,pixels.Length/3).First(i => pixels[i*3]>150);
-        double offset = change/60d-saved.Markers[0].Time;
+        double offset = change/(double)config.Fps-saved.Markers[0].Time;
         Console.WriteLine($"Measured marker offset {offset*1000:F0} ms");
         Fixtures.Check(Math.Abs(offset) < .13, "click clock not aligned to first captured packet");
-        Console.WriteLine($"PASS {encoder.Name} 60 fps, {saved.Media.Video.Duration:F2}s, marker and stop");
+        Console.WriteLine($"PASS {format} {encoder.Name} {config.Fps} fps, {saved.Media.Video.Duration:F2}s, marker and stop");
+        }
+        window.Close();
     }
 }

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace DogSC.Windows;
 
-internal sealed record TakeClocks(double? SystemStart, double? MicStart, double? CameraStart, bool SaveClicks);
+internal sealed record TakeClocks(double? SystemStart, double? MicStart, double? CameraStart, bool SaveClicks, bool Mov=false);
 internal sealed record RecordedTake(Footage Media, Marker[] Markers, string? Warning);
 
 /// <summary>Fixed local names under a newly allocated folder. Recovery never follows paths in JSON.</summary>
@@ -11,14 +11,15 @@ internal sealed class TakeFiles
 {
     public string Folder { get; }
     public string Stem { get; }
-    public string RawVideo => Stem + ".capture.mp4";
+    public bool Mov { get; set; }
+    public string RawVideo => Stem + (Mov?".capture.mov":".capture.mp4");
     public string RawCamera => Stem + ".webcam.mp4";
     public string RawSystem => Stem + ".system.wav";
     public string RawMic => Stem + ".microphone.wav";
     public string SystemAudio => Stem + ".system.m4a";
     public string Microphone => Stem + ".microphone.m4a";
     public string Camera => Stem + ".camera.mp4";
-    public string Original => Stem + ".mp4";
+    public string Original => Stem + (Mov?".mov":".mp4");
     public string ResumeFile => Stem + ".recover.json";
 
     public TakeFiles(string folder, int number)
@@ -34,6 +35,17 @@ internal sealed class TakeFiles
         await JsonSerializer.SerializeAsync(stream, clocks).ConfigureAwait(false);
     }
 
+    internal async Task UpdateJournalAsync(TakeClocks clocks)
+    {
+        var next=ResumeFile+".next";
+        try
+        {
+            await File.WriteAllTextAsync(next,JsonSerializer.Serialize(clocks));
+            File.Move(next,ResumeFile,true);
+        }
+        finally{TryDelete(next);}
+    }
+
     public static async Task<RecordedTake> RecoverAsync(string journal, MediaTools tools, CancellationToken ct)
     {
         var match = Regex.Match(Path.GetFileName(journal), @"^录屏-(\d{3,4})\.recover\.json$");
@@ -43,6 +55,7 @@ internal sealed class TakeFiles
             throw new InvalidDataException("恢复文件名称无效。");
         var clocks = JsonSerializer.Deserialize<TakeClocks>(await File.ReadAllTextAsync(journal, ct))
             ?? throw new InvalidDataException("无法读取录制的时间信息。");
+        files.Mov=clocks.Mov;
         foreach (double? sec in new[] { clocks.SystemStart, clocks.MicStart, clocks.CameraStart })
             if (sec.HasValue && (!double.IsFinite(sec.Value) || Math.Abs(sec.Value) > 120))
                 throw new InvalidDataException("恢复记录时间无效。");

@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         SetupRecorder();
         SetupTimeline();
         PlayButton.Content = "\uE768";
-        RecordTab.IsChecked = true;
+        EditTab.IsChecked = true;
         updating=false;
         RefreshState();
         timer.Tick += Tick;
@@ -52,7 +52,7 @@ public partial class MainWindow : Window
             lifetime.Cancel();
             timer.Stop();
             ReleaseShortcut();
-            CloseBar();
+            ShutdownShell();
             ShutdownPlayback();
             lifetime.Dispose();
         };
@@ -63,9 +63,8 @@ public partial class MainWindow : Window
         try
         {
             _ = Tools;
-            await RefreshDevicesAsync();
-            if (Application.Current is App && Environment.GetCommandLineArgs() is [_,string path] && File.Exists(path))
-                await LoadVideoAsync(path);
+            if(!Interactive)await RefreshDevicesAsync();
+
         }
         catch (Exception ex) { Notify(ex.Message); }
     }
@@ -88,22 +87,20 @@ public partial class MainWindow : Window
         Filename.ToolTip=projectPath ?? movie?.Scenes[0].Source.Video.Path;
         Title=loaded?$"{Filename.Text}   ·   DogSC":"DogSC · Windows";
         if (!loaded) VideoInfo.Text="";
-        RecordLabel.Text=loaded?"录制并追加":"开始录制";
         StatusDetail.Text=loaded?$"{movie!.Scenes.Length} 个片段    ·    {movie.Subtitles().Length} 条字幕":"本地处理";
     }
 
     private void Navigate(object sender,RoutedEventArgs e)
     {
         if (Inspector==null) return;
-        var pages = new[] {RecordPanel,EditPanel,ViewPanel,SoundPanel,TextPanel,AssistPanel};
-        var tabs = new[] {RecordTab,EditTab,ViewTab,SoundTab,TextTab,AssistTab};
-        string[] names = ["录制设置","剪辑与片段","画面与运镜","混音","字幕","智能剪辑"];
+        var pages = new[] {EditPanel,ViewPanel,SoundPanel,TextPanel,AssistPanel};
+        var tabs = new[] {EditTab,ViewTab,SoundTab,TextTab,AssistTab};
+        string[] names = ["剪辑与片段","画面与运镜","混音","字幕","智能剪辑"];
         int page=Array.IndexOf(tabs,sender);
         if (page<0) return;
         for (int i=0;i<pages.Length;i++) pages[i].Visibility=Visible(i==page);
         InspectorTitle.Text=names[page];
-        RecordFooter.Visibility=RefreshDevices.Visibility=Visible(page==0);
-        Shots.Visibility=Visible(page==2);
+        Shots.Visibility=Visible(page==1);
         Inspector.ScrollToTop();
     }
 
@@ -119,7 +116,7 @@ public partial class MainWindow : Window
     {
         Notify(ex.Message);
         if (!closeRequested && Application.Current is App)
-            MessageBox.Show(this,ex.Message,"DogSC",MessageBoxButton.OK,MessageBoxImage.Warning);
+            MessageBox.Show(ActiveOwner,ex.Message,"DogSC",MessageBoxButton.OK,MessageBoxImage.Warning);
         else if (Application.Current is not App) Console.Error.WriteLine(ex);
     }
 
@@ -195,7 +192,7 @@ public partial class MainWindow : Window
         Pause();
         using var stream=typeof(App).Assembly.GetManifestResourceStream("DogSC.LICENSE")!;
         using var reader=new StreamReader(stream);
-        var about=new Window { Owner=this,Title="使用指南 · DogSC for Windows",Width=530,Height=584,
+        var about=new Window { Owner=sender as Window??this,Title="使用指南 · DogSC for Windows",Width=530,Height=584,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=System.Windows.Media.Brushes.White,
             FontFamily=FontFamily,ShowInTaskbar=false };
         string licenses="";

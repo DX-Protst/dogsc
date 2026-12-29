@@ -13,6 +13,35 @@ public partial class MainWindow
     private string SessionHelp=>string.Join("    ·    ",new[]{StopText, pauseKey?"Ctrl + Shift + F10 暂停或继续":null,
         markKey?"Ctrl + Alt + M 标记":null}.Where(s=>s!=null));
 
+    private TaskCompletionSource? skipDelay;
+    private bool retryTake,discardTake,micBusy;
+    internal bool TestIsland {get;set;}
+    internal bool TestReview {get;set;}
+    internal void CancelStart()=>operation?.Cancel();
+    internal void SkipCountdown()=>skipDelay?.TrySetResult();
+    internal void TogglePause()=>PauseCapture(this,new());
+    internal void FinishCapture()=>StopCapture(this,new());
+    internal void AddLiveMark()=>MarkCapture(this,new());
+    internal void RequestDiscard(bool retry)
+    {
+        if(phase is not (Phase.Paused or Phase.Recording))return;
+        discardTake=true;retryTake=retry;
+        FinishCapture();
+    }
+    internal async void LiveMicrophone()
+    {
+        if(run==null || micBusy || !IsCapturing)return;
+        micBusy=true;
+        try
+        {
+            var current=run;
+            await current.ToggleMicrophoneAsync(Prefs.MicId,lifetime.Token);
+            if(run==current && liveRequest!=null)liveRequest=liveRequest with{MicrophoneId=current.MicrophoneOn?Prefs.MicId:null};
+        }
+        catch(Exception ex){Problem(ex);}
+        finally{micBusy=false;}
+    }
+    internal void RecordSelected()=>StartCapture(this,new());
     private async void StartCapture(object sender,RoutedEventArgs e)
     {
         if(!Idle)return;
@@ -25,15 +54,27 @@ public partial class MainWindow
                 "Ctrl + Shift + F9 已被占用。仍可使用悬浮条或从任务栏恢复 DogSC 停止录制。继续吗？","DogSC",
                 MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)
             {
-                ReleaseShortcut();return;
+                ReleaseShortcut();if(Interactive && studio==null)ShowRecorder();return;
             }
-            sessionFolder=Path.Combine(folder,$"DogSC-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4]}");
+            retryTake=discardTake=false;
+            string name=bar?.ProjectName?.Trim().TrimEnd('.')??"";
+            if(name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || name.Length>100)
+                throw new IOException("项目名含有 Windows 不可用的字符或超过 100 个字。");
+            if(name.Length==0) name=$"DogSC-{DateTime.Now:yyyyMMdd-HHmmss}";
+            sessionFolder=Path.Combine(folder,name);
+            for(int i=2;Directory.Exists(sessionFolder)||File.Exists(sessionFolder);i++)
+                sessionFolder=Path.Combine(folder,name+" "+i);
             sessionProject=Path.Combine(sessionFolder,Path.GetFileName(sessionFolder)+ProjectFile.Extension);
             if(FreeSpaceLow())throw new IOException("当前磁盘可用空间不足 256 MB，请更换保存位置。");
             restore=WindowState;
             sessionTakes.Clear();partNumber=0;beforePause=TimeSpan.Zero;interruption=null;
             liveRequest=config;
-            StopHint.Text=StopText;
+            if(Interactive||TestIsland)
+            {
+                if(!Island.Protect() && !config.Target.IsWindow && !config.Target.IsCamera)
+                    throw new InvalidOperationException("系统无法从录屏中排除控制条，请切换到窗口模式或检查系统版本。");
+                Island.Prepare("正在准备…");
+            }
             await BeginTakeAsync(true);
         }
         catch(Exception ex)
@@ -41,6 +82,7 @@ public partial class MainWindow
             ReleaseShortcut();
             liveRequest=null;
             SetBusy(Phase.Idle);
+            if(Interactive && studio==null)ShowRecorder();
             Problem(ex);
         }
     }
@@ -56,32 +98,46 @@ public partial class MainWindow
             if(first)
             {
                 liveCodec=await CaptureRun.ProbeAsync(liveRequest,Tools,cancel.Token);
-                if(CountdownOn.IsChecked==true)
+                if(Prefs.Countdown>0)
                 {
-                    for(int i=3;i>=1;i--)
+                    skipDelay=new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var start=Environment.TickCount64;
+                    for(int i=Prefs.Countdown;i>=1 && !skipDelay.Task.IsCompleted;i--)
                     {
                         Activity.Text=$"即将录制    {i}";
-                        await Task.Delay(1000,cancel.Token);
+                        bar?.Prepare($"{i} 秒后开始录制");
+                        var next=(Prefs.Countdown-i+1)*1000-(int)(Environment.TickCount64-start);
+                        await Task.WhenAny(skipDelay.Task,Task.Delay(Math.Max(0,next),cancel.Token));
+                        cancel.Token.ThrowIfCancellationRequested();
                     }
+                    skipDelay=null;
                 }
+                if(studio!=null)await studio.ReleaseForRecordingAsync();
             }
             cancel.Token.ThrowIfCancellationRequested();
             if(displayChanged)throw new OperationCanceledException();
+            if(first && Directory.Exists(sessionFolder))throw new IOException("同名项目已在其他窗口创建，请重试。");
             Directory.CreateDirectory(sessionFolder);
             Activity.Text="正在启动设备";
-            WindowState=WindowState.Minimized;
+            if(IsVisible)WindowState=WindowState.Minimized;
+            if(first)bar?.Prepare("正在启动设备…");
             await Task.Delay(first?280:120,cancel.Token);
             run=await CaptureRun.StartAsync(liveRequest,new TakeFiles(sessionFolder,++partNumber),Tools,liveCodec,cancel.Token);
             operation=null;
             TaskbarItemInfo=new(){ProgressState=TaskbarItemProgressState.Error,ProgressValue=1};
             SetBusy(Phase.Recording,"正在录制",SessionHelp);
-            OpenBar();
+            if(Interactive||TestIsland)
+            {
+                Island.ShowLive(run.MicrophoneOn);
+                studio?.Close();
+            }
             Notify("正在录制。"+SessionHelp);
             if(closeRequested || displayChanged || cancel.IsCancellationRequested)await EndCaptureAsync(false);
         }
         catch(Exception ex)
         {
             operation=null;
+            skipDelay=null;
             if(run!=null){await run.DisposeAsync();run=null;}
             if(!first && sessionTakes.Count>0)
             {
@@ -92,35 +148,15 @@ public partial class MainWindow
             }
             else
             {
-                ReleaseShortcut();CloseBar();liveRequest=null;
+                ReleaseShortcut();bar?.Retreat();liveRequest=null;
                 TaskbarItemInfo=null;WindowState=restore;
                 SetBusy(Phase.Idle);
+                if(studio!=null)studio.ResumePreview();
+                else if(Interactive&&!closeRequested)ShowRecorder();
                 if(ex is OperationCanceledException)Notify("录制已取消。");
                 else Problem(ex);
             }
         }
-    }
-
-    private void OpenBar()
-    {
-        if(FloatCheck.IsChecked!=true || bar!=null)return;
-        try
-        {
-            bar=new RecordingBar();
-            bar.StopClicked+=()=>StopCapture(this,new());
-            bar.PauseClicked+=()=>PauseCapture(this,new());
-            bar.MarkClicked+=()=>MarkCapture(this,new());
-            bar.Closed+=(_,_)=>bar=null;
-            if(!bar.TryShow())CloseBar();
-        }
-        catch(Exception){CloseBar();}
-    }
-
-    private void CloseBar()
-    {
-        var old=bar;
-        bar=null;
-        old?.Close();
     }
 
     private async void PauseCapture(object sender,RoutedEventArgs e)
@@ -137,7 +173,7 @@ public partial class MainWindow
         if (phase!=Phase.Recording || run==null)return;
         int count=run.Mark();
         Notify($"已添加标记 {count}，停止后可在「剪辑」定位。");
-        if(bar!=null)bar.Marker.Content=$"✓ {count}";
+        bar?.MarkAdded(count);
     }
 
     private bool FreeSpaceLow()
@@ -198,23 +234,25 @@ public partial class MainWindow
             Notify("录制已暂停。设备已关闭，继续时将创建新片段。");
             return;
         }
-        ReleaseShortcut();CloseBar();liveRequest=null;TaskbarItemInfo=null;
-        WindowState=restore;
-        if(!closeRequested)Activate();
+        ReleaseShortcut();bar?.Retreat();TaskbarItemInfo=null;
+        if(IsVisible)WindowState=restore;
         try
         {
             if(sessionTakes.Count>0)
             {
                 var recorded=SessionMovie();
-                if(movie==null)
+                if(File.Exists(sessionProject))Prefs.Remember(sessionProject);
+                if(discardTake && problem==null && File.Exists(sessionProject))
+                {
+                    SendToTrash(sessionFolder);
+                    Prefs.Recents.Remove(sessionProject);Prefs.Save();
+                }
+                else if(!closeRequested && problem==null && (Interactive||TestReview) && (!Prefs.OpenEditor || movie!=null))
+                    ShowReview(recorded,sessionProject);
+                else if(!closeRequested)
                 {
                     LoadMovie(recorded,problem==null?sessionProject:null);
                     if(problem!=null)saved=null;
-                }
-                else
-                {
-                    Apply(movie.Append(recorded.Scenes),movie.Length,"录制已接到片尾。");
-                    EditTab.IsChecked=true;
                 }
                 string report=$"已录制 {recorded.Length:0.00} 秒，共 {sessionTakes.Count} 段。"+
                     (recorded.HasAudio?"已保存原片和独立音轨。":"已保存无声原片。");
@@ -222,18 +260,68 @@ public partial class MainWindow
                 string warning=string.Join("\n",notes);
                 Notify(warning.Length>0?report+"  "+warning:report,sessionTakes[0].Media.Video.Path);
                 if(warning.Length!=0 && !closeRequested && Application.Current is App)
-                    MessageBox.Show(this,warning,"录制提示",MessageBoxButton.OK,MessageBoxImage.Information);
+                    MessageBox.Show(ActiveOwner,warning,"录制提示",MessageBoxButton.OK,MessageBoxImage.Information);
             }
             if(problem!=null)Problem(problem);
         }
         catch(Exception ex){Problem(ex);}
         finally
         {
-            sessionTakes.Clear();StopHint.Text="Ctrl + Shift + F9  停止录制";
+            liveRequest=null;
+            sessionTakes.Clear();
             SetBusy(Phase.Idle);
+            if(Interactive&&!closeRequested && review==null && (movie==null||discardTake||problem!=null))
+            {
+                ShowRecorder();
+                if(retryTake && problem==null)_ = Dispatcher.InvokeAsync(SelectAndRecord);
+            }
         }
     }
 
     private Movie SessionMovie() => new(sessionTakes.Select(t=>Scene.Full(t.Media,t.Markers)).ToArray(),
-        new(Zoom:liveRequest?.TrackClicks==false?1:1.6),new());
+        new(Zoom:liveRequest?.TrackClicks==false?1:1.6,Mirror:Prefs.Mirror, ClickRings:Prefs.ShowPointer && Prefs.CollectPointer),new());
+
+    internal ReviewWindow? LastReview=>review;
+    private void ShowReview(Movie result,string file)
+    {
+        review=new ReviewWindow(result,file,async (action,seek)=>
+        {
+            if(review==null || !Idle)return;
+            if(action==ReviewAction.Edit && Dirty && !await SaveAsync(false))return;
+            review.Finish();review=null;
+            try
+            {
+                if(action==ReviewAction.Trash)
+                {
+                    SendToTrash(Path.GetDirectoryName(file)!);
+                    Prefs.Recents.Remove(file);Prefs.Save();
+                }
+                if(action==ReviewAction.Edit)
+                {
+                    LoadMovie(result,file);
+                    Seek(seek,true);
+                }
+                else if(action==ReviewAction.Append && movie!=null)
+                {
+                    Apply(movie.Append(result.Scenes),movie.Length,"已接到片尾。");Activate();
+                }
+                else if(Interactive)
+                {
+                    ShowRecorder();
+                    if(action==ReviewAction.Again)_ = Dispatcher.InvokeAsync(SelectAndRecord);
+                }
+            }
+            catch(Exception ex){Problem(ex);if(Interactive)ShowRecorder();}
+        },movie!=null);
+        if(!Interactive){review.WindowStartupLocation=WindowStartupLocation.Manual;review.Left=review.Top=-20000;review.ShowActivated=false;}
+        review.Show();
+    }
+
+    private static void SendToTrash(string path)
+    {
+        if(Directory.Exists(path))
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(path,Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+        else if(File.Exists(path))
+            Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+    }
 }

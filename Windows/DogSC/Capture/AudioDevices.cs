@@ -43,6 +43,7 @@ internal sealed class EndpointCapture : IAsyncDisposable
     private readonly TaskCompletionSource initialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task completed;
     private float peak;
+    public volatile bool Muted;
     private int disposed;
     public string Path { get; }
     public double Origin { get; private set; }
@@ -126,7 +127,7 @@ internal sealed class EndpointCapture : IAsyncDisposable
                     if ((status & AudioClientBufferFlags.TimestampError) != 0 ||
                         timestamp < now - 0.8 || timestamp > now + 0.2)
                         timestamp = now - frames / (double)format.SampleRate;
-                    var level = target.Push(bytes.AsSpan(0, count), timestamp - Origin, silent);
+                    var level = target.Push(bytes.AsSpan(0, count), timestamp - Origin, silent || Muted);
                     if (level > 0.0003f) HeardAudio = true;
                     Volatile.Write(ref peak, Math.Max(level, peak * 0.90f));
                 }

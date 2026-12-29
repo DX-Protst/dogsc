@@ -26,6 +26,7 @@ public sealed class ScreenRecording : IAsyncDisposable
     private readonly object gate = new();
     private Task exited = Task.CompletedTask;
     private Task polling = Task.CompletedTask;
+    private Task? windowPump;
     private Task<IReadOnlyList<ClickPoint>>? stopping;
     private TimeSpan initialDuration;
     private double packetClock;
@@ -97,28 +98,48 @@ public sealed class ScreenRecording : IAsyncDisposable
             RedirectStandardError = true, StandardInputEncoding = new UTF8Encoding(false)
         };
         void Add(params string[] args) { foreach (var arg in args) info.ArgumentList.Add(arg); }
+        WindowFrames? frames = null;
         string rate = fps.ToString(CultureInfo.InvariantCulture);
         Add("-hide_banner", "-nostats", "-loglevel", "level+info", "-n", "-stats_period", "0.05",
             "-progress", "pipe:1", "-use_wallclock_as_timestamps", "1");
+        var filters=new List<string>();
         if (target.IsCamera)
-            Add("-f", "dshow", "-rtbufsize", "128M", "-probesize", "32768", "-analyzeduration", "100000", "-i", $"video={target.Camera}",
-                "-vf", "scale=w='min(1920,iw)':h=-2,crop=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1");
+        {
+            Add("-f", "dshow", "-rtbufsize", "128M", "-probesize", "32768", "-analyzeduration", "100000");
+            if(target.CameraHeight>0)Add("-video_size",$"{target.CameraHeight*16/9}x{target.CameraHeight}");
+            Add("-i",$"video={target.Camera}");
+            filters.Add("crop=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1");
+            if(target.MirrorCamera)filters.Add("hflip");
+            if(target.Beauty>0)filters.Add(CaptureTarget.BeautyFilter(target.Beauty));
+            if(target.MaxHeight>0)filters.Add($"scale=w='min(iw,{target.MaxHeight*16/9})':h='min(ih,{target.MaxHeight})':force_original_aspect_ratio=decrease:force_divisible_by=2");
+        }
+        else if (target.IsWindow)
+        {
+            frames = await Task.Run(()=>new WindowFrames(target),ct).ConfigureAwait(false);
+            Add("-f","rawvideo","-pixel_format","bgra","-video_size",frames.Size,"-framerate",rate,
+                "-probesize","32","-analyzeduration","0","-i","pipe:0");
+            filters.Add(frames.Filter);
+        }
         else
         {
             Add("-f", "gdigrab", "-framerate", rate, "-probesize", "32", "-draw_mouse", target.Cursor ? "1" : "0");
-            if (target.IsWindow)
-                Add("-i", $"hwnd={target.Window}", "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2");
-            else
-                Add("-offset_x", bounds.X.ToString(CultureInfo.InvariantCulture), "-offset_y",
+            Add("-offset_x", bounds.X.ToString(CultureInfo.InvariantCulture), "-offset_y",
                     bounds.Y.ToString(CultureInfo.InvariantCulture), "-video_size", $"{bounds.Width}x{bounds.Height}",
                     "-i", "desktop");
         }
+        if (!target.IsCamera && target.MaxHeight>0)
+        {
+            var size=target.OutputSize();
+            if (size!=bounds.Size)filters.Add($"scale={size.Width}:{size.Height}:flags=bicubic,setsar=1");
+        }
+        if (filters.Count!=0)Add("-vf",string.Join(",",filters));
         Add("-an");
-        Add(profile.Arguments(true));
+        Add(profile.Arguments(true,target.Quality));
+        if(profile.Format==FormatKind.Hevc)Add("-tag:v","hvc1");
         // Each completed GOP is independently recoverable before a graceful stop remuxes the file.
         Add("-g", (fps * 2).ToString(CultureInfo.InvariantCulture), "-fps_mode", "cfr", "-r", rate,
             "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "2000000",
-            "-flush_packets", "1", "-f", "mp4", output);
+            "-flush_packets", "1", "-f", profile.Format==FormatKind.ProRes?"mov":"mp4", output);
 
         var recording = new ScreenRecording(info);
         var process = recording.encoder;
@@ -132,12 +153,18 @@ public sealed class ScreenRecording : IAsyncDisposable
             process.BeginErrorReadLine();
             process.BeginOutputReadLine();
             recording.exited = process.WaitForExitAsync();
+            if (frames != null)
+            {
+                var pipe = process.StandardInput.BaseStream;
+                recording.windowPump = Task.Run(()=>frames.SendAsync(pipe,fps,recording.stop.Token));
+            }
             // Like ScreenRecorder.firstFrameStartedAtHostTime, exclude process startup from click times.
             recording.initialDuration = await recording.firstFrame.Task.WaitAsync(TimeSpan.FromSeconds(12), ct)
                 .ConfigureAwait(false);
             if (recording.initialDuration == TimeSpan.Zero || recording.HasExited)
             {
                 await recording.exited.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                if(recording.windowPump!=null)await recording.windowPump.ConfigureAwait(false);
                 throw new IOException($"录制未启动。{recording.errors}");
             }
             // The first encoded frame can lag the first acquired packet by hundreds of ms (GPU setup).
@@ -152,9 +179,15 @@ public sealed class ScreenRecording : IAsyncDisposable
         }
         catch
         {
+            recording.stop.Cancel();
             try { if (started && !process.HasExited) process.Kill(); }
             catch (InvalidOperationException) { }
-            finally { recording.Release(); }
+            finally
+            {
+                if (recording.windowPump==null)frames?.Dispose();
+                else try { await recording.windowPump.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch { }
+                recording.Release();
+            }
             throw;
         }
     }
@@ -200,7 +233,12 @@ public sealed class ScreenRecording : IAsyncDisposable
             clock.Stop();
             await polling.ConfigureAwait(false);
             bool unexpected = encoder.HasExited;
-            if (!unexpected)
+            if (windowPump!=null)
+            {
+                await windowPump.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false);
+                unexpected=false;
+            }
+            else if (!unexpected)
             {
                 try
                 {
@@ -235,7 +273,7 @@ public sealed class ScreenRecording : IAsyncDisposable
     }
 
     // If the application crashes, Windows must stop the child from capturing the screen.
-    private static SafeFileHandle CreateRecorderJob()
+    internal static SafeFileHandle CreateRecorderJob()
     {
         var handle = CreateJobObjectW(0, null);
         if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -269,5 +307,5 @@ public sealed class ScreenRecording : IAsyncDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetInformationJobObject(SafeFileHandle job, int type, ref JobLimits limits, int size);
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
+    internal static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
 }

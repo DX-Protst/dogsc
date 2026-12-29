@@ -44,6 +44,8 @@ internal static class Program
                     await CaptureTests.CheckHardware(temp.FullName);
                 }
                 }
+                if (Array.IndexOf(args,"--shell") is int shell && shell>=0)await UiChecks.ShellAsync(args[shell+1]);
+                if (args.Contains("--codecs")) await CaptureTests.CheckHardware(temp.FullName);
                 if (args.Contains("--session")) await UiChecks.RecordingAsync(temp.FullName);
                 if (Array.IndexOf(args, "--preview") is int index && index >= 0)
                     await UiChecks.EditorAsync(args[index + 1], temp.FullName);

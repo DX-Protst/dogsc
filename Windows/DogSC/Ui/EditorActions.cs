@@ -149,7 +149,7 @@ public partial class MainWindow
         Pause();Seek(movie.Start(SceneList.SelectedIndex));
     }
 
-    private void RecordMore(object sender,RoutedEventArgs e){Pause();RecordTab.IsChecked=true;}
+    private void RecordMore(object sender,RoutedEventArgs e){Pause();ToggleRecorder();}
     private void AddMarker(object sender,RoutedEventArgs e)
     {
         if (movie==null)return;

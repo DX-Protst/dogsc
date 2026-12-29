@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace DogSC.Windows;
 
 internal enum EncoderKind { Automatic, Nvidia, Amd, Intel, Software }
-internal enum FormatKind { H264, Hevc, Audio }
+internal enum FormatKind { H264, Hevc, Audio, ProRes }
 
 internal readonly record struct VideoEncoding(EncoderKind Engine, FormatKind Format)
 {
@@ -18,6 +18,8 @@ internal readonly record struct VideoEncoding(EncoderKind Engine, FormatKind For
 
     public string[] Arguments(bool live, int quality = 18)
     {
+        if (Format == FormatKind.ProRes)
+            return ["-c:v","prores_ks","-profile:v","2","-pix_fmt","yuv422p10le","-threads","0"];
         string codec = Format == FormatKind.Hevc ? "hevc" : "h264";
         string q = quality.ToString(System.Globalization.CultureInfo.InvariantCulture);
         string[] args = Engine switch
@@ -42,6 +44,7 @@ internal readonly record struct VideoEncoding(EncoderKind Engine, FormatKind For
     public static async Task<VideoEncoding> SelectAsync(MediaTools tools, EncoderKind requested,
         FormatKind format, int width, int height, int fps, bool live, CancellationToken token)
     {
+        if (format == FormatKind.ProRes) return new(EncoderKind.Software, format);
         EncoderKind[] candidates = requested == EncoderKind.Automatic
             ? [EncoderKind.Nvidia, EncoderKind.Amd, EncoderKind.Intel]
             : requested == EncoderKind.Software ? [] : [requested];

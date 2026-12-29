@@ -20,7 +20,7 @@ internal static class UiChecks
             WindowStartupLocation=WindowStartupLocation.Manual
         };
         editor.Show();
-        await WaitFor(()=>editor.RefreshDevices.IsEnabled, "device enumeration");
+        await WaitFor(()=>editor.DevicesReady, "device enumeration");
         return editor;
     }
 
@@ -60,14 +60,16 @@ internal static class UiChecks
         editor.SetRecordingFolder(folder);
         editor.UseWindow(new CaptureTarget(new Drawing.Rectangle(Drawing.Point.Empty,target.ClientSize),target.Handle),
             "Synthetic");
-        editor.SystemCheck.IsChecked=editor.MicCheck.IsChecked=editor.CamCheck.IsChecked=false;
-        editor.TrackClicks.IsChecked=editor.FloatCheck.IsChecked=editor.CursorOn.IsChecked=false;
-        editor.CountdownOn.IsChecked=false;
+        editor.Prefs.SystemSound=editor.Prefs.Mic=editor.Prefs.Cam=false;
+        editor.Prefs.ShowPointer=editor.Prefs.CollectPointer=false;
+        editor.Prefs.Codec=FormatKind.H264;editor.Prefs.Countdown=0;
+        editor.Prefs.Mode=SourceMode.Window;
+        editor.TestReview=true;
         var request=editor.ReadInputs();
         Check(request.Target.Window==target.Handle && request.Target.IsWindow && !request.Target.Cursor &&
             !request.TrackClicks && request is {SystemId:null,MicrophoneId:null,CameraName:null},
             "UNSAFE test target: no capture started");
-        Click(editor.RecordButton);
+        editor.RecordSelected();
         await WaitFor(()=>editor.IsCapturing || editor.IsIdle,"start");
         Check(editor.IsCapturing,editor.Status.Text);
         await Task.Delay(500);
@@ -88,6 +90,11 @@ internal static class UiChecks
         Click(editor.StopMain);
         await WaitFor(()=>editor.IsIdle,"stop");
         target.Close();
+        var review=editor.LastReview??throw new Exception("no review");
+        review.SeekTo(.45);
+        Check(Math.Abs(review.Position-.45)<.01 && editor.Document==null,"review position");
+        Click(review.Edit);
+        await WaitFor(()=>editor.Document!=null,"enter editor");
         Check(editor.Document?.Scenes.Length==2 && editor.Document.Markers().Count()==1 &&
             File.Exists(editor.ActiveProjectPath),editor.Status.Text);
         var movie=await ProjectFile.OpenAsync(editor.ActiveProjectPath!,MediaTools.Find());
@@ -114,17 +121,7 @@ internal static class UiChecks
             Console.WriteLine("PASS Ctrl+Shift+F9 registration and release");
         }
         else editor.ReleaseShortcut();
-        // Use generic display names in documentation screenshots. Do not publish personal device information.
-        editor.SystemDevice.ItemsSource=new[]{new DeviceChoice("","默认播放设备")};
-        editor.MicDevice.ItemsSource=new[]{new DeviceChoice("","默认录音设备")};
-        editor.CamDevice.ItemsSource=new[]{"选择摄像头"};
-        editor.MicDevice.SelectedIndex=editor.SystemDevice.SelectedIndex=editor.CamDevice.SelectedIndex=0;
-        editor.FolderName.Text="视频  /  DogSC";
-        editor.Displays.ItemsSource=new[]{"主屏幕    ·    2560 × 1440"};
-        editor.Displays.SelectedIndex=0;
-        editor.BoundsText.Text="整个屏幕    ·    2560 × 1440";
-        editor.WelcomeBadge.Text="2560 × 1440    ·    30 fps";
-        SaveLayout(editor,Path.Combine(output,"home.png"));
+        await CheckShell(editor,output);
         var file=Path.Combine(folder,"试录.mp4");
         await FF("-f","lavfi","-i","testsrc2=d=5:r=30:s=640x360","-c:v","libx264",file);
         await Clip.SaveClicksAsync(file,[new(.5,.15,.14),new(2,.6,.5),new(4,.83,.78)]);
@@ -182,12 +179,96 @@ internal static class UiChecks
         Console.WriteLine("PASS WPF editing: startup, multi-source playback, split/delete, undo/redo, project reopen, inspectors and export settings");
     }
 
-    public static void SaveLayout(Window window,string path)
+    internal static async Task ShellAsync(string output)
+    {
+        Directory.CreateDirectory(output);
+        var editor=await OpenEditor();
+        await CheckShell(editor,output);
+        editor.Close();
+    }
+    private static async Task CheckShell(MainWindow editor,string output)
+    {
+        foreach(var (name,ink) in InkPaths.Icons)
+        {
+            foreach(string path in new[]{ink.Face,ink.Accent,ink.Outline})
+                if(path.Length>0)try{Geometry.Parse(path);}catch(Exception ex){throw new Exception("bad vector "+name,ex);}
+        }
+        Sky.Reduce=true;
+        void Away(Window w)
+        {
+            w.Left=w.Top=-20000;
+            w.WindowStartupLocation=WindowStartupLocation.Manual;
+            w.ShowActivated=false;w.ShowInTaskbar=false;
+            w.Show();w.UpdateLayout();
+        }
+        var home=new HomeWindow(editor);
+        Away(home);
+        SaveLayout(home,Path.Combine(output,"home.png"));
+        home.Finish();
+        var island=editor.Island;
+        Away(island);
+        for(int i=0;i<5;i++)
+        {
+            island.UpdateLayout();
+            Check(island.Face.ActualWidth==358 && island.Face.ActualHeight==56,"setup size");
+            SaveLayout(island,Path.Combine(output,$"capture-{i}.png"),2);
+            island.Roll(1);
+        }
+        Check(editor.Prefs.Mode==SourceMode.Display&&island.ModeName=="屏幕","source order");
+        island.Roll(-1);
+        Check(island.ModeName=="相机","previous wheel position");
+        island.Roll(1);
+        island.Options();
+        SaveLayout(island.Panel!,Path.Combine(output,"capture-options.png"),2);
+        island.Panel!.Close();
+        island.ShowLive(false);
+        island.Display(TimeSpan.FromSeconds(10),null,false,false);
+        island.UpdateLayout();
+        Check(island.Face.ActualWidth==300&&island.Face.ActualHeight==48,"live size");
+        SaveLayout(island,Path.Combine(output,"live.png"),2);
+        Click(island.TimerButton);
+        island.UpdateLayout();
+        Check(island.Face.ActualWidth==162&&island.Face.ActualHeight==40,"mini size");
+        SaveLayout(island,Path.Combine(output,"mini.png"),2);
+        Click(island.TimerButton);
+        island.Hide();
+        island.Standby();
+        Sky.SetTheme(true);
+        island.Show();
+        SaveLayout(island,Path.Combine(output,"capture-night.png"),2);
+        island.Retreat();
+        Sky.SetTheme(false);
+        var settings=new SettingsWindow(editor);
+        Away(settings);
+        SaveLayout(settings,Path.Combine(output,"defaults.png"),2);
+        settings.Close();
+        var bounds=new Drawing.Rectangle(-1600,0,1600,900);
+        var region=new Drawing.Rectangle(-1400,100,640,360);
+        var next=AreaSelector.Drag(bounds,region,new(-760,280),new(-600,280),AreaSelector.Grip.Right,16d/9);
+        Check(next.Top+next.Height/2==280 && next.Width==800 && next.Left==-1400,"ratio edge anchor");
+        Check(AreaSelector.Move(next,bounds,3000,-1000).Right==0,"bounded movement");
+        Console.WriteLine($"PASS {InkPaths.Icons.Count} vector symbols, home, five sources, 358/300/162 island, theme, preferences, constrained region");
+        Sky.Reduce=false;
+        await Task.Yield();
+    }
+
+    public static void SaveLayout(Window window,string path,int scale=1)
     {
         window.UpdateLayout();
         var root=(FrameworkElement)window.Content;
-        var target=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);
-        target.Render(root);
+        var margin=window is FloatingCard ? new Thickness(0):root.Margin;
+        var offset=VisualTreeHelper.GetOffset(root);
+        var view=new Rect(offset.X,offset.Y,root.ActualWidth,root.ActualHeight);
+        var box=new Rect(0,0,view.Width+margin.Left+margin.Right,view.Height+margin.Top+margin.Bottom);
+        var target=new RenderTargetBitmap((int)Math.Ceiling(box.Width*scale),(int)Math.Ceiling(box.Height*scale),96*scale,96*scale,PixelFormats.Pbgra32);
+        var drawing=new DrawingVisual();
+        using(var dc=drawing.RenderOpen())
+        {
+            dc.DrawRectangle(window is FloatingCard?Sky.Ink("Page"):window.Background,null,box);
+            var brush=new VisualBrush(root){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=view,Stretch=Stretch.Fill};
+            dc.DrawRectangle(brush,null,new Rect(margin.Left,margin.Top,view.Width,view.Height));
+        }
+        target.Render(drawing);
         var png=new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(target));
         using var file=File.Create(path);

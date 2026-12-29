@@ -6,8 +6,21 @@ using System.Text.RegularExpressions;
 namespace DogSC.Windows;
 
 internal sealed record CaptureTarget(Rectangle Bounds, nint Window = 0, string? Camera = null, bool Cursor = true,
-    uint ProcessId = 0)
+    uint ProcessId = 0, int MaxHeight = 0, int Quality = 18, int CameraHeight = 0, bool MirrorCamera = false, double Beauty = 0)
 {
+    public Size OutputSize()
+    {
+        Size size=IsCamera ? new Size(CameraHeight>0 ? CameraHeight*16/9:1920,CameraHeight>0?CameraHeight:1080) : CurrentBounds().Size;
+        if(MaxHeight<=0 || size.Width<=0 || size.Height<=0)return size;
+        int w=Math.Max(size.Width,size.Height), h=Math.Min(size.Width,size.Height);
+        double ratio=Math.Min(1,Math.Min(MaxHeight*16d/(9*w),MaxHeight/(double)h));
+        return new(Math.Max(2,(int)(size.Width*ratio)&~1),Math.Max(2,(int)(size.Height*ratio)&~1));
+    }
+    public static string BeautyFilter(double amount)
+    {
+        amount=Math.Clamp(amount,0,1);
+        return $"hqdn3d={MediaTools.Number(2+amount*6)}:3:3:2,eq=brightness={MediaTools.Number(amount*.04)}:saturation={MediaTools.Number(1+amount*.08)}";
+    }
     public bool IsCamera => Camera is not null;
     public bool IsWindow => Window != 0;
 

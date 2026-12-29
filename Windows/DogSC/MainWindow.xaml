@@ -51,7 +51,6 @@
                 <DockPanel>
                     <Button DockPanel.Dock="Bottom" Content="&#xE897;" Style="{StaticResource IconButton}" ToolTip="快捷键与关于" Margin="6,8" Click="About"/>
                     <StackPanel VerticalAlignment="Top" Margin="0,8">
-                        <RadioButton x:Name="RecordTab" Content="录制" Tag="&#xE7C8;" Style="{StaticResource Nav}" Checked="Navigate"/>
                         <RadioButton x:Name="EditTab" Content="剪辑" Tag="&#xE8C6;" Style="{StaticResource Nav}" Checked="Navigate"/>
                         <RadioButton x:Name="ViewTab" Content="画面" Tag="&#xE7B3;" Style="{StaticResource Nav}" Checked="Navigate"/>
                         <RadioButton x:Name="SoundTab" Content="声音" Tag="&#xE767;" Style="{StaticResource Nav}" Checked="Navigate"/>
@@ -101,7 +100,6 @@
                             <Border VerticalAlignment="Top" HorizontalAlignment="Left" Margin="18" Background="#2715284B" BorderBrush="#328FAADA" BorderThickness="1" Padding="10,5" CornerRadius="7">
                                 <StackPanel Orientation="Horizontal">
                                     <Ellipse Width="7" Height="7" Fill="#7ADDB7" Margin="0,0,7,0"/>
-                                    <TextBlock x:Name="WelcomeBadge" FontSize="12" Foreground="#D8E5FF" Text="等待录制"/>
                                 </StackPanel>
                             </Border>
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,12">
@@ -181,77 +179,12 @@
                 <DockPanel>
                     <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1" Height="51" Padding="17,0">
                         <DockPanel>
-                            <Button x:Name="RefreshDevices" Content="&#xE72C;" Style="{StaticResource IconButton}" Click="RefreshInputs" DockPanel.Dock="Right" ToolTip="刷新显示器、摄像头和声音设备"/>
                             <TextBlock x:Name="Shots" Style="{StaticResource Small}" DockPanel.Dock="Right"/>
                             <TextBlock x:Name="InspectorTitle" Text="录制设置" FontSize="16" Style="{StaticResource Heading}"/>
                         </DockPanel>
                     </Border>
-                    <StackPanel DockPanel.Dock="Bottom" x:Name="RecordFooter" Margin="16,9,16,12">
-                        <Button x:Name="RecordButton" Style="{StaticResource Primary}" Height="43" Click="StartCapture">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="12" Height="12" Fill="#FF6367" Stroke="White" StrokeThickness="1.5" Margin="0,0,9,0"/>
-                                <TextBlock x:Name="RecordLabel" Text="开始录制" FontSize="14"/>
-                            </StackPanel>
-                        </Button>
-                        <TextBlock x:Name="StopHint" Text="Ctrl + Shift + F9  停止录制" Style="{StaticResource Small}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                    </StackPanel>
                     <ScrollViewer x:Name="Inspector" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="17,16,17,15">
-                            <StackPanel x:Name="RecordPanel">
-                                <TextBlock Text="录制范围" Style="{StaticResource Label}"/>
-                                <Border Background="#EEF1F7" CornerRadius="7" Padding="3" Margin="0,0,0,9">
-                                    <UniformGrid Columns="4">
-                                        <RadioButton x:Name="FullMode" Content="全屏" GroupName="Mode" Style="{StaticResource Segment}" Click="FullDisplay" IsChecked="True"/>
-                                        <RadioButton x:Name="AreaMode" Content="区域" GroupName="Mode" Style="{StaticResource Segment}" Click="SelectRegion"/>
-                                        <RadioButton x:Name="WindowMode" Content="窗口" GroupName="Mode" Style="{StaticResource Segment}" Click="SelectWindow"/>
-                                        <RadioButton x:Name="CameraMode" Content="相机" GroupName="Mode" Style="{StaticResource Segment}" Click="CameraOnly"/>
-                                    </UniformGrid>
-                                </Border>
-                                <ComboBox x:Name="Displays" SelectionChanged="SwitchDisplay"/>
-                                <TextBlock x:Name="BoundsText" Style="{StaticResource Small}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
-                                <Border Style="{StaticResource Line}"/>
-                                <Grid>
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="98"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition Height="39"/><RowDefinition Height="39"/><RowDefinition Height="39"/></Grid.RowDefinitions>
-                                    <CheckBox x:Name="SystemCheck" Content="系统声音" IsChecked="True" Click="InputChanged"/>
-                                    <ComboBox Grid.Column="1" x:Name="SystemDevice" IsEnabled="{Binding IsChecked,ElementName=SystemCheck}" ToolTip="{Binding SelectedItem.Name,RelativeSource={RelativeSource Self}}"/>
-                                    <CheckBox x:Name="MicCheck" Content="麦克风" Grid.Row="1" Click="InputChanged"/>
-                                    <ComboBox Grid.Column="1" Grid.Row="1" x:Name="MicDevice" IsEnabled="{Binding IsChecked,ElementName=MicCheck}" ToolTip="{Binding SelectedItem.Name,RelativeSource={RelativeSource Self}}"/>
-                                    <CheckBox x:Name="CamCheck" Content="摄像头" Grid.Row="2" Click="InputChanged"/>
-                                    <ComboBox Grid.Column="1" Grid.Row="2" x:Name="CamDevice" IsEnabled="{Binding IsChecked,ElementName=CamCheck}" ToolTip="{Binding SelectedItem,RelativeSource={RelativeSource Self}}"/>
-                                </Grid>
-                                <Border Style="{StaticResource Line}"/>
-                                <DockPanel>
-                                    <TextBlock Text="录制帧率" VerticalAlignment="Center" Width="98"/>
-                                    <Border Background="#EEF1F7" Padding="3" CornerRadius="7">
-                                        <UniformGrid Columns="2">
-                                            <RadioButton Content="30 fps" Style="{StaticResource Segment}" IsChecked="True" GroupName="Rate" Click="InputChanged"/>
-                                            <RadioButton x:Name="Rate60" Content="60 fps" Style="{StaticResource Segment}" GroupName="Rate" Click="InputChanged"/>
-                                        </UniformGrid>
-                                    </Border>
-                                </DockPanel>
-                                <DockPanel Margin="0,8,0,0">
-                                    <TextBlock Text="视频编码" VerticalAlignment="Center" Width="98"/>
-                                    <ComboBox x:Name="EncoderSelect"/>
-                                </DockPanel>
-                                <UniformGrid Columns="2" Margin="0,16,0,0">
-                                    <CheckBox x:Name="TrackClicks" Content="点击运镜" IsChecked="True" ToolTip="保存鼠标按下的时间和位置，不记录键盘输入"/>
-                                    <CheckBox x:Name="CursorOn" Content="显示鼠标" IsChecked="True"/>
-                                </UniformGrid>
-                                <UniformGrid Columns="2" Margin="0,13,0,0">
-                                    <CheckBox x:Name="CountdownOn" IsChecked="True" Content="3 秒倒计时"/>
-                                    <CheckBox x:Name="FloatCheck" IsChecked="True" Content="录制悬浮条"/>
-                                </UniformGrid>
-                                <Border Style="{StaticResource Line}"/>
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Content="更改" Style="{StaticResource Tool}" Click="ChooseFolder"/>
-                                    <Button DockPanel.Dock="Right" Content="&#xE8E5;" Style="{StaticResource IconButton}" Click="ShowFolder" ToolTip="打开录制文件夹"/>
-                                    <TextBlock Text="保存位置" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                                </DockPanel>
-                                <TextBlock x:Name="FolderName" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="录制文件保存在本机。开启运镜后，会记录点击时间与位置。"/>
-                            </StackPanel>
-
                             <StackPanel x:Name="EditPanel" Visibility="Collapsed">
                                 <UniformGrid Columns="2">
                                     <Button Content="＋ 追加视频" Style="{StaticResource Soft}" Click="AppendVideo" Margin="0,0,3,0"/>

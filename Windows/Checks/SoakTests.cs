@@ -15,7 +15,9 @@ internal static class SoakTests
         {
             Text="DogSC · frame clock test";
             StartPosition=Forms.FormStartPosition.Manual;
-            Location=new Drawing.Point(-22000,-22000);
+            var desktop = Forms.SystemInformation.VirtualScreen;
+            var area = Forms.Screen.PrimaryScreen!.WorkingArea;
+            Location=new Drawing.Point(area.Right-64,area.Bottom-48);
             FormBorderStyle=Forms.FormBorderStyle.None;
             ClientSize=new Drawing.Size(width,height);
             ShowInTaskbar=false;
@@ -36,6 +38,10 @@ internal static class SoakTests
         var encoder=await CaptureRun.ProbeAsync(request,tools,default);
         Console.WriteLine($"Starting {seconds}s on {encoder.Name} {window.ClientSize}");
         var files=new TakeFiles(folder,985);
+        using var repaint = new Forms.Timer { Interval = 25 };
+        int pulse=0;
+        repaint.Tick += (_,_) => { using var g = window.CreateGraphics(); g.FillRectangle(pulse++%2==0?Drawing.Brushes.White:Drawing.Brushes.Blue,1,1,6,6); };
+        repaint.Start();
         await using var recording=await CaptureRun.StartAsync(request,files,tools,encoder,default);
         var watch=Stopwatch.StartNew();
         int step=0;
@@ -60,10 +66,11 @@ internal static class SoakTests
             await Task.Delay(40);
         }
         var saved=await recording.StopAsync();
+        repaint.Stop();
         window.Close();
         var clip=saved.Media.Video;
         Check(saved.Warning==null && clip.Fps==60 && clip.Width>=1920,saved.Warning??"bad capture");
-        byte[] center=await FF("-i",clip.Path,"-vf","crop=20:20,scale=1:1","-pix_fmt","rgb24","-f","rawvideo","pipe:1");
+        byte[] center=await FF("-i",clip.Path,"-vf","crop=12:12:14:14,scale=1:1","-pix_fmt","rgb24","-f","rawvideo","pipe:1");
         var edges=new List<double>();
         bool red=false;
         for(int i=0;i<center.Length/3;i++)
@@ -72,7 +79,7 @@ internal static class SoakTests
             if (red!=current) edges.Add(i/60d);
             red=current;
         }
-        Console.WriteLine($"Recorded {clip.Width}x{clip.Height} for {clip.Duration:F3}s, read {center.Length/3} frames, {edges.Count}/{saved.Markers.Length} edges");
+        Console.WriteLine($"Recorded {clip.Width}x{clip.Height} for {clip.Duration:F3}s, read {center.Length/3} frames, {edges.Count}/{saved.Markers.Length} edges. First RGB {string.Join(",", center.Take(3))}");
         Check(edges.Count==saved.Markers.Length && edges.Count>0,"dropped transitions");
         var errors=edges.Zip(saved.Markers,(t,m)=>Math.Abs(m.Time-t)*1000).Order().ToArray();
         Console.WriteLine($"Clock error P50={errors[errors.Length/2]:F1}ms, max={errors[^1]:F1}ms");

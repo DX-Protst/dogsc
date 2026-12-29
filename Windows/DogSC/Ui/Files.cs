@@ -77,11 +77,13 @@ public partial class MainWindow
         Pause();
         ClosePlayers();
         projectPath=file;
+        if(file!=null)Prefs.Remember(file);
         saved=next;
         movie=next;
         undo.Clear();redo.Clear();
         position=0;
         EditTab.IsChecked=true;
+        EnterEditor();
         RefreshMovie(0,true);
     }
 
@@ -128,7 +130,7 @@ public partial class MainWindow
         await WorkAsync("保存工程",async token=>
         {
             await ProjectFile.SaveAsync(movie,dest,token);
-            projectPath=dest;saved=movie;ok=true;
+            projectPath=dest;saved=movie;Prefs.Remember(dest);ok=true;
             Notify($"工程已保存    {dest}",dest);
         },false);
         return ok;
@@ -138,7 +140,7 @@ public partial class MainWindow
     {
         if (!Dirty) return true;
         Pause();
-        var choice=MessageBox.Show(this,"当前工程有未保存的更改，是否先保存？","DogSC",
+        var choice=MessageBox.Show(ActiveOwner,"当前工程有未保存的更改，是否先保存？","DogSC",
             MessageBoxButton.YesNoCancel,MessageBoxImage.Question);
         return choice==MessageBoxResult.No || (choice==MessageBoxResult.Yes && await SaveAsync(false));
     }
@@ -146,6 +148,11 @@ public partial class MainWindow
     private async void OnClosing(object? sender,CancelEventArgs e)
     {
         if (closingApproved) return;
+        if(Interactive && !exiting && !closeRequested && phase==Phase.Idle && IsVisible)
+        {
+            e.Cancel=true;
+            await LeaveEditorAsync();return;
+        }
         if (phase!=Phase.Idle)
         {
             e.Cancel=true;
@@ -171,6 +178,7 @@ public partial class MainWindow
             closingApproved=true;
             _ = Dispatcher.InvokeAsync(Close);
         }
+        else exiting=false;
     }
 
     private async void ExportVideo(object sender,RoutedEventArgs e) => await ExportAsync(false);
