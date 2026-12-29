@@ -30,8 +30,15 @@ internal static class Program
                 Console.WriteLine("PASS zoom planner, capture bounds and Mac click import");
                 await MediaTests.RunAsync(temp.FullName);
                 Console.WriteLine("PASS FFmpeg export, trim, pixel comparisons and failure cases");
+                var sample = await CaptureTests.CheckMux(temp.FullName);
+                await MovieTests.RunAsync(temp.FullName,sample,args.Contains("--gpu"));
+                int model = Array.IndexOf(args,"--model");
+                await SpeechTests.CheckAsync(temp.FullName,sample,model<0?null:args[model+1]);
                 if (args.Contains("--window"))
+                {
                     await CheckWindow(temp.FullName);
+                    await CaptureTests.CheckHardware(temp.FullName);
+                }
                 if (Array.IndexOf(args, "--preview") is int index && index >= 0)
                     await CheckEditor(args[index + 1], temp.FullName);
                 exitCode = 0;

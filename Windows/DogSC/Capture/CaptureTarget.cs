@@ -1,0 +1,80 @@
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace DogSC.Windows;
+
+internal sealed record CaptureTarget(Rectangle Bounds, nint Window = 0, string? Camera = null, bool Cursor = true,
+    uint ProcessId = 0)
+{
+    public bool IsCamera => Camera is not null;
+    public bool IsWindow => Window != 0;
+
+    public Rectangle CurrentBounds()
+    {
+        if (!IsWindow) return Bounds;
+        GetWindowThreadProcessId(Window, out uint current);
+        if ((ProcessId != 0 && current != ProcessId) || IsIconic(Window) ||
+            !GetClientRect(Window, out var rect) || !ClientToScreen(Window, out var p)) return Rectangle.Empty;
+        return new(p.X, p.Y, rect.Right & ~1, rect.Bottom & ~1);
+    }
+
+    public bool ContainsClick(int x, int y)
+    {
+        nint root = GetAncestor(WindowFromPoint(new Point(x, y)), 2);
+        GetWindowThreadProcessId(root, out uint process);
+        // Recorder, countdown, controls and the editor never generate automatic zooms.
+        return process != Environment.ProcessId && (!IsWindow || root == Window);
+    }
+
+    public static IReadOnlyList<(string Title, CaptureTarget Target)> VisibleWindows()
+    {
+        var windows = new List<(string, CaptureTarget)>();
+        EnumWindows((window, _) =>
+        {
+            if (!IsWindowVisible(window) || IsIconic(window)) return true;
+            GetWindowThreadProcessId(window, out var pid);
+            if (pid == Environment.ProcessId || pid == 0) return true;
+            var title = new StringBuilder(300);
+            if (GetWindowText(window, title, title.Capacity) <= 0) return true;
+            if (DwmGetWindowAttribute(window, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+            var candidate = new CaptureTarget(default, window, ProcessId: pid);
+            var bounds = candidate.CurrentBounds();
+            if (bounds.Width >= 32 && bounds.Height >= 32) windows.Add((title.ToString(), candidate with { Bounds = bounds }));
+            return true;
+        }, 0);
+        return windows;
+    }
+
+    public static async Task<IReadOnlyList<string>> CamerasAsync(MediaTools tools, CancellationToken ct)
+    {
+        var names = new List<string>();
+        try
+        {
+            // Device enumeration ends with "dummy input" failure and never starts camera streaming.
+            await MediaTools.RunAsync(tools.FFmpeg, ["-hide_banner", "-nostdin", "-list_devices", "true",
+                "-f", "dshow", "-i", "dummy"], _ => { }, ct, onError: line =>
+                {
+                    var match = Regex.Match(line, "\"(.+)\"\\s+\\(video\\)");
+                    if (match.Success) names.Add(match.Groups[1].Value);
+                }).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException) { }
+        return names.Distinct().ToArray();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+    private delegate bool WindowCallback(nint hwnd, nint arg);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback cb, nint data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint h, StringBuilder text, int max);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(nint h, out NativeRect rect);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd, out Point p);
+    [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point p);
+    [DllImport("user32.dll")] private static extern nint GetAncestor(nint h, uint type);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint h, out uint pid);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint h, int attribute, out int value, int size);
+}

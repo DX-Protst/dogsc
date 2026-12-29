@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace DogSC.Windows;
 
-internal sealed class MediaTools
+internal sealed partial class MediaTools
 {
     public string FFmpeg { get; }
     private readonly string ffprobe;
@@ -19,7 +19,8 @@ internal sealed class MediaTools
     public static MediaTools Find()
     {
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        foreach (string entry in path.Split(';').Prepend(AppContext.BaseDirectory))
+        var winget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Links");
+        foreach (string entry in path.Split(';').Prepend(AppContext.BaseDirectory).Append(winget))
         {
             var directory = entry.Trim().Trim('"');
             if (!Path.IsPathFullyQualified(directory)) continue;
@@ -58,12 +59,13 @@ internal sealed class MediaTools
         return new(path, w & ~1, h & ~1, duration, fps, streams.Any(s => s.GetProperty("codec_type").GetString() == "audio"));
     }
 
-    private static async Task RunAsync(string program, string[] args, Action<string> read, CancellationToken token)
+    internal static async Task RunAsync(string program, string[] args, Action<string> read, CancellationToken token,
+        string? work = null, Action<string>? onError = null)
     {
         var start = new ProcessStartInfo(program) {
             RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = Path.GetTempPath(), UseShellExecute = false, CreateNoWindow = true
+            WorkingDirectory = work ?? Path.GetTempPath(), UseShellExecute = false, CreateNoWindow = true
         };
         foreach (string arg in args) start.ArgumentList.Add(arg);
         token.ThrowIfCancellationRequested();
@@ -72,7 +74,18 @@ internal sealed class MediaTools
             try { process.Kill(true); } catch (InvalidOperationException) { }
             catch (System.ComponentModel.Win32Exception) { }
         });
-        var error = process.StandardError.ReadToEndAsync();
+        async Task<string> CollectErrorAsync()
+        {
+            var tail = new StringBuilder();
+            while (await process.StandardError.ReadLineAsync() is { } line)
+            {
+                tail.AppendLine(line);
+                if (tail.Length > 6000) tail.Remove(0, tail.Length - 4000);
+                onError?.Invoke(line);
+            }
+            return tail.ToString();
+        }
+        var error = CollectErrorAsync();
         while (await process.StandardOutput.ReadLineAsync() is { } line) read(line);
         await process.WaitForExitAsync();
         var detail = (await error).Trim();
@@ -133,7 +146,7 @@ internal sealed class MediaTools
 
     // End-exclusive frame schedule, matching Sources/RecorderCore/OutputFrameSchedule.swift.
     // Change only the viewport when it moves. Repeated crop commands during holds are expensive.
-    private static bool WriteCommands(string path, Clip clip, EditRange range, ZoomPlan plan, CancellationToken token)
+    internal static bool WriteCommands(string path, Clip clip, EditRange range, ZoomPlan plan, CancellationToken token)
     {
         int w = clip.Width, h = clip.Height;
         var previous = (w, h, 0, 0);

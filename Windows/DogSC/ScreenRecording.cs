@@ -28,8 +28,11 @@ public sealed class ScreenRecording : IAsyncDisposable
     private Task polling = Task.CompletedTask;
     private Task<IReadOnlyList<ClickPoint>>? stopping;
     private TimeSpan initialDuration;
+    private double packetClock;
+    private double inputSeen;
 
     public TimeSpan Elapsed => initialDuration + clock.Elapsed;
+    internal double Origin { get; private set; }
     public bool HasExited => exited.IsCompleted;
 
     public static Task<ScreenRecording> StartAsync(
@@ -37,14 +40,16 @@ public sealed class ScreenRecording : IAsyncDisposable
     {
         if (width < 2 || height < 2 || width % 2 != 0 || height % 2 != 0)
             throw new ArgumentException("录制区域的宽、高必须是正偶数。");
-        return StartCoreAsync(ffmpeg, output, fps, 0, x, y, width, height, trackClicks);
+        return OpenAsync(ffmpeg, output, fps, new(new(x, y, width, height)), trackClicks,
+            new(EncoderKind.Software, FormatKind.H264), CancellationToken.None);
     }
 
     // A synthetic window can exercise the same encoder without reading the desktop or mouse.
     public static Task<ScreenRecording> StartWindowAsync(string ffmpeg, string output, nint hwnd, int fps)
     {
         if (hwnd == 0) throw new ArgumentException("窗口句柄无效。", nameof(hwnd));
-        return StartCoreAsync(ffmpeg, output, fps, hwnd, 0, 0, 0, 0, false);
+        return OpenAsync(ffmpeg, output, fps, new(default, hwnd, Cursor: false), false,
+            new(EncoderKind.Software, FormatKind.H264), CancellationToken.None);
     }
 
     private ScreenRecording(ProcessStartInfo startInfo)
@@ -54,6 +59,15 @@ public sealed class ScreenRecording : IAsyncDisposable
         encoder.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is not { Length: > 0 } line) return;
+            if (line.Contains("Input #0,", StringComparison.Ordinal)) inputSeen = MediaClock.Now;
+            int start = line.IndexOf("start: ", StringComparison.Ordinal);
+            if (start >= 0 && line.IndexOf(',', start + 7) is int end && end > start + 7 &&
+                double.TryParse(line.AsSpan(start + 7, end - start - 7), NumberStyles.Float, CultureInfo.InvariantCulture, out var unix))
+            {
+                double age = (DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds - unix;
+                if (age is >= -.05 and < 12) Volatile.Write(ref packetClock, MediaClock.Now - age);
+            }
+            if (line.Contains("[info]", StringComparison.Ordinal)) return;
             errors.AppendLine(line);
             if (errors.Length > 3000) errors.Remove(0, errors.Length - 3000);
         };
@@ -66,10 +80,14 @@ public sealed class ScreenRecording : IAsyncDisposable
         };
     }
 
-    private static async Task<ScreenRecording> StartCoreAsync(
-        string ffmpeg, string output, int fps, nint hwnd, int x, int y, int width, int height, bool trackClicks)
+    internal static async Task<ScreenRecording> OpenAsync(string ffmpeg, string output, int fps,
+        CaptureTarget target, bool trackClicks, VideoEncoding profile, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (fps is not (30 or 60)) throw new ArgumentOutOfRangeException(nameof(fps));
+        var bounds = target.CurrentBounds();
+        if (!target.IsCamera && (bounds.Width < 2 || bounds.Height < 2))
+            throw new InvalidOperationException("录制目标不可见，请还原目标窗口后重试。");
         output = Path.GetFullPath(output);
         if (File.Exists(output)) throw new IOException($"录制文件已存在：{output}");
         var info = new ProcessStartInfo(ffmpeg)
@@ -80,16 +98,27 @@ public sealed class ScreenRecording : IAsyncDisposable
         };
         void Add(params string[] args) { foreach (var arg in args) info.ArgumentList.Add(arg); }
         string rate = fps.ToString(CultureInfo.InvariantCulture);
-        Add("-hide_banner", "-nostats", "-loglevel", "error", "-n", "-stats_period", "0.1",
-            "-progress", "pipe:1", "-f", "gdigrab", "-framerate", rate, "-probesize", "32");
-        if (hwnd == 0)
-            Add("-offset_x", x.ToString(CultureInfo.InvariantCulture), "-offset_y",
-                y.ToString(CultureInfo.InvariantCulture), "-video_size", $"{width}x{height}",
-                "-draw_mouse", "1", "-i", "desktop");
+        Add("-hide_banner", "-nostats", "-loglevel", "level+info", "-n", "-stats_period", "0.05",
+            "-progress", "pipe:1", "-use_wallclock_as_timestamps", "1");
+        if (target.IsCamera)
+            Add("-f", "dshow", "-rtbufsize", "128M", "-probesize", "32768", "-analyzeduration", "100000", "-i", $"video={target.Camera}",
+                "-vf", "scale=w='min(1920,iw)':h=-2,crop=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1");
         else
-            Add("-draw_mouse", "0", "-i", $"hwnd={hwnd}", "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2");
-        Add("-an", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
-            "-crf", "18", "-pix_fmt", "yuv420p", "-fps_mode", "cfr", "-r", rate, "-f", "mp4", output);
+        {
+            Add("-f", "gdigrab", "-framerate", rate, "-probesize", "32", "-draw_mouse", target.Cursor ? "1" : "0");
+            if (target.IsWindow)
+                Add("-i", $"hwnd={target.Window}", "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2");
+            else
+                Add("-offset_x", bounds.X.ToString(CultureInfo.InvariantCulture), "-offset_y",
+                    bounds.Y.ToString(CultureInfo.InvariantCulture), "-video_size", $"{bounds.Width}x{bounds.Height}",
+                    "-i", "desktop");
+        }
+        Add("-an");
+        Add(profile.Arguments(true));
+        // Each completed GOP is independently recoverable before a graceful stop remuxes the file.
+        Add("-g", (fps * 2).ToString(CultureInfo.InvariantCulture), "-fps_mode", "cfr", "-r", rate,
+            "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "2000000",
+            "-flush_packets", "1", "-f", "mp4", output);
 
         var recording = new ScreenRecording(info);
         var process = recording.encoder;
@@ -104,15 +133,21 @@ public sealed class ScreenRecording : IAsyncDisposable
             process.BeginOutputReadLine();
             recording.exited = process.WaitForExitAsync();
             // Like ScreenRecorder.firstFrameStartedAtHostTime, exclude process startup from click times.
-            recording.initialDuration = await recording.firstFrame.Task.WaitAsync(TimeSpan.FromSeconds(12))
+            recording.initialDuration = await recording.firstFrame.Task.WaitAsync(TimeSpan.FromSeconds(12), ct)
                 .ConfigureAwait(false);
             if (recording.initialDuration == TimeSpan.Zero || recording.HasExited)
             {
                 await recording.exited.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
                 throw new IOException($"录制未启动。{recording.errors}");
             }
+            // The first encoded frame can lag the first acquired packet by hundreds of ms (GPU setup).
+            // Map the input timestamp to the same QPC domain used by both WASAPI devices.
+            double first = Volatile.Read(ref recording.packetClock);
+            if (first == 0) first = Volatile.Read(ref recording.inputSeen);
+            recording.Origin = first > 0 ? first : MediaClock.Now - recording.initialDuration.TotalSeconds;
+            recording.initialDuration = TimeSpan.FromSeconds(Math.Max(0, MediaClock.Now - recording.Origin));
             recording.clock.Start();
-            if (trackClicks) recording.polling = recording.PollAsync(x, y, width, height);
+            if (trackClicks && !target.IsCamera) recording.polling = recording.PollAsync(target);
             return recording;
         }
         catch
@@ -128,7 +163,7 @@ public sealed class ScreenRecording : IAsyncDisposable
         (GetAsyncKeyState(1) < 0 ? 1 : 0) | (GetAsyncKeyState(2) < 0 ? 2 : 0) |
         (GetAsyncKeyState(4) < 0 ? 4 : 0);
 
-    private async Task PollAsync(int x, int y, int width, int height)
+    private async Task PollAsync(CaptureTarget target)
     {
         int previous = Buttons();
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(8));
@@ -140,9 +175,11 @@ public sealed class ScreenRecording : IAsyncDisposable
                 int current = Buttons();
                 bool pressed = (current & ~previous) != 0;
                 previous = current;
-                if (!pressed || !GetCursorPos(out var point)) continue;
+                if (!pressed || !GetCursorPos(out var point) || !target.ContainsClick(point.X, point.Y)) continue;
+                var bounds = target.CurrentBounds();
+                if (bounds.Width < 2 || bounds.Height < 2) continue;
                 // Windows physical coordinates already use PointerCoordinateMapper's top-left origin.
-                double u = (point.X - x) / (double)width, v = (point.Y - y) / (double)height;
+                double u = (point.X - bounds.X) / (double)bounds.Width, v = (point.Y - bounds.Y) / (double)bounds.Height;
                 if (u is >= 0 and < 1 && v is >= 0 and < 1)
                     clicks.Add(new ClickPoint(Elapsed.TotalSeconds, u, v));
             }

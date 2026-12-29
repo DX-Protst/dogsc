@@ -1,0 +1,171 @@
+using System.Globalization;
+using static DogSC.Windows.MediaTools;
+
+namespace DogSC.Windows;
+
+/// <summary>Build a graph from typed numeric settings. Only FFmpeg arguments carry user file paths.
+/// Filter filenames in the scratch directory are generated and have no user-controlled characters.</summary>
+internal sealed class RenderGraph
+{
+    private readonly List<string> inputs = [];
+    private readonly List<string> filters = [];
+    private readonly Movie movie;
+    private readonly RenderPlan plan;
+    private readonly RenderPart part;
+    private readonly Scene scene;
+    private readonly Cut cut;
+    private readonly string folder;
+    private readonly CancellationToken token;
+    private int inputCount;
+    private int sourceInput = -1;
+    private string Id => part.Index.ToString("D4",CultureInfo.InvariantCulture);
+
+    public RenderGraph(Movie movie,RenderPlan plan, RenderPart part, string folder, CancellationToken token)
+    {
+        this.movie = movie;
+        this.plan = plan;
+        this.part = part;
+        this.folder = folder;
+        this.token = token;
+        scene = part.Scene;
+        cut = scene.Edit;
+    }
+
+    public string[] Build(ExportOptions options, VideoEncoding codec, bool intermediate, string destination)
+    {
+        bool video = options.Format != FormatKind.Audio;
+        bool audio = movie.HasAudio && !movie.Sound.Mute;
+        if (!audio && !video) throw new InvalidOperationException("当前工程没有可导出的声音，或已打开全片静音。");
+        if (video || (!scene.Source.HasSeparateAudio && scene.Source.Video.HasAudio && audio))
+            sourceInput = Input(scene.Source.Video.Path,cut.In,cut.Out-cut.In);
+        if (video) BuildVideo();
+        if (audio) BuildAudio();
+        // A silent part of an audio-only timeline still needs the same exact number of samples.
+        var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error", "-n", "-stats_period", "0.2" };
+        args.AddRange(inputs);
+        args.AddRange(["-filter_complex",string.Join(';',filters)]);
+        if (video)
+        {
+            args.AddRange(["-map","[video]"]);
+            args.AddRange(codec.Arguments(false,options.Quality));
+            args.AddRange(["-g", (plan.Fps*2).ToString(CultureInfo.InvariantCulture), "-fps_mode","cfr"]);
+            if (!intermediate && options.Format == FormatKind.Hevc) args.AddRange(["-tag:v","hvc1"]);
+        }
+        if (audio)
+        {
+            args.AddRange(["-map","[sound]","-ar","48000","-ac","2"]);
+            args.AddRange(intermediate ? ["-c:a","pcm_s16le"] : ["-c:a","aac","-b:a","192k"]);
+        }
+        if (!intermediate) args.AddRange(["-movflags","+faststart"]);
+        args.AddRange(["-t",Number(part.Length),"-map_metadata","-1","-map_chapters","-1","-progress","pipe:1",destination]);
+        return args.ToArray();
+    }
+
+    private int Input(string file, double start, double duration)
+    {
+        inputs.AddRange(["-protocol_whitelist","file"]);
+        if (start > 0) inputs.AddRange(["-ss",Number(start)]);
+        inputs.AddRange(["-t", Number(duration+.15), "-i",file]);
+        return inputCount++;
+    }
+
+    private void BuildVideo()
+    {
+        var view = movie.View;
+        var clip = scene.Source.Video;
+        string stream = $"[{sourceInput}:v:0]crop={clip.Width}:{clip.Height}:0:0,setpts=(PTS-STARTPTS)/{Number(cut.Speed)}," +
+            $"tpad=stop_mode=clone:stop_duration=0.25,fps={part.Fps}:start_time=0,trim=end_frame={part.Frames},setsar=1";
+        var clicks = scene.Clicks();
+        if (clicks.Length != 0 && view.ClickRings)
+        {
+            string ring = $"ring{Id}.ass";
+            Subtitles.WriteRings(Path.Combine(folder,ring),clicks,view,clip.Width,clip.Height);
+            stream += $",ass={ring}";
+        }
+        var zoom = ZoomPlan.Create(clicks,scene.Length,view.Zoom);
+        if (zoom.Count > 0)
+        {
+            string commands = $"view{Id}.txt";
+            if (WriteCommands(Path.Combine(folder,commands),clip with { Fps = part.Fps },
+                new EditRange(0,part.Length), zoom,token))
+                stream += $",sendcmd=f={commands},crop@view={clip.Width}:{clip.Height}:0:0";
+        }
+
+        int w = plan.Width, h = plan.Height;
+        // Set a constant scale target before padding, even while the upstream crop dimensions change.
+        double fit = Math.Min(w/(double)clip.Width,h/(double)clip.Height)*(1-2*view.Inset);
+        int imageW = RenderPlan.Even(clip.Width*fit), imageH = RenderPlan.Even(clip.Height*fit);
+        stream += $",scale={imageW}:{imageH}:flags=bicubic,setsar=1,format=yuv420p";
+        if (imageW != w || imageH != h)
+            stream += $",pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=0x{view.Background}";
+
+        string? camera = view.Overlay ?? scene.Source.Camera;
+        if (view.Camera && camera != null)
+        {
+            filters.Add(stream+"[canvas]");
+            double speed = view.Overlay == null ? cut.Speed : 1;
+            double time = view.Overlay == null ? cut.In - scene.Source.CameraOffset : part.Offset;
+            int index = Input(camera,Math.Max(0,time),part.Length*speed);
+            int border = Math.Max(2,RenderPlan.Even(Math.Min(w,h)*.002));
+            int pipW = RenderPlan.Even(w*view.CameraWidth), pipH = RenderPlan.Even(h*.72);
+            string mirror = view.Mirror ? ",hflip" : "";
+            double start = Math.Max(0,-time)/speed;
+            filters.Add($"[{index}:v:0]setpts=(PTS-STARTPTS)/{Number(speed)}+{Number(start)}/TB," +
+                $"scale={pipW}:{pipH}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1{mirror}," +
+                $"pad=iw+{2*border}:ih+{2*border}:{border}:{border}:color=white[pip]");
+            string margin = RenderPlan.Even(Math.Min(w,h)*.04).ToString(CultureInfo.InvariantCulture);
+            string x = view.CameraCorner is Corner.TopLeft or Corner.BottomLeft ? margin : "W-w-"+margin;
+            string y = view.CameraCorner is Corner.TopLeft or Corner.TopRight ? margin : "H-h-"+margin;
+            stream = $"[canvas][pip]overlay=x={x}:y={y}:eof_action=pass:repeatlast=0";
+        }
+
+        if (view.ShowCaptions && cut.Captions.Length > 0)
+        {
+            string ass = $"sub{Id}.ass";
+            Subtitles.WriteAss(Path.Combine(folder,ass),scene,view,w,h);
+            stream += $",ass={ass}";
+        }
+        filters.Add(stream+",format=yuv420p[video]");
+    }
+
+    private void BuildAudio()
+    {
+        List<string> channels = [];
+        var mix = movie.Sound;
+
+        void Add(string path, double time, double speed, double volume, int known = -1)
+        {
+            if (volume <= 0 || time <= -part.Length * speed) return;
+            int i = known < 0 ? Input(path, Math.Max(0,time),part.Length*speed) : known;
+            string label = $"a{channels.Count}";
+            // Pad only after retiming. Every segment, including a muted one, gets an exact sample count.
+            string chain = $"[{i}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB";
+            if (speed != 1)
+            {
+                double factor = speed;
+                if (factor > 2) { chain += ",atempo=2"; factor /= 2; }
+                if (factor < .5) { chain += ",atempo=0.5"; factor *= 2; }
+                chain += ",atempo="+Number(factor);
+            }
+            if (time < 0) chain += $",adelay={Math.Round(-time/speed*48000)}S:all=1";
+            chain += $",volume={Number(volume)},apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[{label}]";
+            filters.Add(chain);
+            channels.Add($"[{label}]");
+        }
+
+        var src = scene.Source;
+        if (src.SystemAudio != null) Add(src.SystemAudio,cut.In,cut.Speed,mix.SystemVolume*cut.Volume);
+        if (src.Microphone != null) Add(src.Microphone,cut.In-mix.MicDelay,cut.Speed,mix.MicVolume*cut.Volume);
+        if (!src.HasSeparateAudio && src.Video.HasAudio)
+            Add(src.Video.Path,cut.In,cut.Speed,mix.SystemVolume*cut.Volume,sourceInput);
+        if (mix.ExtraAudio != null) Add(mix.ExtraAudio,part.Offset-mix.ExtraStart,1,mix.ExtraVolume);
+
+        string master = channels.Count switch
+        {
+            0 => "anullsrc=r=48000:cl=stereo,",
+            1 => channels[0],
+            _ => string.Concat(channels)+$"amix=inputs={channels.Count}:normalize=0:dropout_transition=0,"
+        };
+        filters.Add($"{master}{Limiter},apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[sound]");
+    }
+}
