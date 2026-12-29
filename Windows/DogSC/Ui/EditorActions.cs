@@ -9,7 +9,6 @@ public partial class MainWindow
 {
     private string? mergeKey;
     private long lastEdit;
-    private int currentPanelIndex=-1;
     private bool scrollUpdating;
     private static string Stamp(double seconds) => TimeSpan.FromSeconds(Math.Max(0,seconds))
         .ToString(seconds>=3600 ? @"hh\:mm\:ss\.ff" : @"mm\:ss\.ff");
@@ -26,17 +25,17 @@ public partial class MainWindow
         Rail.ScrollChanged+=()=>
         {
             scrollUpdating=true;
-            TimelineScroll.Visibility=Visible(Rail.Zoom>1);
+            TimelineScroll.Visibility=Visibility.Collapsed;
             TimelineScroll.Maximum=Math.Max(0,(movie?.Length??0)-Rail.ViewDuration);
             TimelineScroll.ViewportSize=Rail.ViewDuration;
             TimelineScroll.SmallChange=Rail.ViewDuration*.07;
             TimelineScroll.LargeChange=Rail.ViewDuration*.8;
             TimelineScroll.Value=Rail.ViewStart;
-            TimeZoom.Content=$"{Rail.Zoom:0.#}×";
+            SyncTimeZoom();
             scrollUpdating=false;
         };
         Rail.BookmarkRequested+=t=>{Pause();Seek(t);AddMarker(this,new());};
-        Rail.CaptionRequested+=t=>{Pause();Seek(t);TextTab.IsChecked=true;NewCaption(this,new());};
+        Rail.CaptionRequested+=t=>{Pause();Seek(t);ShowPage(DrawerPage.Subtitles);NewCaption(this,new());};
     }
 
     private void TimelineScrollChanged(object sender,RoutedPropertyChangedEventArgs<double> e)
@@ -56,7 +55,6 @@ public partial class MainWindow
         updating=true;
         try
         {
-            currentPanelIndex=-1;
             Runtime.Text=Stamp(movie.Length);
             position=Math.Clamp(at,0,movie.Length);
             cursor=movie.Locate(position);
@@ -64,8 +62,10 @@ public partial class MainWindow
             Rail.Update(movie,reset);
             RefreshState();
             SyncPanels();
+            ScheduleMixPreview();
             Seek(position,true);
             StartPeaks();
+            if(!adjusting)PrimeClips();
         }
         finally {updating=false;}
     }
@@ -83,7 +83,7 @@ public partial class MainWindow
         redo.Clear();
         movie=next;
         RefreshMovie(at,false);
-        Notify(message);
+        if(message.Length>0)Notify(message);
     }
 
     private void Change(Func<Movie,Movie> modify,double at,string message)
@@ -102,6 +102,7 @@ public partial class MainWindow
         mergeKey=null;
         to.Add((movie,position));
         (movie,double at)=from[^1];
+        picked=default;pane=Pane.Canvas;Rail.Choose(default);
         from.RemoveAt(from.Count-1);
         RefreshMovie(at,false);
         Notify(text);
@@ -143,12 +144,6 @@ public partial class MainWindow
         Change(m=>m.Duplicate(cursor.Index),cursor.Offset+movie.Scenes[cursor.Index].Length,"已复制当前片段");
     }
 
-    private void SelectScene(object sender,SelectionChangedEventArgs e)
-    {
-        if(!Idle||movie==null||SceneList.SelectedIndex<0)return;
-        Pause();Seek(movie.Start(SceneList.SelectedIndex));
-    }
-
     private void RecordMore(object sender,RoutedEventArgs e){Pause();ToggleRecorder();}
     private void AddMarker(object sender,RoutedEventArgs e)
     {
@@ -159,31 +154,34 @@ public partial class MainWindow
         Apply(movie.Update(cursor.Index,edit with {Markers=marks}),position,"已添加标记");
     }
 
-    private void MarkerSelected(object sender,SelectionChangedEventArgs e)
-    {
-        if(!Idle || movie==null || MarkersList.SelectedIndex<0)return;
-        Pause();Seek(movie.Markers().ElementAt(MarkersList.SelectedIndex).Marker.Time);
-    }
-
-    private void RemoveMarker(object sender,RoutedEventArgs e)
-    {
-        if(movie==null || MarkersList.SelectedIndex<0)return;
-        var pair=movie.Markers().ElementAt(MarkersList.SelectedIndex);
-        var edit=movie.Scenes[pair.Index].Edit;
-        var source=edit.ToSource(pair.Marker.Time-movie.Start(pair.Index));
-        int idx=Array.FindIndex(edit.Markers,m=>Math.Abs(m.Time-source)<1e-6);
-        if(idx<0)return;
-        Apply(movie.Update(pair.Index,edit with {Markers=edit.Markers.Where((_,i)=>i!=idx).ToArray()}),position,"已移除标记");
-    }
-
     private void HandleKey(object sender,KeyEventArgs e)
     {
+        if(voiceBusy)
+        {
+            if(e.Key is Key.Space or Key.Enter&&voiceRecording!=null)_=FinishVoiceAsync(true);
+            e.Handled=true;return;
+        }
         if (e.Key==Key.Escape && CancelButton.Visibility==Visibility.Visible) { CancelAction(sender,e); e.Handled=true; return; }
         if (!Idle || Keyboard.FocusedElement is TextBoxBase or ComboBox or ComboBoxItem) return;
+        if(previewOnly&&e.Key is Key.Escape or Key.F){FullPreview();e.Handled=true;return;}
+        if(e.Key==Key.Escape&&audition!=null){CloseAssetPreview();e.Handled=true;return;}
+        if(Keyboard.Modifiers==ModifierKeys.None&&e.Key is Key.I or Key.O&&(hoverAsset??audition)!=null)
+        {SourceEdge(e.Key==Key.O);e.Handled=true;return;}
+        if(HtmlKey(e)||SelectionKey(e))return;
         switch(Keyboard.Modifiers,e.Key)
         {
+            case (ModifierKeys.None,Key.F):FullPreview();break;
+            case (ModifierKeys.None,Key.A):SetTool(TimelineTool.Select);break;
+            case (ModifierKeys.None,Key.B):SetTool(TimelineTool.Blade);break;
+            case (ModifierKeys.None,Key.H):SetTool(TimelineTool.Hand);break;
+            case (ModifierKeys.None,Key.N):Prefs.Snap=!Prefs.Snap;ConfigureTracks();break;
+            case (ModifierKeys.None,Key.Tab):ToggleWide();break;
+            case (ModifierKeys.Control,Key.F):showSearch=true;ShowPage(DrawerPage.Media);break;
+            case (ModifierKeys.Control,Key.K):QuickAsk();break;
+            case (ModifierKeys.Control,Key.OemComma):Settings(this);break;
+            case (ModifierKeys.Control|ModifierKeys.Alt,Key.I):ImportProject();break;
             case (ModifierKeys.Control,Key.O):OpenVideo(this,e);break;
-            case (ModifierKeys.Control,Key.I):AppendVideo(this,e);break;
+            case (ModifierKeys.Control,Key.I):ImportAssets();break;
             case (ModifierKeys.Control,Key.S):SaveProject(this,e);break;
             case (ModifierKeys.Shift|ModifierKeys.Control,Key.S):SaveProjectAs(this,e);break;
             case (ModifierKeys.Control,Key.E):ExportVideo(this,e);break;
@@ -199,7 +197,7 @@ public partial class MainWindow
             case (ModifierKeys.None,Key.Q) when !e.IsRepeat:TrimStart(this,e);break;
             case (ModifierKeys.None,Key.W) when !e.IsRepeat:TrimEnd(this,e);break;
             case (ModifierKeys.None,Key.M) when !e.IsRepeat:AddMarker(this,e);break;
-            case (ModifierKeys.None,Key.D or Key.Delete) when !e.IsRepeat:DeleteClip(this,e);break;
+            case (ModifierKeys.None,Key.D or Key.Delete) when !e.IsRepeat:DeleteObject(this,e);break;
             default:return;
         }
         e.Handled=true;

@@ -53,7 +53,8 @@ internal sealed class HomeWindow:FloatingCard
         root.Children.Add(menu);
         replay=Sky.Button("重播开场",()=>new Introduction(this).Show(),"Tool","replay",16);
         theme=Sky.Icon("sun","切换外观",host.ChangeTheme,17);
-        var top=Sky.Pair(replay,Sky.Row(theme,Sky.Icon("sliders","体验设置",()=>host.Settings(this)).Space(4,0,12),
+        var sample=Sky.Button("示例项目",host.OpenExample,"Tool","film",16);
+        var top=Sky.Pair(Sky.Row(replay,sample.Space(3)),Sky.Row(theme,Sky.Icon("sliders","体验设置",()=>host.Settings(this)).Space(4,0,12),
             Sky.Icon("minus","最小化",()=>WindowState=WindowState.Minimized,15),Sky.Icon("close","关闭",host.Quit,16)),30);
         replay.HorizontalAlignment=HorizontalAlignment.Left;
         top.VerticalAlignment=VerticalAlignment.Top;

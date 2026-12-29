@@ -18,7 +18,7 @@ internal sealed class SceneCamera
         offset=movie.Start(index);
         view=movie.DisplayAt(index);
         Clicks=scene.Clicks();
-        auto=ZoomPlan.Create(Clicks,scene.Length,view.Zoom);
+        auto=scene.Plan(view.Zoom);
         var elements=movie.ActiveElements(offset,offset+scene.Length).ToArray();
         zooms=elements.Where(x=>x.Lane==Lane.Zoom).ToArray();
         tilts=elements.Where(x=>x.Lane==Lane.Tilt).ToArray();
@@ -72,6 +72,14 @@ internal sealed class SceneCamera
                 x+=p.X*w;y+=p.Y*w;sum+=w;
             }
             x/=sum;y/=sum;
+            double zone=lens.Threshold/Math.Max(1,lens.Amount);
+            double Aim(double origin,double v)
+            {
+                double d=v-origin;
+                if(lens.Continuous)return v-Math.Clamp(d,-zone,zone)*.38;
+                return origin+Math.Sign(d)*Math.Max(0,Math.Abs(d)-zone);
+            }
+            x=Aim(lens.X,x);y=Aim(lens.Y,y);
         }
         double amount=Math.Max(lens.Amount,1);
         double scale=Math.Max(1,1+(amount-1)*strength),edge=.5/scale,full=.5/amount;
@@ -105,11 +113,20 @@ internal sealed class SceneCamera
         float bottom=decor.Frame switch {Mockup.Phone=>22,Mockup.Tablet=>26,Mockup.Display=>48,_=>0};
         float rim=decor.Frame switch {Mockup.Phone=>22,Mockup.Tablet=>26,Mockup.Display=>20,_=>0};
         float maxW=width*(float)(1-2*view.Inset),maxH=height*(float)(1-2*view.Inset);
-        float bar=Math.Min(unit,Math.Min(maxH/(top+bottom+1),maxW/(rim*2+1))*.8f);
+        bool device=decor.Frame is Mockup.Phone or Mockup.Tablet or Mockup.Display;
+        float bar=Math.Min(unit*(float)(device?decor.Bezel:decor.Toolbar),Math.Min(maxH/(top+bottom+1),maxW/(rim*2+1))*.8f);
         top*=bar;bottom*=bar;rim*=bar;
         float w=maxW-rim*2,h=maxH-top-bottom;
         float sourceW=(float)(clip.Width*crop.W),sourceH=(float)(clip.Height*crop.H);
-        if(decor.Fit==FrameFit.Fit)
+        if(decor.Orientation!=0&&decor.Frame is Mockup.Phone or Mockup.Tablet)
+        {
+            float aspect=decor.Frame==Mockup.Phone?19.5f/9f:4f/3;
+            if(decor.Orientation==1)aspect=1/aspect;
+            w=Math.Min(w,h*aspect);h=w/aspect;
+            float fit=Math.Max(w/sourceW,h/sourceH);
+            crop=new(crop.CenterX-w/fit/clip.Width/2,crop.CenterY-h/fit/clip.Height/2,w/fit/clip.Width,h/fit/clip.Height);
+        }
+        else if(decor.Fit==FrameFit.Fit)
         {
             float fit=Math.Min(w/sourceW,h/sourceH);w=fit*sourceW;h=fit*sourceH;
         }
@@ -127,6 +144,11 @@ internal sealed class SceneCamera
         var tilt=tilts.LastOrDefault(e=>e.Active(time));
         double strength=tilt==null?0:Strength(tilt,time);
         var m=Transform(width,height,decor,tilt?.Lens,strength);
+        if(tilt==null&&zooms.LastOrDefault(z=>z.Active(time)) is {} target)
+        {
+            tilt=target;
+            strength=Math.Clamp((zoom.Scale-1)/Math.Max(.001,target.Lens.Amount-1),0,1);
+        }
         return new(screen,frame,source,m,tilt,strength,zoom,crop);
     }
 

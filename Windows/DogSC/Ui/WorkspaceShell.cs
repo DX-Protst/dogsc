@@ -145,6 +145,7 @@ public partial class MainWindow
         if(owner==this && IsVisible)Workspace.Opacity=.64;
         try{prefs.ShowDialog();}
         finally{Workspace.Opacity=1;Prefs.Save();bar?.RefreshFace();}
+        LoadModel();ApplyTheme();
         if(prefs.Replay)Home(true);
     }
     internal void SelectAndRecord()

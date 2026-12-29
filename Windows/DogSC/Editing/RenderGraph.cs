@@ -91,7 +91,7 @@ internal sealed class RenderGraph
             Subtitles.WriteRings(Path.Combine(folder,ring),clicks,view,clip.Width,clip.Height);
             stream += $",ass={ring}";
         }
-        var zoom = ZoomPlan.Create(clicks,scene.Length,view.Zoom);
+        var zoom = scene.Plan(view.Zoom);
         if (zoom.Count > 0)
         {
             string commands = $"view{Id}.txt";
@@ -156,6 +156,7 @@ internal sealed class RenderGraph
                 if (factor < .5) { chain += ",atempo=0.5"; factor *= 2; }
                 chain += ",atempo="+Number(factor);
             }
+            if(mix.Adaptive&&path!=mix.ExtraAudio)chain+=",dynaudnorm=f=100:g=7:p=0.92:m=4:r=0.16:b=1:t=0.001";
             if (time < 0) chain += $",adelay={Math.Round(-time/speed*48000)}S:all=1";
             chain += $",volume={Number(volume)},apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[{label}]";
             filters.Add(chain);
@@ -168,6 +169,48 @@ internal sealed class RenderGraph
         if (cut.FreezeAt==null&&!src.HasSeparateAudio && src.Video.HasAudio)
             Add(src.Video.Path,cut.In,cut.Speed,mix.SystemVolume*cut.Volume,sourceInput);
         if (mix.ExtraAudio != null) Add(mix.ExtraAudio,part.Offset-mix.ExtraStart,1,mix.ExtraVolume);
+        foreach(var item in movie.SoundItems)
+        {
+            double start=Math.Max(part.Offset,item.Start),end=Math.Min(part.Offset+part.Length,item.End);
+            if(end-start<1d/48000||item.Audio.Gain==0)continue;
+            double elapsed=start-item.Start,seek=item.SourceIn+elapsed*item.Speed;
+            var style=item.Audio;
+            // Input seeking before a stream loop would skip the intro again on every repetition.
+            if(style.Loop)inputs.AddRange(["-stream_loop","-1"]);
+            int i=Input(item.File!,style.Loop?0:seek,(end-start)*item.Speed+(style.Loop?seek:0));
+            string label=$"a{channels.Count}";
+            string chain=$"[{i}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
+            if(style.Loop&&seek>0)chain+=$",atrim=start_sample={Math.Round(seek*48000)}";
+            chain+=",asetpts=N/SR/TB";
+            double speed=item.Speed;
+            if(speed>2){chain+=",atempo=2";speed/=2;}
+            if(speed<.5){chain+=",atempo=0.5";speed*=2;}
+            if(speed!=1)chain+=",atempo="+Number(speed);
+            if(mix.Adaptive&&(item.Kind==ElementKind.Narration||style.Voice))
+                chain+=",dynaudnorm=f=100:g=7:p=0.92:m=4:r=0.16:b=1:t=0.001";
+            chain+=$",atrim=end_sample={Math.Round((end-start)*48000)},asetpts=N/SR/TB";
+            if(style.Pan!=0)chain+=$",pan=stereo|c0={Number(Math.Min(1,1-style.Pan))}*c0|c1={Number(Math.Min(1,1+style.Pan))}*c1";
+            string level=Number(style.Gain);
+            // Envelopes use project time. A picture cut in the middle of a fade must not restart it.
+            if(style.FadeIn>0)level+=$"*clip((t+{Number(elapsed)})/{Number(style.FadeIn)},0,1)";
+            if(style.FadeOut>0)level+=$"*clip(({Number(item.Length-elapsed)}-t)/{Number(style.FadeOut)},0,1)";
+            if(level!=Number(style.Gain))chain+=",asetnsamples=n=240:p=0";
+            chain+=$",volume='{level}':eval=frame";
+            if(start>part.Offset)chain+=$",adelay={Math.Round((start-part.Offset)*48000)}S:all=1";
+            filters.Add($"{chain},apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[{label}]");
+            channels.Add($"[{label}]");
+        }
+        if(mix.Fx.Enabled)
+        {
+            string file=Path.Combine(folder,$"feedback-{Id}.wav");
+            if(Feedback.Write(Feedback.Score(movie),(long)Math.Round(part.Offset*Feedback.Rate),part.Samples/2,file,token))
+            {
+                int i=Input(file,0,part.Length);
+                string label=$"a{channels.Count}";
+                filters.Add($"[{i}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[{label}]");
+                channels.Add($"[{label}]");
+            }
+        }
 
         string master = channels.Count switch
         {

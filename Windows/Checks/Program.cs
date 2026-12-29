@@ -19,6 +19,8 @@ internal static class Program
         {
             int exitCode = 1;
             var temp = Directory.CreateTempSubdirectory("dogsc-win-check-");
+            Soundtrack.Root=Path.Combine(temp.FullName,"music");
+            MotionDocument.DataFolder=Path.Combine(temp.FullName,"motion");
             try
             {
                 if (Array.IndexOf(args,"--soak") is int soak && soak>=0)
@@ -26,12 +28,11 @@ internal static class Program
                 else if (!args.Contains("--ui-only"))
                 {
                 ZoomTests.Run();
-                MacClickTests.Run();
                 var rect = AreaSelector.Constrain(new Drawing.Rectangle(-1280, 0, 1280, 720),
                     new Point(-540.4, 798.5), new Point(-1400.25, 7.4));
                 if (rect != new Drawing.Rectangle(-1280, 8, 738, 712))
                     throw new Exception("Monitor clipping, DPI or negative coordinates");
-                Console.WriteLine("PASS zoom planner, capture bounds and Mac click import");
+                Console.WriteLine("PASS zoom planner and capture bounds");
                 await MediaTests.RunAsync(temp.FullName);
                 Console.WriteLine("PASS FFmpeg export, trim, pixel comparisons and failure cases");
                 var sample = await CaptureTests.CheckMux(temp.FullName);
@@ -44,6 +45,9 @@ internal static class Program
                     await CaptureTests.CheckHardware(temp.FullName);
                 }
                 }
+                if(!args.Contains("--ui-only")||args.Contains("--mix"))await MotionAndAudioTests.Mix(temp.FullName);
+                if(Array.IndexOf(args,"--html") is int html&&html>=0)
+                    await MotionAndAudioTests.Html(temp.FullName,html+1<args.Length?args[html+1]:null);
                 if (!args.Contains("--ui-only")||args.Contains("--composition"))
                     await CompositionTests.RunAsync(temp.FullName,Array.IndexOf(args,"--composition") is int cc&&cc>=0&&cc+1<args.Length?args[cc+1]:null);
                 if (Array.IndexOf(args,"--shell") is int shell && shell>=0)await UiChecks.ShellAsync(args[shell+1]);
@@ -51,11 +55,14 @@ internal static class Program
                 if (args.Contains("--session")) await UiChecks.RecordingAsync(temp.FullName);
                 if (Array.IndexOf(args, "--preview") is int index && index >= 0)
                     await UiChecks.EditorAsync(args[index + 1], temp.FullName);
+                if (Array.IndexOf(args, "--example") is int example && example >= 0)
+                    await UiChecks.ExampleAsync(args[example+1],args[example+2]);
                 exitCode = 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); }
             finally
             {
+                MotionDocument.Close();
                 try { temp.Delete(recursive: true); } catch (IOException) { }
                 app.Shutdown(exitCode);
             }

@@ -1,0 +1,238 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using static DogSC.Windows.StudioKit;
+
+namespace DogSC.Windows;
+
+public partial class MainWindow
+{
+    private Slider? timeZoom;
+    private Button? toolPlus,aiTool,voiceTool,magnetButton,skimButton,trackMenu,splitButton,freezeTool,duplicateTool,deleteTool;
+    private readonly List<Button> modes=[],visuals=[];
+    private readonly string[] laneNames=["按键","标题","叠加","字幕","效果","画面","运镜","3D","摄像头","声音","配乐","旁白"];
+    private static Border Palette(params UIElement[] items)=>new Border{Child=Sky.Row(items),CornerRadius=new(9),
+        Padding=new Thickness(2),VerticalAlignment=VerticalAlignment.Center}.Paint("InsetFill");
+    private void SetupTrackButtons()
+    {
+        foreach(var (symbol,label) in new[]{("select","选择    A"),("scissors","刀片    B"),("move","平移    H")})
+        {
+            int i=modes.Count;modes.Add(Sky.Icon(symbol,label,()=>SetTool((TimelineTool)i),17,32));
+            modes[i].Height=25;
+        }
+        ToolsChoice.Children.Add(Palette(modes.ToArray()).Space(0,0,9));
+        void Left(UIElement element)=>TrimTools.Children.Add(element);
+        Left(Divider());Left(splitButton=Sky.Icon("scissors","在播放头分割    S",SplitSelected,16,31));
+        Left(freezeTool=Sky.Icon("freezeFrame","在播放头定格    默认 2 秒",FreezeFrame,17,31));
+        Left(duplicateTool=Sky.Icon("duplicate","复制所选片段   Ctrl + D",DuplicateObject,16,31));
+        Left(deleteTool=Sky.Icon("trash","删除   D",()=>DeleteObject(this,new()),16,31));
+        Left(Sky.Icon("bookmark","添加标记    M",()=>AddMarker(this,new()),16,31));
+        void Insert(UIElement e)=>AddTools.Children.Add(e);
+        Insert(toolPlus=Sky.Icon("plus","添加",()=>AddMenu(toolPlus!),17,31));
+        Insert(voiceTool=Sky.Icon("microphone","录制旁白",()=>VoiceMenu(voiceTool!),16,31));
+        Insert(Divider());
+        Insert(aiTool=Sky.Button("AI 剪辑",QuickAsk,"Bare","sparkle",18));
+        aiTool.Width=80;aiTool.ToolTip="AI 剪辑   Ctrl + K";
+        ((Symbol)((StackPanel)aiTool.Content).Children[0]).Tone("Accent");
+        void Right(UIElement e)=>RailRight.Children.Add(e);
+        visuals.Add(Sky.Icon("image","缩略图",()=>{Prefs.WaveMode=false;ConfigureTracks();},17,32));
+        visuals.Add(Sky.Icon("waveform","波形",()=>{Prefs.WaveMode=true;ConfigureTracks();},17,32));
+        foreach(var b in visuals)b.Height=25;
+        Right(Palette(visuals.ToArray()).Space(0,0,4));
+        Right(magnetButton=Sky.Icon("magnet","吸附    N",()=>{Prefs.Snap=!Prefs.Snap;ConfigureTracks();},16,31));
+        Right(skimButton=Sky.Icon("eye","悬停预览",()=>{Prefs.Skim=!Prefs.Skim;ConfigureTracks();},17,30));
+        Right(Divider());
+        Right(Sky.Icon("fit","显示全片",()=>Rail.SetZoom(1,position),16,29));
+        Right(Sky.Icon("minus","缩小时间线",()=>Rail.SetZoom(Rail.Zoom/1.5,position),15,25));
+        timeZoom=StudioKit.Slider(0,1,0,v=>
+        {
+            if(!scrollUpdating)Rail.SetZoom(Math.Pow(Rail.MaximumZoom,v),position);
+        });
+        timeZoom.Width=102;Right(timeZoom);
+        Right(Sky.Icon("plus","放大时间线",()=>Rail.SetZoom(Rail.Zoom*1.5,position),15,25));
+        Right(trackMenu=Sky.Icon("keyboard","快捷键",()=>Settings(this,3),16,30));
+        SetTool(TimelineTool.Select);ConfigureTracks();
+        Rail.Picked+=PickObjectAt;
+        Rail.Split+=(target,time)=>{PickObject(target,time);SplitSelected();};
+        Rail.Moved+=EditTiming;
+        Rail.Created+=CreateRange;
+        Rail.ContextRequested+=TrackContext;
+        Rail.AssetDropped+=PlaceAsset;
+        Rail.ElementDropped+=(item,t)=>{if(movie!=null&&t<movie.Length-.015)AddItem(item.Shift(t-item.Start) with {End=Math.Min(movie.Length,t+item.Length)});};
+        Rail.FilesDropped+=async (files,t,lane)=>
+        {
+            foreach(var path in files)
+            {
+                if(path.EndsWith(ProjectFile.Extension,StringComparison.OrdinalIgnoreCase)){await ImportProjectAsync(path);continue;}
+                if(path.EndsWith(".srt",StringComparison.OrdinalIgnoreCase)){await LoadSrtAsync(path);continue;}
+                try
+                {
+                    var item=GetAsset(path);await ProbeAsset(item,lifetime.Token);
+                    PlaceAsset(item,t,lane);t+=item.Length;
+                }
+                catch(Exception ex){Problem(ex);return;}
+            }
+        };
+        Rail.Hover+=t=>pasteAt=t;
+        Rail.SkimRequested+=SkimAt;
+        Rail.LockRequested+=ToggleTrackLock;
+        Rail.LaneMenu+=TracksMenu;
+        Rail.Merge+=MergeAt;
+    }
+    private void PickObjectAt(Pick target,double time)=>PickObject(target,time);
+    private void SetTool(TimelineTool t)
+    {
+        Rail.Tool=t;
+        for(int i=0;i<modes.Count;i++)
+        {
+            if(i==(int)t)modes[i].Paint("Raised").Tone("Ink");
+            else {modes[i].Background=Brushes.Transparent;modes[i].Tone("Muted");}
+        }
+    }
+    private void ConfigureTracks()
+    {
+        Rail.WaveMode=Prefs.WaveMode;Rail.Magnet=Prefs.Snap;Rail.ShowKeys=Prefs.ShowKeys;Rail.Skim=Prefs.Skim;
+        Rail.BuildTracks();
+        for(int i=0;i<visuals.Count;i++)
+        {
+            var b=visuals[i];
+            if(i==(Prefs.WaveMode?1:0))b.Paint("Raised").Tone("Ink");
+            else {b.Background=Brushes.Transparent;b.Tone("Muted");}
+        }
+        void Accent(Button? b,bool selected)
+        {
+            if(b==null)return;
+            b.Tone(selected?"Accent":"Muted");if(selected)b.Paint("Wash");else b.Background=Brushes.Transparent;
+        }
+        Accent(magnetButton,Prefs.Snap);Accent(skimButton,Prefs.Skim);
+        if(IsLoaded)Prefs.Save();
+    }
+    private void SyncTimeZoom()
+    {
+        if(timeZoom==null)return;
+        timeZoom.Value=Rail.MaximumZoom>1?Math.Log(Rail.Zoom)/Math.Log(Rail.MaximumZoom):0;
+        timeZoom.IsEnabled=Rail.MaximumZoom>1;
+    }
+    private void UpdateToolSpacing()
+    {
+        if(timeZoom==null)return;
+        timeZoom.Width=ActualWidth>1170?105:64;
+        trackMenu!.Visibility=Visible(ActualWidth>1000);
+        duplicateTool!.Visibility=freezeTool!.Visibility=Visible(ActualWidth>955);
+        splitButton!.Visibility=deleteTool!.Visibility=Visible(ActualWidth>898);
+        if(ActualWidth<980)
+        {
+            aiTool!.Content=new Symbol("sparkle",18,"Accent");aiTool.Width=27;
+        }
+        else if(aiTool!.Content is Symbol)
+        {
+            aiTool.Content=Sky.Row(new Symbol("sparkle",18,"Accent").Space(0,0,7),Sky.Label("AI 剪辑",13,"Ink",true));aiTool.Width=80;
+        }
+    }
+    private void CreateRange(Lane lane,SpanTime range)
+    {
+        if(movie==null)return;
+        if(lane==Lane.Caption)
+        {
+            Seek(range.Start);EditCue(-1,new(range.Start,range.End,""));CueText.Focus();return;
+        }
+        if(lane is Lane.Zoom or Lane.Tilt)AddMotion(lane==Lane.Tilt,span:range);
+        else if(lane==Lane.Title)AddItem(TitleItem(0,range.Start,range.End));
+        else if(lane==Lane.Effect)AddItem(new(ElementKind.Spotlight,range.Start,range.End,new(.3,.3,.4,.4)));
+    }
+    private void FreezeFrame()
+    {
+        if(movie==null||!movie.Tracks.CanEdit(Lane.Picture))return;
+        int n=cursor.Index+(cursor.Local<1d/Current.Source.Video.Fps?0:1);
+        var f=movie.Freeze(position);
+        picked=new(SelectKind.Scene,n);pane=Pane.Clip;
+        Apply(f,f.Start(n),"已定格 2 秒。拖动右边缘调整时长。");
+    }
+    private void MergeAt(int i)
+    {
+        if(movie==null||i<=0||i>=movie.Scenes.Length||!movie.Tracks.CanEdit(Lane.Picture))return;
+        var a=movie.Scenes[i-1];var b=movie.Scenes[i];
+        var c=a.Edit;var d=b.Edit;
+        if(a.Source!=b.Source||Math.Abs(c.Out-d.In)>.00001||c.Speed!=d.Speed||c.Style!=d.Style||c.Volume!=d.Volume||
+            c.FreezeAt!=d.FreezeAt||c.SuppressClicks!=d.SuppressClicks||c.DisableAutomatic!=d.DisableAutomatic)
+        {Notify("仅可合并同一素材上相邻、速度与外观一致的分段。");return;}
+        var edit=c with {Out=d.Out,Markers=[..c.Markers,..d.Markers],Captions=[..c.Captions,..d.Captions],
+            Added=[..c.Added,..d.Added],HintBlocks=[..c.HintBlocks,..d.HintBlocks]};
+        picked=new(SelectKind.Scene,i-1);
+        Apply(movie with {Scenes=[..movie.Scenes[..(i-1)],a with {Edit=edit},..movie.Scenes[(i+1)..]]},position,"已合并切口。");
+    }
+    private void ToggleTrackLock(Lane lane)
+    {
+        if(movie==null)return;
+        var state=movie.Tracks.Toggle(lane,true);
+        Apply(movie with {Tracks=state},position,state.CanEdit(lane)?"轨道已解锁。":"轨道已锁定。");
+    }
+    private void TracksMenu()
+    {
+        if(movie==null)return;
+        var panel=MenuAt(ToolsChoice,268,true);
+        void Render()=>panel.Page("轨道",s=>
+        {
+            foreach(var lane in Enum.GetValues<Lane>())
+            {
+                bool shown=!Rail.Collapsed.Contains(lane)&&Rail.Includes(lane);
+                var toggle=Sky.Toggle(shown,b=>
+                {
+                    if(lane==Lane.Picture)return;
+                    if(b){if(lane==Lane.Keys){Prefs.ShowKeys=true;ConfigureTracks();}Rail.Reveal(lane);}
+                    else {Rail.Collapsed.Add(lane);Rail.BuildTracks();}
+                });
+                toggle.IsEnabled=lane!=Lane.Picture;
+                var lockButton=Sky.Icon(movie.Tracks.CanEdit(lane)?"shield":"pin","切换锁定",()=>{ToggleTrackLock(lane);Render();},16);
+                var eye=Sky.Icon(movie.Tracks.Visible(lane)?"eye":"eyeOff","切换是否在成片显示",()=>
+                {
+                    Apply(movie with {Tracks=movie.Tracks.Toggle(lane,false)},position,"已更新轨道输出。");Render();
+                },16);
+                s.Children.Add(Sky.Pair(Sky.Label(laneNames[(int)lane],13,"Ink",true),Sky.Row(eye,lockButton,toggle.Space(8)),35));
+            }
+        });
+        Render();panel.Present();
+    }
+    private void AddMenu(FrameworkElement anchor)=>Options(anchor,[
+        new("导入素材…",ImportAssets,"folderAdd","Ctrl + I"),
+        new("在播放头定格",FreezeFrame,"freezeFrame"),
+        new("添加缩放",()=>AddMotion(false),"target"),
+        new("添加屏幕 3D",()=>AddMotion(true),"cube"),
+        new("标题",()=>ShowPage(DrawerPage.Titles),"text"),
+        new("添加贴图",()=>ChooseAssets(false,true),"photoAdd"),
+        new("柔化或突出",()=>EffectsMenu(toolPlus!),"spotlight"),
+        new("添加字幕",()=>NewCaption(this,new()),"subtitle"),
+        new("录制旁白",()=>VoiceMenu(voiceTool!),"microphone"),
+        new("添加摄像头视频…",()=>AddOverlay(this,new()),"camera"),
+        new("添加标记",()=>AddMarker(this,new()),"bookmark","M")],266,true);
+    private void TrackContext(Pick target,double time)
+    {
+        if(movie==null)return;
+        PickObject(target,time);
+        var rows=new List<OptionRow>();
+        if(target.Kind==SelectKind.Scene)
+        {
+            rows.Add(new("片段速度",()=>Options(toolPlus!,Speeds.Select(n=>new OptionRow($"{n:0.##}×",()=>SetSpeed(n),Selected:Math.Abs(Current.Edit.Speed-n)<.001)),160,true),"speed"));
+            rows.Add(new("在播放头定格",FreezeFrame,"freezeFrame"));
+            if(target.Index>0)rows.Add(new("与上一段合并",()=>MergeAt(target.Index),"converge"));
+            rows.Add(new("在此插入素材",()=>ShowPage(DrawerPage.Media),"mediaLibrary"));
+        }
+        if(target.Kind!=SelectKind.None)
+        {
+            rows.AddRange([new("分割",SplitSelected,"scissors","S"),new("复制",CopyObject,"duplicate","Ctrl + C"),
+                new("创建副本",DuplicateObject,"duplicate","Ctrl + D"),
+                new("删除",()=>DeleteObject(this,new()),"trash","D")]);
+        }
+        rows.Add(new("粘贴",()=>PasteObject(targetTime:time),"paste","Ctrl + V",Enabled:copiedItem!=null||copiedScene!=null||copiedCaption!=null||copiedHint!=null));
+        if(Selected!=null)rows.Add(new("只粘贴属性",()=>PasteObject(true),"sliders","Ctrl + Shift + V",Enabled:copiedItem?.Kind==Selected.Kind));
+        rows.Add(new("在此添加",()=>AddMenu(toolPlus!),"plus"));
+        var context=new ContextMenu{FontFamily=Sky.Family,FontSize=13,Background=Sky.Ink("Sheet"),Foreground=Sky.Ink("Ink")};
+        foreach(var row in rows)
+        {
+            var button=new MenuItem{Header=row.Title,InputGestureText=row.Hint,Icon=new Symbol(row.Icon,16,"Body"),IsEnabled=row.Enabled};
+            button.Click+=(_,_)=>row.Handler();context.Items.Add(button);
+        }
+        context.PlacementTarget=Rail;context.IsOpen=true;
+    }
+}

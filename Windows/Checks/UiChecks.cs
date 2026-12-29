@@ -127,7 +127,7 @@ internal static class UiChecks
         await Clip.SaveClicksAsync(file,[new(.5,.15,.14),new(2,.6,.5),new(4,.83,.78)]);
         await editor.LoadVideoAsync(file);
         await WaitFor(()=>editor.Transport.IsEnabled,"video ready");
-        Check(editor.ExportButton.IsEnabled && editor.Shots.Text=="3 段运镜",editor.Status.Text);
+        Check(editor.ExportButton.IsEnabled && editor.ZoomCount==3,editor.Status.Text);
         Click(editor.PlayButton);
         await Task.Delay(600);
         Check(editor.Player.Position.TotalSeconds>.05,"video did not advance");
@@ -155,12 +155,14 @@ internal static class UiChecks
         await WaitFor(()=>editor.Transport.IsEnabled,"project ready");
         editor.Seek(.75);
         await Task.Delay(300);
-        foreach (var tab in new[]{editor.ViewTab,editor.SoundTab,editor.TextTab,editor.AssistTab,editor.EditTab})
+        SaveLayout(editor,Path.Combine(output,"Canvas.png"));
+        foreach (var tab in Enum.GetValues<DrawerPage>().Skip(1))
         {
-            tab.IsChecked=true;
-            await Task.Delay(65);
-            SaveLayout(editor,Path.Combine(output,tab.Name+".png"));
+            editor.ShowPage(tab);
+            await Task.Delay(120);
+            SaveLayout(editor,Path.Combine(output,tab+".png"));
         }
+        editor.ShowPage(DrawerPage.None);
         var export=new OutputDialog(film,new ExportOptions()) { Left=-20000, Top=-20000,
             WindowStartupLocation=WindowStartupLocation.Manual,ShowActivated=false };
         export.Show();
@@ -198,6 +200,35 @@ internal static class UiChecks
             "preview did not cross a source boundary");
         editor.Close();
         Console.WriteLine("PASS WPF editing: startup, multi-source playback, split/delete, undo/redo, project reopen, inspectors and export settings");
+    }
+
+    internal static async Task ExampleAsync(string root,string preview)
+    {
+        Directory.CreateDirectory(preview);
+        var path=await StudioExample.CreateAsync(Path.GetFullPath(root),MediaTools.Find(),default);
+        var editor=await OpenEditor();
+        await editor.LoadVideoAsync(path);
+        await WaitFor(()=>editor.Transport.IsEnabled,"demo project");
+        int exact=editor.ExactFrameCount;
+        editor.Seek(.17);
+        await WaitFor(()=>editor.ExactFrameCount>exact,"demo preview");
+        await Task.Delay(950);
+        SaveLayout(editor,Path.Combine(preview,"overview.png"));
+        foreach(var pane in new[]{Pane.Background,Pane.Layout,Pane.Frame,Pane.Cursor,Pane.Camera,Pane.Motion,
+            Pane.Keys,Pane.Sound,Pane.Opening,Pane.Crop,Pane.Canvas})
+        {
+            editor.Inspect(pane);
+            await Task.Delay(150);
+            SaveLayout(editor,Path.Combine(preview,"panel-"+pane+".png"));
+        }
+        foreach(var page in Enum.GetValues<DrawerPage>().Skip(1))
+        {
+            editor.ShowPage(page);
+            await Task.Delay(200);
+            SaveLayout(editor,Path.Combine(preview,"sample-"+page+".png"));
+        }
+        editor.Close();
+        Console.WriteLine("PASS demo creation, editable project, preview and all inspector pages");
     }
 
     internal static async Task ShellAsync(string output)

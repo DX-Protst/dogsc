@@ -36,7 +36,7 @@ public partial class MainWindow
     {
         var picker=new OpenFileDialog{Title="选择受信任的 whisper.cpp 多语言模型",Filter="GGML 语音识别模型|*.bin"};
         if(picker.ShowDialog(this)!=true)return false;
-        modelPath=picker.FileName;
+        modelPath=Prefs.SpeechModel=picker.FileName;Prefs.Save();
         UpdateModelLabel();
         return true;
     }
@@ -82,7 +82,7 @@ public partial class MainWindow
         if(movie==null)return;
         var next=movie.WithSubtitles(lines);
         Apply(next with {View=next.View with {ShowCaptions=true}},position,status);
-        TextTab.IsChecked=true;
+        ShowPage(DrawerPage.Subtitles);
     }
 
     private async void SaveCaptions(object sender,RoutedEventArgs e)
@@ -100,9 +100,12 @@ public partial class MainWindow
 
     private void EditCue(int index, Subtitle cue)
     {
+        picked=index<0?default:new(SelectKind.Caption,index);
+        Inspect(Pane.Caption);
         editingCue=index;
         CaptionEdit.Visibility=Visibility.Visible;
-        CueText.Text=cue.Text;
+        var lines=cue.Text.ReplaceLineEndings("\n").Split('\n',2);
+        CueText.Text=lines[0];SecondText.Text=lines.Length>1?lines[1]:"";
         CueStart.Text=Subtitles.Stamp(cue.Start);
         CueEnd.Text=Subtitles.Stamp(cue.End);
         CaptionEdit.BringIntoView();
@@ -138,7 +141,9 @@ public partial class MainWindow
             Notify("请填写字幕，起止时间可用秒数或 00:00:00,000，终点须晚于起点且不能超出全片。");
             return;
         }
-        var updated=captions.Where((_,i)=>i!=editingCue).Append(new(start,Math.Min(movie.Length,end),CueText.Text.Trim().ReplaceLineEndings("\n")));
+        string text=CueText.Text.Trim().ReplaceLineEndings("\n");
+        if(!string.IsNullOrWhiteSpace(SecondText.Text))text+="\n"+SecondText.Text.Trim().ReplaceLineEndings("\n");
+        var updated=captions.Where((_,i)=>i!=editingCue).Append(new(start,Math.Min(movie.Length,end),text));
         Apply(movie.WithSubtitles(updated),start+.001,"字幕已更新。");
     }
 

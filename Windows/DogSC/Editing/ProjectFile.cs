@@ -29,7 +29,7 @@ internal static partial class ProjectFile
         if (movie.Files.Contains(path, StringComparer.OrdinalIgnoreCase))
             throw new IOException("工程不能覆盖素材。");
         string folder = Path.GetDirectoryName(path)!;
-        string? Relative(string? file) => file == null ? null : Path.GetRelativePath(folder,file);
+        string? Relative(string? file) => file == null ? null : Soundtrack.Reference(file)??Path.GetRelativePath(folder,file);
         ValidateComposition(movie);
         Cut RelativeCut(Cut cut)=>cut.Style is {} style?cut with {Style=style with
             {Decor=style.Decor with {Picture=Relative(style.Decor.Picture)}}}:cut;
@@ -86,6 +86,7 @@ internal static partial class ProjectFile
         string? Resolve(string? item, bool audio = false,bool html=false)
         {
             if (item == null) return null;
+            if(audio&&Soundtrack.Resolve(item) is {} bundled)return bundled;
             if (item.Length is < 1 or > 32767 || item.Contains('\0') ||
                 item.StartsWith('\\') || item.StartsWith('/') || item.Contains("://", StringComparison.Ordinal))
                 throw new InvalidDataException("工程应引用本机素材。");
@@ -179,7 +180,7 @@ internal static partial class ProjectFile
             view.CaptionSize is < .015 or > .16 || view.Inset is < 0 or > .25 ||
             !Regex.IsMatch(view.Background ?? "", @"\A[0-9a-fA-F]{6}\z") ||
             !Regex.IsMatch(view.CaptionColor ?? "", @"\A[0-9a-fA-F]{6}\z") ||
-            sound.SystemVolume is < 0 or > 2 || sound.MicVolume is < 0 or > 2 ||
+            sound.Fx==null||!sound.Fx.Valid||sound.SystemVolume is < 0 or > 2 || sound.MicVolume is < 0 or > 2 ||
             sound.ExtraVolume is < 0 or > 2 || sound.ExtraStart is < 0 or > 86400 || Math.Abs(sound.MicDelay) > 5)
             throw new InvalidDataException("工程画面或声音设置无效。");
     }

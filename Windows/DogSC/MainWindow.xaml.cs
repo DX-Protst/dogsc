@@ -24,10 +24,10 @@ public partial class MainWindow : Window
     private PlayPosition cursor;
     private MediaTools Tools => MediaTools.Find();
     private bool Dirty => movie != null && movie != saved;
-    private bool Idle => phase == Phase.Idle && !updating;
+    private bool Idle => phase == Phase.Idle && !updating&&!voiceBusy;
     internal Movie? Document => movie;
-    private const string Videos = "视频文件|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi";
-    private const string OpenFiles = "视频、工程或录制恢复文件|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.dogscwin;*.recover.json|" +
+    private const string Videos = "视频和图片|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif";
+    private const string OpenFiles = "视频、工程或录制恢复文件|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.dogscwin;*.recover.json|" +
         ProjectFile.Picker + "|" + Videos + "|录制恢复记录|*.recover.json";
 
     public MainWindow()
@@ -37,12 +37,11 @@ public partial class MainWindow : Window
         var screen = SystemParameters.WorkArea;
         Width = Math.Min(Width,screen.Width);
         Height = Math.Min(Height,screen.Height);
-        if (screen.Height < 705) Rail.Height=151;
-        SetupPanels();
+        if(screen.Height<930)TrackSpace.Height=new(Math.Max(178,screen.Height*.315));
         SetupRecorder();
+        SetupPanels();
+        SetupStudio();
         SetupTimeline();
-        PlayButton.Content = "\uE768";
-        EditTab.IsChecked = true;
         updating=false;
         RefreshState();
         timer.Tick += Tick;
@@ -50,6 +49,7 @@ public partial class MainWindow : Window
         Loaded += LoadedWindow;
         Closed += (_, _) =>
         {
+            toastDelay.Stop();
             lifetime.Cancel();
             timer.Stop();
             ReleaseShortcut();
@@ -75,43 +75,20 @@ public partial class MainWindow : Window
     private void RefreshState()
     {
         bool loaded = movie != null;
-        ExportButton.IsEnabled = SaveButton.IsEnabled = SaveAsButton.IsEnabled = loaded;
-        EditTab.IsEnabled=ViewTab.IsEnabled=SoundTab.IsEnabled=TextTab.IsEnabled=AssistTab.IsEnabled=loaded;
-        UndoButton.IsEnabled=undo.Count>0;
-        RedoButton.IsEnabled=redo.Count>0;
+        ExportButton.IsEnabled=ExportPrefs.IsEnabled=ScenesButton.IsEnabled=loaded;
+        RenameButton.IsEnabled=FolderButton.IsEnabled=Tabs.IsEnabled=loaded;
+        UndoButton.IsEnabled=undo.Count>0;RedoButton.IsEnabled=redo.Count>0;
+        RemoveObject.IsEnabled=loaded&&picked.Kind!=SelectKind.None;
         Welcome.Visibility=Visible(!loaded);
-        TimelinePanel.Visibility=MovieCanvas.Visibility=Playback.Visibility=TimeLabel.Visibility=Visible(loaded);
-        Transport.IsEnabled=loaded && ready;
-        string name=projectPath != null ? Path.GetFileNameWithoutExtension(projectPath) :
-            loaded ? Path.GetFileName(movie!.Scenes[0].Source.Video.Path) : "";
-        Filename.Text=name+(Dirty?"  •":"");
-        Filename.ToolTip=projectPath ?? movie?.Scenes[0].Source.Video.Path;
+        TimelinePanel.Visibility=Visible(loaded&&!previewOnly);
+        MovieCanvas.Visibility=Playback.Visibility=TimeLabel.Visibility=Visible(loaded);
+        Transport.IsEnabled=loaded&&ready;
+        Filename.Text=ProjectName+(Dirty?"  •":"");
+        Filename.ToolTip=projectPath??movie?.Scenes[0].Source.Video.Path;
         Title=loaded?$"{Filename.Text}   ·   DogSC":"DogSC · Windows";
-        if (!loaded) VideoInfo.Text="";
-        StatusDetail.Text=loaded?$"{movie!.Scenes.Length} 个片段    ·    {movie.Subtitles().Length} 条字幕":"本地处理";
     }
 
-    private void Navigate(object sender,RoutedEventArgs e)
-    {
-        if (Inspector==null) return;
-        var pages = new[] {EditPanel,ViewPanel,SoundPanel,TextPanel,AssistPanel};
-        var tabs = new[] {EditTab,ViewTab,SoundTab,TextTab,AssistTab};
-        string[] names = ["剪辑与片段","画面与运镜","混音","字幕","智能剪辑"];
-        int page=Array.IndexOf(tabs,sender);
-        if (page<0) return;
-        for (int i=0;i<pages.Length;i++) pages[i].Visibility=Visible(i==page);
-        InspectorTitle.Text=names[page];
-        Shots.Visibility=Visible(page==1);
-        Inspector.ScrollToTop();
-    }
-
-    private void Notify(string message,string? file=null)
-    {
-        Status.Text=message.ReplaceLineEndings("  ");
-        Status.ToolTip=message;
-        resultPath=file;
-        Reveal.Visibility=Visible(file!=null);
-    }
+    private void Notify(string message,string? file=null)=>NotifyStudio(message,file);
 
     private void Problem(Exception ex)
     {
@@ -201,6 +178,11 @@ public partial class MainWindow : Window
         if (notice!=null) {using var sr=new StreamReader(notice); licenses=sr.ReadToEnd();}
         using var fontNotice=typeof(App).Assembly.GetManifestResourceStream("DogSC.FontNotice");
         if(fontNotice!=null){using var sr=new StreamReader(fontNotice);licenses=sr.ReadToEnd()+"\n\n"+licenses;}
+        foreach(string resource in new[]{"DogSC.WebViewLicense","DogSC.WebViewNotice"})
+        {
+            using var data=typeof(App).Assembly.GetManifestResourceStream(resource);
+            if(data!=null){using var sr=new StreamReader(data);licenses+="\n\n"+sr.ReadToEnd();}
+        }
         about.Content=new ScrollViewer { Content=new TextBlock
         {
             Margin=new Thickness(21),TextWrapping=TextWrapping.Wrap,FontSize=13,LineHeight=22,

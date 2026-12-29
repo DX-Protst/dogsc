@@ -18,8 +18,12 @@ internal sealed class AuxAudio
         player.MediaFailed+=(_,_)=>{ready=false;Failed?.Invoke("无法预览音轨 " + Path.GetFileName(file));};
     }
 
-    public void Sync(string? path,double time,double rate,double gain,bool playing,bool force)
+    public bool Ready=>ready;
+    public void Sync(string? path,double time,double rate,double gain,bool playing,bool force,double pan=0,bool loop=false)
     {
+        player.Balance=Math.Clamp(pan,-1,1);
+        if(loop&&ready&&file==path&&player.NaturalDuration.HasTimeSpan&&player.NaturalDuration.TimeSpan.TotalSeconds>0&&time>=0)
+            time%=player.NaturalDuration.TimeSpan.TotalSeconds;
         (position,speed,volume,play)=(time,rate,Math.Clamp(gain,0,1),playing);
         if (path!=file)
         {

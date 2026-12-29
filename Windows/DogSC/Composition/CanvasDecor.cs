@@ -77,18 +77,26 @@ internal sealed partial class FrameComposer
             float angle=(float)d.Angle*MathF.PI/180;
             float dx=MathF.Cos(angle),dy=MathF.Sin(angle);
             float radius=(Math.Abs(dx)*Width+Math.Abs(dy)*Height)/2;
+            bool aurora=d.Kind==Backdrop.Fluid;
             using var gradient=SKShader.CreateLinearGradient(new(full.MidX-dx*radius,full.MidY-dy*radius),
-                new(full.MidX+dx*radius,full.MidY+dy*radius),[start,end],SKShaderTileMode.Clamp);
+                new(full.MidX+dx*radius,full.MidY+dy*radius),[start,aurora?
+                    new SKColor((byte)(start.Red*.6),(byte)(start.Green*.35),(byte)(start.Blue*.38)):end],SKShaderTileMode.Clamp);
             paint.Shader=gradient;c.DrawRect(full,paint);paint.Shader=null;
             if(d.Kind==Backdrop.Fluid)
             {
-                for(int i=0;i<4;i++)
+                // Match the phase offsets and short-edge radii of SharedFrameBackgroundRenderer.
+                // Core Image's origin is the lower left. Skia's canvas starts at the upper left.
+                (double vx,double vy,float radius,SKColor color,double opacity)[] phases=[
+                    (.19,.27,.56f,end,.82),(.14,.22,.42f,accent,.62),(.11,.17,.32f,Color("E6F7FF"),.70)];
+                for(int i=0;i<phases.Length;i++)
                 {
-                    double t=time*.25+i*2.4;
-                    var center=new SKPoint(Width*(.5f+.5f*(float)Math.Cos(t)),Height*(.5f+.5f*(float)Math.Sin(t*1.58)));
-                    var color=(i%3==0?accent:i%3==1?end:start);
-                    using var glow=SKShader.CreateRadialGradient(center,Math.Max(Width,Height)*.53f,
-                        [color.WithAlpha(Alpha(d.Intensity)),color.WithAlpha(0)],SKShaderTileMode.Clamp);
+                    var (vx,vy,size,color,opacity)=phases[i];
+                    double shift=i*2.18;
+                    var center=new SKPoint(Width*(.5f+.36f*(float)Math.Cos(time*vx+shift)),Height*(.5f-.34f*(float)Math.Sin(time*vy+shift*.73)));
+                    var stops=new SKColor[17];
+                    for(int j=0;j<stops.Length;j++)stops[j]=color.WithAlpha(j==16?(byte)0:Alpha(opacity*d.Intensity*Math.Exp(-j*j/50d)));
+                    using var glow=SKShader.CreateRadialGradient(center,Math.Min(Width,Height)*size*1.55f*(float)(d.PatternSize/40),
+                        stops,SKShaderTileMode.Clamp);
                     paint.Shader=glow;c.DrawRect(full,paint);paint.Shader=null;
                 }
             }
@@ -118,6 +126,7 @@ internal sealed partial class FrameComposer
         float bar=area.Top-outer.Top;
         bool device=d.Frame is Mockup.Phone or Mockup.Tablet or Mockup.Display;
         float radius=device&&d.Frame!=Mockup.Display?r+bar:r;
+        if(d.Outside!=null)radius=(float)d.Outside*unit;
         using var panel=Paint(device?Color(d.Dark?"111214":"292B30"):Color(d.Dark?"2C2D33":"F5F6F8"));
         c.DrawRoundRect(outer,radius,radius,panel);
         using var edge=Paint(Color(d.Dark?"FFFFFF":"000000",.25),Math.Max(.5f,unit));
@@ -159,6 +168,13 @@ internal sealed partial class FrameComposer
             using var font=Font("Segoe UI",15*u,false);
             panel.Color=nav.Color;
             c.DrawText(d.Url,outer.Left+96*u,yy+5*u,SKTextAlign.Left,font,panel);
+        }
+        if(!string.IsNullOrWhiteSpace(d.Title)&&outer.Width>200*u)
+        {
+            using var font=Font("Microsoft YaHei UI",14*u,true);
+            panel.Color=Color(d.Dark?"EEEEEE":"41454E");
+            c.Save();c.ClipRect(new(outer.Left+75*u,outer.Top,outer.Right+(-105)*u,area.Top));
+            c.DrawText(d.Title,outer.MidX,y+5*u,SKTextAlign.Center,font,panel);c.Restore();
         }
         if(d.Frame==Mockup.Windows)
         {

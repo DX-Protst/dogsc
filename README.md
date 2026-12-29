@@ -1,4 +1,4 @@
-> **Windows 技术预览**　这个分支在 [Windows 目录](Windows/README.md) 提供独立的 x64 原型，支持静音录屏、点击运镜、首尾裁剪和 MP4 导出。下文介绍上游 macOS 版，功能和安装方法与 Windows 版不同。
+> **Windows x64 测试版**　[安装、录制和剪辑指南](Windows/README.md) · [编辑器实机截图](Windows/preview.png)。此分支在 Windows 目录中维护非官方移植版。下文为上游 macOS 版介绍。
 
 <p align="center">
   <img src="https://laogou717.github.io/dogsc/assets/dogsc.webp" width="112" alt="DogSC 图标">

@@ -5,7 +5,11 @@ namespace DogSC.Windows;
 internal enum Corner { BottomRight, BottomLeft, TopRight, TopLeft }
 
 internal sealed record Mix(double SystemVolume = 1, double MicVolume = 1, string? ExtraAudio = null,
-    double ExtraVolume = .4, double ExtraStart = 0, bool Mute = false, double MicDelay = 0);
+    double ExtraVolume = .4, double ExtraStart = 0, bool Mute = false, double MicDelay = 0)
+{
+    public bool Adaptive {get;init;}
+    public SoundFx Fx {get;init;}=new();
+}
 internal sealed record Layout(double Zoom = 1.6, bool Camera = true, Corner CameraCorner = Corner.BottomRight,
     double CameraWidth = .24, bool Mirror = false, string? Overlay = null, double Inset = 0,
     string Background = "152C4B", double CaptionSize = .052, bool ShowCaptions = true,
@@ -27,6 +31,7 @@ internal sealed record ExportOptions(FormatKind Format = FormatKind.H264, Encode
 internal sealed record Cut(double In, double Out, double Speed, double Volume, ClickPoint[] Added,
     Subtitle[] Captions, Marker[] Markers, bool SuppressClicks = false)
 {
+    public bool DisableAutomatic {get;init;}
     public double? FreezeAt {get;init;}
     public SceneStyle? Style {get;init;}
     public HintBlock[] HintBlocks {get;init;}=[];
@@ -64,7 +69,7 @@ internal sealed record Scene(Footage Source, Cut Edit)
         return points.Where(p => Edit.Contains(p.Time))
             .Select(p => p with { Time = Edit.ToLocal(p.Time) }).OrderBy(p => p.Time).ToArray();
     }
-    public ZoomPlan Plan(double scale) => ZoomPlan.Create(Clicks(), Length, scale);
+    public ZoomPlan Plan(double scale) => ZoomPlan.Create(Clicks(), Length, Edit.DisableAutomatic?1:scale);
 }
 
 internal readonly record struct PlayPosition(int Index, double Offset, double Local, double Source);
@@ -78,7 +83,8 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
     public const int MaxScenes = 2000;
     public static Movie From(Footage source) => new([Scene.Full(source)], new(), new());
     public double Length => Scenes.Sum(s => s.Length);
-    public bool HasAudio => Sound.ExtraAudio != null || SoundItems.Any() || Scenes.Any(s => s.Edit.FreezeAt==null&&s.Source.HasSound);
+    public bool HasAudio => Sound.ExtraAudio != null || SoundItems.Any() || Scenes.Any(s => s.Edit.FreezeAt==null&&s.Source.HasSound)
+        || (Sound.Fx.Enabled && Feedback.Score(this).Length!=0);
     public bool HasCamera => View.Overlay != null || Scenes.Any(s => s.Source.Camera != null);
     public IEnumerable<string> Files => Scenes.Select(s => s.Source).Distinct().SelectMany(m => m.Files())
         .Concat(new[] { View.Overlay, Sound.ExtraAudio,View.Decor.Picture }.OfType<string>())

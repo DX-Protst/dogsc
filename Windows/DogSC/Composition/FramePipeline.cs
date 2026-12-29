@@ -127,6 +127,8 @@ internal sealed partial class MediaTools
                 camSpeed,part.Fps,holdCamera?1:part.Frames-camFirst,ct,holdCamera,Math.Max(960,plan.Width));
         var overlays=movie.ActiveElements(absolute,absolute+part.Length).Where(e=>e.Kind==ElementKind.Video).Distinct().ToArray();
         var streams=new Dictionary<Element,VideoReader>();
+        var html=movie.ActiveElements(absolute,absolute+part.Length).Where(e=>e.Kind==ElementKind.Html).Distinct().ToArray();
+        var animations=new Dictionary<Element,SKImage>();
         try
         {
             for(int i=0;i<part.Frames;i++)
@@ -154,11 +156,23 @@ internal sealed partial class MediaTools
                     }
                     await reader.ReadAsync(ct).ConfigureAwait(false);
                 }
-                composer.Draw(surface,local,main?.Image,camera?.Image,item=>streams.GetValueOrDefault(item)?.Image);
+                foreach(var layer in html)
+                {
+                    if(animations.Remove(layer,out var previous))previous.Dispose();
+                    if(!layer.Active(time))continue;
+                    var frame=await MotionDocument.RenderAsync(layer,time,plan.Width,plan.Height,false,ct).ConfigureAwait(false);
+                    animations[layer]=SKImage.FromEncodedData(frame.Png)??throw new InvalidDataException("无法读取 HTML 动效帧。");
+                }
+                composer.Draw(surface,local,main?.Image,camera?.Image,item=>item.Kind==ElementKind.Html?
+                    animations.GetValueOrDefault(item):streams.GetValueOrDefault(item)?.Image);
                 surface.Canvas.Flush();
                 await pipe.WriteAsync(output.Bytes,ct).ConfigureAwait(false);
             }
         }
-        finally{foreach(var reader in streams.Values)reader.Dispose();}
+        finally
+        {
+            foreach(var reader in streams.Values)reader.Dispose();
+            foreach(var image in animations.Values)image.Dispose();
+        }
     }
 }

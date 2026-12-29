@@ -27,7 +27,8 @@ internal sealed record Decoration(Backdrop Kind=Backdrop.Solid,string End="6699F
     double Angle=40,double Intensity=.6,double PatternSize=40,double Blur=0,string? Picture=null,
     double Radius=0,double Shadow=0,double Border=0,string Edge="FFFFFF",Mockup Frame=Mockup.None,
     FrameFit Fit=FrameFit.Fit,UnitRect? Crop=null,double X=.5,double Y=.5,double Scale=1,bool Dark=false,
-    string Url="dogsc.app",double Tilt=0);
+    string Url="",double Tilt=0,string Title="",double Bezel=1,double Toolbar=1,
+    double? Outside=null,double? Inside=null,double BorderAlpha=1,int Orientation=0);
 
 internal sealed record CameraStyle(Shape Shape=Shape.Frame,double Radius=24,double Shadow=0,double Border=2,
     string Edge="FFFFFF",double? X=null,double? Y=null,double Zoom=1,double FocusX=.5,double FocusY=.5,
@@ -62,7 +63,7 @@ internal sealed record Lens(LensMode Mode=LensMode.Fixed,double Amount=1.65,doub
     double Pitch=0,double Yaw=0,double Roll=0,double Perspective=.74,double MotionBlur=0,
     double Depth=0,double Direction=-26,double Focus=.5,double Clear=.38,double Vignette=0,
     double EaseIn=.7,double EaseOut=.7,Timing Curve=Timing.Spring,double X1=.35,double Y1=0,
-    double X2=.16,double Y2=1,bool FromPrevious=false,double Stability=.5);
+    double X2=.16,double Y2=1,bool FromPrevious=false,double Stability=.5,bool Continuous=true,double Threshold=.22);
 
 internal sealed record AudioStyle(double Gain=1,double FadeIn=0,double FadeOut=0,bool Loop=false,
     double Pan=0,bool Voice=false,double Duck=0);
@@ -97,6 +98,7 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     public Lens Lens {get;init;}=new();
     public TitleStyle Title {get;init;}=new();
     public AudioStyle Audio {get;init;}=new();
+    public MotionEdits Html {get;init;}=new([],[]);
     public Transition Transition {get;init;}=new();
     [JsonIgnore] public Lane Lane=>Kind switch
     {
@@ -154,7 +156,7 @@ internal sealed partial record Movie
     }
     public IEnumerable<Element> ActiveElements(double from,double to)=>Items.Where(e=>!e.Hidden&&Tracks.Visible(e.Lane)
         &&e.Start<to&&e.End>from).OrderBy(e=>e.Layer);
-    public IEnumerable<Element> SoundItems=>Items.Where(e=>!e.Muted&&e.File!=null&&(e.AudioOnly||e.Sound)
+    public IEnumerable<Element> SoundItems=>Items.Where(e=>!e.Muted&&!e.Hidden&&e.File!=null&&(e.AudioOnly||e.Sound)
         &&e.Start<Length&&Tracks.Visible(e.Lane));
     public Movie Add(Element e)=>this with {Items=[..Items,e]};
     public Movie Set(int i,Element e)

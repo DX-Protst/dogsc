@@ -70,6 +70,27 @@ internal sealed class ComposedPreview:IDisposable
     }
 
     private readonly Dictionary<Element,OverlayPlayer> media=[];
+    private readonly Dictionary<Element,SKImage> html=[];
+    private readonly Dictionary<Element,double> timeFor=[];
+    private readonly HashSet<Element> fetching=[];
+    private readonly CancellationTokenSource stop=new();
+    private bool disposed;
+    private async void LoadHtml(Element item,double t,bool run)
+    {
+        if(disposed||!fetching.Add(item))return;
+        try
+        {
+            var snap=await MotionDocument.RenderAsync(item,t,Width,Height,false,stop.Token);
+            if(disposed)return;
+            if(html.Remove(item,out var previous))previous.Dispose();
+            html[item]=SKImage.FromEncodedData(snap.Png);
+            timeFor[item]=t;
+            if(!run)changed();
+        }
+        catch(OperationCanceledException){}
+        catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex);timeFor[item]=t;}
+        finally{fetching.Remove(item);}
+    }
     private readonly WriteableBitmap screen;
     private readonly FrameComposer composer;
     private readonly Grab? main;
@@ -105,6 +126,11 @@ internal sealed class ComposedPreview:IDisposable
         }
         SKImage? Overlay(Element item)
         {
+            if(item.Kind==ElementKind.Html)
+            {
+                if(!timeFor.TryGetValue(item,out double last)||Math.Abs(last-t)>.001)LoadHtml(item,t,run);
+                return html.GetValueOrDefault(item);
+            }
             if(item.Kind!=ElementKind.Video||item.File==null)return null;
             if(!media.TryGetValue(item,out var reader))
                 media[item]=reader=new(item.File,Math.Max(Width,Height),changed);
@@ -126,6 +152,8 @@ internal sealed class ComposedPreview:IDisposable
     }
     public void Dispose()
     {
+        disposed=true;stop.Cancel();stop.Dispose();
+        foreach(var image in html.Values)image.Dispose();html.Clear();
         composer.Dispose();main?.Dispose();pip?.Dispose();
         foreach(var reader in media.Values)reader.Dispose();
     }

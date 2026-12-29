@@ -17,8 +17,12 @@ internal sealed class Preferences
     public int Countdown {get;set;}
     public bool OpenEditor {get;set;}
     public bool Snap {get;set;}
+    public bool WaveMode {get;set;}
+    public bool ShowKeys {get;set;}=true;
+    public bool ShowAllTracks {get;set;}
     public bool Skim {get;set;}=true;
     public bool SmoothPreview {get;set;}
+    public bool Adaptive {get;set;}
     public bool Mic {get;set;}
     public bool Cam {get;set;}
     public bool SystemSound {get;set;}=true;
@@ -49,6 +53,8 @@ internal sealed class Preferences
     public List<string> Recents {get;set;}=[];
     public List<string> Favorites {get;set;}=[];
     public ExportOptions DefaultExport {get;set;}=new();
+    public List<ScenePreset> Presets {get;set;}=[];
+    public string Starred {get;set;}="";
     public string SpeechModel {get;set;}="";
     public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DogSC","Windows");
     private static string Location=>Path.Combine(Root,"settings.json");
@@ -71,6 +77,18 @@ internal sealed class Preferences
                 p.BeautyStrength=Math.Clamp(p.BeautyStrength,0,1);
                 p.Recents ??= [];
                 p.Favorites ??= [];
+                p.Presets??=[];
+                p.Presets.RemoveAll(preset=>
+                {
+                    if(preset?.View==null||preset.Sound==null||string.IsNullOrEmpty(preset.Name))return true;
+                    try
+                    {
+                        ProjectFile.ValidateOptions(preset.View,preset.Sound);
+                        if(preset.View.Decor.Picture!=null)ProjectFile.ValidateMedia(preset.View.Decor.Picture,false);
+                        return preset.View.Overlay!=null||preset.Sound.ExtraAudio!=null;
+                    }
+                    catch(InvalidDataException){return true;}
+                });
                 p.DefaultExport ??= new();
                 p.Recents.RemoveAll(path=>!IsLocal(path));
                 p.Favorites.RemoveAll(path=>!IsLocal(path));

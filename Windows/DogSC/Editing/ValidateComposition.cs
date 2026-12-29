@@ -17,7 +17,8 @@ internal static partial class ProjectFile
             !Color(d.Third)||!Color(d.Edge)||Math.Abs(d.Angle)>720||!Unit(d.Intensity)||!Unit(d.Blur)||
             d.PatternSize is <4 or >500||d.Radius is <0 or >512||d.Shadow is <0 or >2||
             d.Border is <0 or >150||d.Scale is <.05 or >8||Math.Abs(d.Tilt)>360||Math.Abs(d.X)>4||
-            Math.Abs(d.Y)>4||!Text(d.Url,1024)||d.Crop is {} crop&&
+            Math.Abs(d.Y)>4||!Text(d.Url,1024)||!Text(d.Title,240)||d.Bezel is <.6 or >1.6||d.Toolbar is <.65 or >1.6||
+            d.Outside is <0 or >160||d.Inside is <0 or >160||!Unit(d.BorderAlpha)||d.Orientation is <0 or >2||d.Crop is {} crop&&
             (!Rect(crop)||crop.X<0||crop.Y<0||crop.X+crop.W>1.0001||crop.Y+crop.H>1.0001))
             throw new InvalidDataException("画布、背景或裁切设置无效。");
         if(!Enum.IsDefined(p.Shape)||p.Radius is <0 or >512||p.Shadow is <0 or >2||p.Border is <0 or >80||
@@ -44,6 +45,12 @@ internal static partial class ProjectFile
         foreach(var e in movie.Items)
         {
             var t=e.Title;var l=e.Lens;var a=e.Audio;var f=e.Transition;
+            if(e.Html==null||e.Html.Fields==null||e.Html.Nodes==null||e.Html.Fields.Length>256||e.Html.Nodes.Length>512||
+                e.Html.Fields.Any(p=>p==null||!Text(p.Key,200)||!Text(p.Value,8192))||
+                e.Html.Nodes.Any(p=>p==null||!Text(p.Key,512)||p.Text!=null&&!Text(p.Text,8192)||
+                    p.Font!=null&&!Text(p.Font,200)||p.Color!=null&&!Color(p.Color)||p.Fill is {Length:>0}&&!Color(p.Fill)||
+                    Math.Abs(p.X)>8||Math.Abs(p.Y)>8||p.Size is <.01 or >10||!Unit(p.Opacity)||Math.Abs(p.Angle)>3600))
+                throw new InvalidDataException("HTML 动效编辑参数无效。");
             if(!Enum.IsDefined(e.Kind)||e.Start<-.0001||e.End<=e.Start||e.End>86400*2000d||
                 e.SourceIn is <0 or >86400||e.Speed is <.25 or >4||!Text(e.Name,1024)||
                 !Rect(e.Bounds)||!Color(e.Color)||Math.Abs(e.Rotation)>3600||!Unit(e.Opacity)||!Unit(e.Strength)||
@@ -59,7 +66,7 @@ internal static partial class ProjectFile
             if(!Enum.IsDefined(l.Mode)||!Enum.IsDefined(l.Curve)||l.Amount is <.1 or >10||
                 Math.Abs(l.X)>3||Math.Abs(l.Y)>3||Math.Abs(l.Pitch)>85||Math.Abs(l.Yaw)>85||
                 Math.Abs(l.Roll)>360||l.Perspective is <0 or >2||!Unit(l.MotionBlur)||!Unit(l.Depth)||
-                Math.Abs(l.Direction)>360||!Unit(l.Focus)||!Unit(l.Clear)||!Unit(l.Vignette)||!Unit(l.Stability)||
+                Math.Abs(l.Direction)>360||!Unit(l.Focus)||!Unit(l.Clear)||!Unit(l.Vignette)||!Unit(l.Stability)||!Unit(l.Threshold)||
                 l.EaseIn is <0 or >600||l.EaseOut is <0 or >600||!Unit(l.X1)||!Unit(l.X2)||
                 Math.Abs(l.Y1)>4||Math.Abs(l.Y2)>4)
                 throw new InvalidDataException("运镜参数无效。");

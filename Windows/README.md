@@ -1,63 +1,60 @@
-# DogSC for Windows · 技术预览
+# DogSC for Windows
 
-这是基于 [DogSC v0.4.3 的源码](https://github.com/laogou717/dogsc/tree/f57b46968b81fbf4bed287fe6e5ee68eb65639bc) 开发的非官方 Windows x64 原型。可以录制一块屏幕或框选区域，按鼠标点击自动运镜，保留一段连续画面并导出 H.264 MP4。上游 macOS 构建不受影响。
+[DogSC v0.4.3](https://github.com/laogou717/dogsc/tree/f57b469) 的非官方 Windows x64 移植版。录屏、剪辑、重开工程与导出均在本机完成。此分支保留上游 Swift 工程，Windows 源码在本目录。当前为未签名测试版，首次正式录制前建议用目标设备试录一小段并回听。
 
-![Windows 原型的录制设置与时间线](preview.png)
+![Windows 版打开「山野来信」示例工程](preview.png)
 
-## 在 Windows 上运行
+## 开始使用
 
-本机验证环境为 Windows 11 x64、.NET Desktop Runtime 8.0.34、FFmpeg 9.0.2 full build。程序是未签名的预览版。单文件发布依赖 .NET 8 桌面运行时，并调用外部的 `ffmpeg.exe` 和 `ffprobe.exe`。请把两个工具放在程序旁边，或放在 PATH 中的同一个目录下。FFmpeg 需包含 `gdigrab`、`libx264`、`sendcmd`、`crop` 和 `scale`。
+1. 建议使用 Windows 11 x64。解压便携包，保留程序旁的 `models` 文件夹。自包含发行包已带 .NET 8，编译和运行源码另需 .NET 8 SDK。
+2. 程序使用外部 FFmpeg。可在 PowerShell 运行 `winget install --id Gyan.FFmpeg --exact`，重新启动程序。也可将同一完整版本的 `ffmpeg.exe` 与 `ffprobe.exe` 放在应用程序旁或 PATH 下。测试版本为 Gyan 9.0.2 full。离线转写需要 `whisper` 滤镜和本地模型，HTML 动效需要 Microsoft Edge WebView2 Runtime。
+3. 打开 `DogSC.Windows.exe`，从欢迎页选择「示例项目」，先试着拖时间线、选运镜块、换背景，再按 Ctrl + E 导出。下次启动直接显示录制条，按住 Shift 启动可回欢迎页。也可把视频或 `.dogscwin` 文件拖到可执行文件上。
 
-如果已有运行环境，直接打开 `DogSC.Windows.exe`。缺少依赖时可在 PowerShell 中按需安装，然后重新打开终端。
+### 录制
 
-```powershell
-winget install --id Microsoft.DotNet.DesktopRuntime.8 --exact
-winget install --id Gyan.FFmpeg --exact
-```
+- 用录制条选择屏幕、窗口、区域、设备或摄像头。窗口录制使用 Windows Graphics Capture，区域录制可拖动、缩放和锁定比例。设备模式接收 Windows 能识别的摄像头或采集卡信号，可选择对应的音频输入。受保护内容和最小化窗口可能没有画面。
+- 确认声音来源。系统声音默认开启。按需打开麦克风、摄像头、提词器、倒计时、键盘提示。可录 H.264、HEVC 或 ProRes，30 或 60 fps。硬件编码可用性取决于设备、驱动、分辨率和编码格式。
+- Ctrl + Shift + F9 停止，Ctrl + Shift + F10 暂停或继续，Ctrl + Alt + M 添加标记。快捷键冲突时用悬浮条。暂停会结束当前片段，继续后自动衔接。
+- 停止后在小窗回看、保留、重录或进入编辑。默认保存在「视频」目录的 DogSC 文件夹。每次录制单独建目录，内含原片、分轨、点击和指针数据及 Windows 工程。遇到录制中断，可从「打开」选择 `.recover.json` 尝试恢复已写入的片段。
 
-### 录制和剪辑
+### 剪辑
 
-1. 选择显示器和范围。框选时拖动画框，松开确认，Esc 取消。选择 30 或 60 fps。建议先用 30 fps 录一小段，检查画面和帧率。
-2. 选择运镜倍率，默认 1.6×。**开启时会保存录制范围内鼠标按下的位置和时间**，以便录完重新预览。录制前选「关」可禁用点击采集。鼠标指针仍然在原始画面内。程序不记录键入的文字，屏幕上可见的信息会进入视频。
-3. 单击「开始录制」。倒计时结束后窗口最小化。用 **Ctrl + Shift + F9** 停止，或从任务栏恢复窗口并单击「停止录制」。若快捷键已被占用，按界面提示使用停止按钮。显示器布局改变时会停止录制并要求重新选范围。
-4. 在「视频」库下的 `DogSC` 文件夹中保留原始 MP4。开启运镜时，同名的 `.dogsc.json` 保存点击数据。移动原片时请一起移动这两个文件。只想分享成片时，只需发送导出的视频。
-5. 也可以按 Ctrl + O 或拖入 MP4、MOV、M4V。在预览画面上单击可添加一个焦点，Ctrl + Z 撤销手动焦点。按空格播放或暂停，左右键按输出帧率步进。
-6. 拖动时间线，按 Q 设置起点、W 设置终点。蓝色部分为保留范围。按 Ctrl + E 另存 H.264 MP4，若源文件有音频，保留首条音轨并编码成 AAC。手动焦点、倍率和裁剪范围仅在当前会话有效，关闭或换片前请先导出。
+- Ctrl + O 打开，Ctrl + I 导入素材。拖入素材库后可预览，I / O 设置素材入点、出点。选择时间线的对象会切换右侧检查器。画布可在「继承全片」与单独调整片段之间切换。
+- 空格播放，左右键逐帧，F 全屏预览，Tab 切换工作区。A 选择、B 刀片、H 抓手、N 吸附，S 切分、Q / W 修剪、D 删除、M 标记。Ctrl + Z / Y 撤销和重做。
+- 用运镜轨调整跟随、定点、缩放和屏幕 3D。可在画面中加入标题、图片、视频、HTML 动效、聚光或模糊。可分别编辑光标、提示键、摄像头、原声、配乐、旁白和交互音效。
+- 在字幕页导入 SRT，或用本地多语言模型转写。可以编辑各行和时间、导出 SRT 或把字幕合成到画面。英文翻译和自动找口误都可能出错，建议逐段核对。助手中的本机工具可按静音、重复句、指定词句查找待剪位置。
+- Ctrl + S 保存，Ctrl + Shift + S 另存。`.dogscwin` 引用原始素材，请将整个录制目录和外部引用的素材一起保留。移动后若提示缺失，选择对应文件重新关联。导出的视频可以单独分享。工程文件使用 Windows 自己的格式。
+- Ctrl + E 导出 H.264 或 HEVC MP4，也可单独导出 AAC 音频 M4A。播放预览会按显示尺寸缩放，最终导出使用所选分辨率。请为中间渲染文件和最终成片预留磁盘空间。
 
-### 从 Mac 工程读取点击
+## 数据与差异
 
-把整个 `.dogscproject` 目录复制过来，在 Windows 原型里选择该目录中的 `media/screen-0001.mp4` 或 `media/screen-0001.mov`。程序只读同一工程的 `events/pointer.jsonl`，读取原始左右键点击，按时间排序并按上游默认规则删除最后一次停止点击。若 Mac 端停止操作发生在画面外，可能少保留一次有效点击。
-
-该入口不解析 `project.json` 中的编辑结果、外部素材或多轨同步信息。Mac 工程不会被改写。损坏的记录会被跳过，超出 256 MiB 或 10 万次点击的事件文件不会载入。Windows 点击文件的上限为 16 MiB。
-
-## 移植判断
-
-[Package.swift](https://github.com/laogou717/dogsc/blob/f57b469/Package.swift) 声明了 macOS 14 目标和 Sparkle 依赖。上游使用 SwiftUI、AppKit、ScreenCaptureKit、AVFoundation 和 Metal。直接更改编译目标无法得到等价的 Windows 应用。原型用 C# 和 WPF 实现桌面层，把可验证的运镜逻辑单独移植，保留原项目的分组、归一化坐标和弹簧插值规则。
-
-| 环节 | Windows 实现 | 后续验证或工作 |
-| --- | --- | --- |
-| 录屏 | [ScreenRecording.cs](DogSC/ScreenRecording.cs) 通过 FFmpeg gdigrab 采集物理像素，CPU 编码。录制子进程绑定到 Windows 作业对象 | 4K、高帧率和多屏混合缩放需在更多机器实测。可评估 Windows Graphics Capture、硬件编码和 WASAPI |
-| 点击和运镜 | [ZoomPlan.cs](DogSC/ZoomPlan.cs) 参考 [AutoZoomPlanner.swift](https://github.com/laogou717/dogsc/blob/f57b469/Sources/RecorderCore/AutoZoomPlanner.swift) 和 [ZoomAnimation.swift](https://github.com/laogou717/dogsc/blob/f57b469/Sources/RecorderCore/ZoomAnimation.swift)，按时间和空间分组，限制取景边界 | 鼠标轮询可能漏掉非常短的点击，首批编码反馈前的点击也可能遗漏。未跟踪连续移动，缩放结束时机与 Mac 版有差异 |
-| 剪辑和预览 | [Preview.cs](DogSC/Preview.cs) 使用 WPF MediaElement，支持一个保留范围和手动焦点 | 预览取决于系统解码器，定位可能有偏差。尚无多段拼接、字幕、画中画、AI 剪辑或工程保存 |
-| 导出 | [MediaTools.cs](DogSC/MediaTools.cs) 对同一运镜计划逐帧取样，FFmpeg 动态裁切和缩放，完成后校验尺寸、时长与音轨 | 源平均帧率低于 45 时输出 30 fps，否则 60 fps。按偶数像素取整，最长单段 24 小时，长素材和密集运镜会增加处理时间 |
-
-**录屏只采集画面。** 尚未接入系统声音、麦克风和摄像头。原型直接写普通 MP4，异常断电或强制结束进程可能导致当前录制无法播放。请使用停止按钮或快捷键正常结束。
+- 屏幕中可见的敏感内容和所选音源的声音会进入录制。记录指针时保存范围内的坐标、形态、按下状态和时间。可选键盘提示只记录编辑状态和受支持的组合键，不保存键入的文本。提示依赖 Windows 辅助功能，应用未暴露编辑事件时可能缺失。分享工程会包含这些数据。设置和最近项目保存在 `%LOCALAPPDATA%\DogSC\Windows`。
+- HTML 模板由隔离的 WebView2 渲染，默认禁用模板脚本和外部资源。仅为自己信任的内容启用脚本。运行命令行导出时保持脚本关闭。
+- Windows 使用 WPF、Skia、WASAPI 和 FFmpeg。字体栅格化、视频解码、窗口控件、快捷键与 macOS 存在差异。连接 iPhone / iPad 需要系统可识别的视频输入设备。内置配乐使用本版原创音轨，可以导入自己的音频。
+- 设备列表能被识别不代表能稳定录制。各型号麦克风、摄像头、声卡回环、混合缩放多屏、长时间 4K 和第三方模板应在实际设备上分别验证。
 
 ## 构建与测试
 
-在 Windows x64 上安装 .NET 8 SDK，从仓库或源码压缩包根目录运行。项目只使用 .NET 桌面框架。发布结果不附带 FFmpeg。
+从源码根目录运行以下命令。编译需要保留同级的 `Resources/Fonts`、`Resources/Support/Soundtrack/Interaction`、`Resources/Support/Soundtrack/FeltKeys.pcm` 和根目录 `LICENSE`。
 
 ```powershell
-dotnet build Windows/DogSC -c Release
+dotnet build Windows/DogSC -c Release -warnaserror
 dotnet run --project Windows/Checks -c Release
-dotnet run --project Windows/Checks -c Release -- --window --preview Windows/publish/checks
-dotnet publish Windows/DogSC -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o Windows/publish
+./Windows/publish.ps1 -WithSpeech
 ```
 
-默认测试使用合成视频，检查点击轨道解析、分组与边界、裁剪、单帧导出、音轨、逐帧像素位置、文件保护及取消清理。`--window` 短暂显示并录制专用纯色窗口，检查颜色切换。该测试使用窗口句柄，关闭鼠标采集，不会录制整个桌面。`--preview` 启动 WPF 编辑器，检查播放和快捷键注册，并将界面布局输出到指定目录。
+`publish.ps1` 默认发布自包含 x64 程序到 `Windows/publish/win-x64`。`-WithSpeech` 下载并校验 [whisper.cpp 多语言 small-q5_1 模型](https://huggingface.co/ggerganov/whisper.cpp)，可用 `-ModelPath 文件路径` 提供已下载的同一模型。省略两项可跳过模型。`-FrameworkDependent` 只适用于已安装 .NET 8 Desktop Runtime 的机器。FFmpeg 需另行提供。
 
-测试覆盖了真实窗口采集和模拟点击驱动的导出，未对用户桌面做实录，也未验证不同 DPI 的实际多屏录制和长时间音画同步。首次使用建议在无敏感信息的区域试录。
+```powershell
+# 测试用媒体由程序生成。窗口录制用独立的测试窗口，关闭声音、摄像头和输入采样。
+dotnet run --project Windows/Checks -c Release -- --gpu --window --session --html ./checks-out --preview ./checks-out
+dotnet run --project Windows/Checks -c Release -- --ui-only --example ./example ./checks-out
+# 在空目录生成示例，或从已保存的工程导出成片。已有同名目标时命令行拒绝覆盖。
+cd Windows/publish/win-x64
+./DogSC.Windows.exe --example ./sample | Out-Null
+./DogSC.Windows.exe --export './sample/山野来信 · 相册演示.dogscwin' ./demo.mp4 | Out-Null
+```
 
-## 许可
+## 来源与致谢
 
-沿用上游 [MIT 许可](../LICENSE)。图标由上游 `Resources/AppIconMaster.png` 转成 ICO。FFmpeg 和 .NET 由用户环境提供，分别适用各自的许可。
+DogSC 作者及贡献者的 [MIT 许可](../LICENSE) 随应用提供。界面图形、交互音效和算法来自原工程，示例使用[官网源文件](https://github.com/laogou717/dogsc/blob/3345dd2bba9b51e1c031fc47da1c49cc09b695d1/assets/alpine.webp)。内置阿里巴巴普惠体 3.0 见[字体许可](../Resources/Fonts/LICENSE.txt)。NAudio、SkiaSharp、Whisper 等许可见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。WebView2 SDK 许可及第三方声明随应用嵌入。

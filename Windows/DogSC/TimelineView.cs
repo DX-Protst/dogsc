@@ -5,256 +5,427 @@ using System.Windows.Media;
 
 namespace DogSC.Windows;
 
-/// <summary>Proportional filmstrip with a shared ruler for media, pointer events, audio and subtitles.</summary>
-public sealed class TimelineView : FrameworkElement
+/// <summary>One time scale for all lanes. Geometry used for drawing is also the source of hit tests,
+/// trim handles, snapping and insert indicators. No edit is committed before the drag ends.</summary>
+public sealed partial class TimelineView:FrameworkElement
 {
-    private const double Left = 61;
-    private static readonly Typeface Face = new("Microsoft YaHei UI");
-    private static readonly Typeface Mono = new("Consolas");
-    private static readonly Brush Blue = ColorBrush(0x285ACE), Dim = ColorBrush(0x697C98), Ink = ColorBrush(0x183765);
-    private static readonly Brush WhiteBlue = ColorBrush(0xE9F1FF), Line = ColorBrush(0xE4E9F2), Track = ColorBrush(0xF2F5F9);
-    private static readonly Brush Sky = ColorBrush(0xACC9FF), Teal = ColorBrush(0x228F88), Mint = ColorBrush(0xD7F3EF);
-    private static readonly Brush Purple = ColorBrush(0x7356B1), Lilac = ColorBrush(0xE9E1FF), Gold = ColorBrush(0xDF8625);
-    private static readonly Brush RangeFill = new SolidColorBrush(Color.FromArgb(58,51,110,245));
-    private readonly Dictionary<string,float[]> samples = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<(double Start,double End,Scene Scene, ClickPoint[] Points)> cells = [];
-    private double length, position, anchor;
-    private int active;
-    private bool draggingRange;
-    private double Pixels => Math.Max(1,ActualWidth-Left-12);
-    private double Pps => Pixels/Math.Max(.00001,ViewDuration);
-    internal double Zoom {get;private set;} = 1;
+    private const double Ruler=31,Overview=24;
+    private sealed record Segment(Pick Pick,double Start,double End,string Label,Element? Element=null,string? Path=null);
+    private sealed record Row(Lane Lane,string Name,string Icon,double Height,List<Segment> Parts,int Layer=0);
+    private readonly List<Row> rows=[];
+    private readonly Dictionary<string,float[]> samples=new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string,double> waveDuration=new(StringComparer.OrdinalIgnoreCase);
+    private const string RecordingWave=":voice:";
+    private double? recordingStart;
+    private readonly Dictionary<string,SortedDictionary<double,ImageSource>> posters=new(StringComparer.OrdinalIgnoreCase);
+    private Movie? film;
+    private double length,position,vertical;
+    private Pick selection;
+    private bool headers=true;
+    private double Left=>headers?105:43;
+    private double Pixels=>Math.Max(1,ActualWidth-Left-24);
+    private double Pps=>Pixels/Math.Max(.0001,ViewDuration);
+    private double X(double t)=>Left+12+(t-ViewStart)*Pps;
+    private double Time(double x)=>Math.Clamp(ViewStart+(x-Left-12)/Pps,0,length);
+    private double Bottom=>Math.Max(Ruler,ActualHeight-Overview);
+    private double MaxVertical=>Math.Max(0,rows.Sum(r=>r.Height)-(Bottom-Ruler));
+    internal double Zoom {get;private set;}=1;
     internal double ViewStart {get;private set;}
-    internal double ViewDuration => length / Zoom;
+    internal double ViewDuration=>length/Zoom;
+    internal double MaximumZoom=>Math.Max(1,length/.5);
     internal SpanTime? Range {get;private set;}
-    internal event Action<double>? SeekRequested;
-    internal event Action? RangeChanged;
-    internal event Action? ScrollChanged;
-    internal event Action<double>? BookmarkRequested;
-    internal event Action<double>? CaptionRequested;
+    internal TimelineTool Tool {get;set;}
+    internal bool WaveMode,Magnet,ShowKeys=true,Skim=true;
+    internal readonly HashSet<Lane> Collapsed=[];
+    internal readonly HashSet<Lane> Forced=[];
+    internal event Action<double>? SeekRequested,BookmarkRequested,CaptionRequested,Hover;
+    internal event Action? RangeChanged,ScrollChanged;
+    internal event Action<Pick,double>? Picked,Split;
+    internal event Action<Pick,SpanTime,TrimMode>? Moved;
+    internal event Action<Lane,SpanTime>? Created;
+    internal event Action<Lane>? LockRequested;
+    internal event Action? LaneMenu;
+    internal event Action<Pick,double>? ContextRequested;
+    internal event Action<Asset,double,Lane>? AssetDropped;
+    internal event Action<string[],double,Lane>? FilesDropped;
+    internal event Action<int>? Merge;
+    internal event Action<double>? SkimRequested;
 
     public TimelineView()
     {
-        Cursor = Cursors.IBeam;
-        SnapsToDevicePixels = true;
-        Focusable = true;
+        ClipToBounds=true;SnapsToDevicePixels=true;Focusable=true;AllowDrop=true;
+        SizeChanged+=(_,_)=>{vertical=Math.Min(vertical,MaxVertical);InvalidateVisual();};
     }
-
-    private static SolidColorBrush ColorBrush(uint rgb)
+    internal void Choose(Pick value)
     {
-        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb));
-        brush.Freeze();
-        return brush;
-    }
-
-    internal void Update(Movie movie, bool reset)
-    {
-        cells.Clear();
-        length = 0;
-        foreach (var scene in movie.Scenes)
+        bool changed=selection!=value;selection=value;
+        if(changed&&value.Kind!=SelectKind.None)
         {
-            cells.Add((length,length+scene.Length,scene,scene.Clicks()));
-            length += scene.Length;
+            double y=0;
+            foreach(var row in rows)
+            {
+                if(row.Parts.Any(p=>p.Pick==value))
+                {
+                    if(y<vertical)vertical=y;
+                    else if(y+row.Height>vertical+Bottom-Ruler)vertical=Math.Min(MaxVertical,y+row.Height-(Bottom-Ruler));
+                    break;
+                }
+                y+=row.Height;
+            }
         }
-        if (reset) { Zoom=1; ViewStart=0; samples.Clear(); }
-        Zoom = Math.Min(Zoom,Math.Max(1,length/.75));
-        ViewStart = Math.Clamp(ViewStart,0,Math.Max(0,length-ViewDuration));
-        ClearSelection();
-        ScrollChanged?.Invoke();
         InvalidateVisual();
     }
-
-    internal void SetWave(string path, float[] levels)
+    internal void Update(Movie movie,bool reset)
     {
-        samples[path] = levels;
-        InvalidateVisual();
+        film=movie;length=movie.Length;
+        if(reset){ViewStart=vertical=0;Zoom=1;samples.Clear();waveDuration.Clear();posters.Clear();Collapsed.Clear();Forced.Clear();selection=default;}
+        Zoom=Math.Clamp(Zoom,1,MaximumZoom);
+        ViewStart=Math.Clamp(ViewStart,0,Math.Max(0,length-ViewDuration));
+        BuildTracks();
+        ClearSelection();ScrollChanged?.Invoke();InvalidateVisual();
     }
-
-    internal void SetHead(double time, int index, bool follow)
+    internal bool Includes(Lane lane)=>rows.Any(r=>r.Lane==lane);
+    internal void BuildTracks()
     {
-        position = Math.Clamp(time,0,length);
-        active = index;
-        if (follow && (position < ViewStart || position > ViewStart+ViewDuration))
-            ScrollTo(position-ViewDuration*.12);
+        rows.Clear();
+        if(film==null)return;
+        var picture=new List<Segment>();var camera=new List<Segment>();var keys=new List<Segment>();
+        var zoom=new List<Segment>();var captions=new List<Segment>();
+        double t=0;
+        for(int i=0;i<film.Scenes.Length;i++)
+        {
+            var scene=film.Scenes[i];var cut=scene.Edit;var source=scene.Source;
+            double end=t+scene.Length;
+            picture.Add(new(new(SelectKind.Scene,i),t,end,cut.FreezeAt!=null?"定格":$"第 {i+1} 段",Path:source.Video.Path));
+            if(source.Camera!=null||film.View.Overlay!=null)
+                camera.Add(new(new(SelectKind.Camera,i),t,end,"摄像头",Path:film.View.Overlay??source.Camera));
+            if(ShowKeys)for(int j=0;j<cut.HintBlocks.Length;j++)
+            {
+                var k=cut.HintBlocks[j];keys.Add(new(new(SelectKind.Key,j,i),t+cut.ToLocal(k.Start),t+cut.ToLocal(k.End),k.Label));
+            }
+            int n=0;
+            foreach(var e in MainWindow.Motions(film,i))zoom.Add(new(new(SelectKind.Automatic,n++,i),e.Start,e.End,e.Label,e));
+            t=end;
+        }
+        int ci=0;
+        foreach(var cue in film.Subtitles())captions.Add(new(new(SelectKind.Caption,ci++),cue.Start,cue.End,cue.Text.Split('\n')[0]));
+        var items=film.Items.Select((item,i)=>new Segment(new(SelectKind.Element,i),item.Start,item.End,item.Label,item,item.File)).ToList();
+        List<Segment> Layer(Lane lane)=>items.Where(s=>s.Element!.Lane==lane).OrderBy(p=>p.Start).ToList();
+        void Add(Lane lane,string name,string icon,double height,List<Segment> entries,bool permanent=false,int depth=0)
+        {
+            if((lane!=Lane.Picture&&Collapsed.Contains(lane))||(!permanent&&!Forced.Contains(lane)&&entries.Count==0))return;
+            rows.Add(new(lane,name,icon,height,entries,depth));
+        }
+        var artwork=items.Where(p=>p.Element!.Lane is Lane.Title or Lane.Overlay).GroupBy(p=>p.Element!.Layer)
+            .OrderByDescending(g=>g.Key).ToArray();
+        foreach(var group in artwork)
+        {
+            Add(Lane.Title,"标题","text",36,group.Where(x=>x.Element!.Lane==Lane.Title).ToList(),depth:group.Key);
+            Add(Lane.Overlay,"叠加","layers",46,group.Where(x=>x.Element!.Lane==Lane.Overlay).ToList(),depth:group.Key);
+        }
+        if(artwork.Length==0)
+        {
+            Add(Lane.Title,"标题","text",36,[]);
+            Add(Lane.Overlay,"叠加","layers",46,[]);
+        }
+        Add(Lane.Keys,"按键","keyboard",34,keys);
+        Add(Lane.Caption,"字幕","subtitle",38,captions);
+        Add(Lane.Picture,"画面","film",ActualHeight<225&&ActualHeight>0?72:96,picture,true);
+        zoom.AddRange(Layer(Lane.Zoom));Add(Lane.Zoom,"运镜","target",38,zoom,true);
+        Add(Lane.Tilt,"3D","cube",38,Layer(Lane.Tilt),true);
+        Add(Lane.Camera,"摄像","camera",46,camera);
+        Add(Lane.Effect,"效果","spotlight",36,Layer(Lane.Effect));
+        Add(Lane.Audio,"声音","waveform",54,Layer(Lane.Audio));
+        Add(Lane.Narration,"旁白","microphone",54,Layer(Lane.Narration),recordingStart!=null);
+        Add(Lane.Music,"配乐","note",54,Layer(Lane.Music));
+        vertical=Math.Min(vertical,MaxVertical);
         InvalidateVisual();
     }
-
-    internal void ScrollTo(double start)
+    internal void SetPoster(string path,double at,ImageSource image)
     {
-        double next = Math.Clamp(start,0,Math.Max(0,length-ViewDuration));
-        if (Math.Abs(next-ViewStart)<1e-9) return;
-        ViewStart = next;
-        ScrollChanged?.Invoke();
-        InvalidateVisual();
+        if(!posters.TryGetValue(path,out var group))posters[path]=group=[];
+        group[at]=image;InvalidateVisual();
     }
-
-    internal void SetZoom(double value,double focus)
+    internal void SetWave(string path,float[] levels,double duration=0)
     {
-        double ratio = Math.Clamp((focus-ViewStart)/Math.Max(.001,ViewDuration),0,1);
-        Zoom = Math.Clamp(value,1,Math.Max(1,length/.75));
-        ViewStart = Math.Clamp(focus-ViewDuration*ratio,0,Math.Max(0,length-ViewDuration));
-        ScrollChanged?.Invoke();
+        samples[path]=levels;if(duration>0)waveDuration[path]=duration;InvalidateVisual();
+    }
+    internal void VoiceStart(double? start)
+    {
+        recordingStart=start;samples.Remove(RecordingWave);
+        if(start!=null)Collapsed.Remove(Lane.Narration);
+        BuildTracks();
+        if(start!=null)vertical=MaxVertical;
+    }
+    internal void VoiceLevel(double end,float[] peaks)
+    {
+        if(recordingStart is not {} start||rows.FirstOrDefault(r=>r.Lane==Lane.Narration) is not {} row)return;
+        row.Parts.RemoveAll(p=>p.Path==RecordingWave);
+        row.Parts.Add(new(new(SelectKind.Element,-1),start,end,"旁白",new(ElementKind.Narration,start,end,UnitRect.Full),RecordingWave));
+        SetWave(RecordingWave,peaks);
+    }
+    internal void SetHead(double time,int index,bool follow)
+    {
+        position=Math.Clamp(time,0,length);
+        if(follow&&(position<ViewStart||position>ViewStart+ViewDuration))ScrollTo(position-ViewDuration*.12);
         InvalidateVisual();
     }
-
+    internal void SetZoom(double zoom,double focus)
+    {
+        double local=(focus-ViewStart)/Math.Max(.00001,ViewDuration);
+        Zoom=Math.Clamp(zoom,1,MaximumZoom);ScrollTo(focus-ViewDuration*local);
+    }
+    internal void ScrollTo(double time)
+    {
+        ViewStart=Math.Clamp(time,0,Math.Max(0,length-ViewDuration));ScrollChanged?.Invoke();InvalidateVisual();
+    }
+    internal void SetSelection(SpanTime range)
+    {
+        Range=range;RangeChanged?.Invoke();InvalidateVisual();
+    }
     internal void ClearSelection()
     {
-        Range = null;
-        RangeChanged?.Invoke();
-        InvalidateVisual();
+        if(Range==null)return;
+        Range=null;RangeChanged?.Invoke();InvalidateVisual();
     }
-
-    internal void SetSelection(SpanTime selection)
+    private static readonly Typeface Normal=new(Sky.Family,FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
+    private static readonly Typeface Mono=new("Consolas");
+    private static readonly Brush Wash=new SolidColorBrush(Color.FromArgb(44,33,106,226));
+    private static readonly Brush Badge=new SolidColorBrush(Color.FromArgb(164,17,24,38));
+    private static Brush B(string name)=>Sky.Ink(name);
+    private static void Icon(DrawingContext g,string name,double x,double y,double size=14,string ink="Muted")
+        =>Symbol.Draw(g,name,B(ink),new Rect(x-size/2,y-size/2,size,size));
+    private static void Line(DrawingContext g,double x,double y,double x2,double y2,string ink="Rule",double w=1)
+        =>g.DrawLine(new Pen(B(ink),w),new(x,y),new(x2,y2));
+    private double Text(DrawingContext g,string text,double x,double y,string ink="Body",double size=11,double max=380,
+        bool mono=false,bool badge=false)
     {
-        Range = selection;
-        RangeChanged?.Invoke();
-        InvalidateVisual();
+        if(max<7||text.Length==0)return 0;
+        var run=new FormattedText(text,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,mono?Mono:Normal,size,
+            badge?Brushes.White:B(ink),VisualTreeHelper.GetDpi(this).PixelsPerDip)
+            {MaxTextWidth=Math.Max(1,max),MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
+        if(badge)g.DrawRoundedRectangle(Badge,null,new(x-5,y-2,run.Width+10,run.Height+4),4,4);
+        g.DrawText(run,new(x,y));return run.Width;
     }
-
-    private double X(double time) => Left+(time-ViewStart)*Pps;
-    private double T(Point p) => Math.Clamp(ViewStart+(p.X-Left)/Pps,0,length);
-
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    private void Lock(DrawingContext g,double x,double y,bool locked)
     {
-        base.OnMouseLeftButtonDown(e);
-        var p = e.GetPosition(this);
-        if (p.X < Left || length <= 0) return;
-        Focus();
-        ClearSelection();
-        anchor = T(p);
-        draggingRange = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-        if (e.ClickCount == 2 && !draggingRange)
+        var pen=new Pen(B(locked?"Accent":"Mark"),1.08);
+        g.DrawRoundedRectangle(locked?B("Accent"):null,pen,new(x-4.4,y-.4,8.8,6.3),1.2,1.2);
+        var arch=new StreamGeometry();
+        using(var path=arch.Open())
         {
-            if (p.Y > 122) CaptionRequested?.Invoke(anchor);
-            else BookmarkRequested?.Invoke(anchor);
-            return;
+            path.BeginFigure(new(x-2.7,y-.5),false,false);
+            path.LineTo(new(x-2.7,y-3),true,false);
+            path.ArcTo(new(x+2.7,y-3),new(2.7,3),0,false,SweepDirection.Clockwise,true,false);
+            if(locked)path.LineTo(new(x+2.7,y-.5),true,false);
         }
-        CaptureMouse();
-        SeekRequested?.Invoke(anchor);
+        g.DrawGeometry(null,pen,arch);
     }
-    protected override void OnMouseMove(MouseEventArgs e)
+    protected override void OnRender(DrawingContext g)
     {
-        base.OnMouseMove(e);
-        if (!IsMouseCaptured) return;
-        double at = T(e.GetPosition(this));
-        if (draggingRange) SetSelection(new(Math.Min(anchor,at),Math.Max(anchor,at)));
-        else SeekRequested?.Invoke(at);
-    }
-
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
-    {
-        if (IsMouseCaptured) ReleaseMouseCapture();
-        if (draggingRange && Range is { Length: < .017 }) ClearSelection();
-        base.OnMouseLeftButtonUp(e);
-    }
-
-    protected override void OnMouseWheel(MouseWheelEventArgs e)
-    {
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
-            SetZoom(Zoom*(e.Delta>0?1.4:1/1.4),T(e.GetPosition(this)));
-        else ScrollTo(ViewStart - Math.Sign(e.Delta)*ViewDuration*.18);
-        e.Handled=true;
-    }
-
-    protected override void OnRender(DrawingContext dc)
-    {
-        base.OnRender(dc);
-        dc.DrawRectangle(Brushes.White,null,new Rect(RenderSize));
-        if (length <= 0) return;
-        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        void Label(string text,double x,double y,Brush color,double maxWidth=80,bool mono=false,double font=11)
+        g.DrawRectangle(B("Sheet"),null,new(RenderSize));
+        if(film==null||length<=0||Pixels<1||ActualHeight<55)return;
+        DrawRuler(g);
+        g.PushClip(new RectangleGeometry(new(0,Ruler,ActualWidth,Bottom-Ruler)));
+        double y=Ruler-vertical;
+        foreach(var row in rows)
         {
-            if (maxWidth < 10 || x>ActualWidth) return;
-            var formatted = new FormattedText(text,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,
-                mono?Mono:Face,font,color,dpi){MaxTextWidth=Math.Min(2000,maxWidth), MaxLineCount=1, Trimming=TextTrimming.CharacterEllipsis};
-            dc.DrawText(formatted,new Point(x,y));
-        }
-        void Box(double a,double b,double y,double h,Brush fill,Pen? edge=null)
-        {
-            double x = Math.Max(Left-3,a), right=Math.Min(Left+Pixels+3,b);
-            if (right<=x) return;
-            dc.DrawRoundedRectangle(fill,edge,new Rect(x,y,right-x,h),4,4);
-        }
-        dc.DrawLine(new Pen(Line,1),new Point(0,0),new Point(ActualWidth,0));
-        Label("画面",16,40,Dim);
-        Label("点击",16,76,Dim);
-        Label("音频",16,101,Dim);
-        Label("字幕",16,129,Dim);
-        dc.PushClip(new RectangleGeometry(new Rect(Left-3,0,Pixels+7,ActualHeight)));
-        foreach (var area in new[]{(28,39),(71,22),(97,23),(124,24)})
-            Box(Left,Left+Pixels,area.Item1,area.Item2,Track);
-        double tick = new[] {.05,.1,.2,.5,1,2,5,10,15,30,60,120,300,600,1800,3600,7200,14400,36000,86400}
-            .FirstOrDefault(t=>t*Pps>68,86400);
-        for (double t=Math.Floor(ViewStart/tick)*tick; t<=ViewStart+ViewDuration+.001; t+=tick)
-        {
-            var sec=TimeSpan.FromSeconds(Math.Max(0,t));
-            string stamp = sec.ToString(t>=3600?@"hh\:mm\:ss":tick>=1?@"mm\:ss":@"mm\:ss\.ff");
-            if (X(t)+stamp.Length*6.2<ActualWidth-6) Label(stamp,X(t)+2,6,Dim,70,true);
-            for(int j=0;j<5;j++)
+            double h=row.Height,cy=y+h/2;
+            if(y+h>=Ruler&&y<Bottom)
             {
-                double tx = X(t+tick*j/5);
-                dc.DrawLine(new Pen(Line,1),new Point(tx,j==0?15:21),new Point(tx,26));
-            }
-        }
-        var waveformPen = new Pen(Teal,1);
-        for (int i=0; i<cells.Count; i++)
-        {
-            var cell = cells[i];
-            if (cell.End<ViewStart || cell.Start>ViewStart+ViewDuration) continue;
-            double begin=X(cell.Start), end=X(cell.End);
-            double x=Math.Max(Left,begin), right=Math.Min(Left+Pixels,end);
-            var scene = cell.Scene;
-            var cut = scene.Edit;
-            bool selected=i==active;
-            Box(begin+1,end-1,28,39,selected ? Blue : WhiteBlue,selected ? null : new Pen(Sky,1));
-            var name = Path.GetFileNameWithoutExtension(scene.Source.Video.Path);
-            Label($"{i+1:00}    {name}",x+8,31,selected?Brushes.White:Ink,right-x-14,false,12);
-            Label($"{scene.Length:0.00}s    {cut.Speed:0.##}×",x+8,49,selected?WhiteBlue:Dim,right-x-15,true);
-            int last=-20;
-            foreach (var p in cell.Points)
-            {
-                int px=(int)X(cell.Start+p.Time);
-                if(px<Left-1 || px-last<4)continue;
-                if(px>ActualWidth)break;
-                dc.DrawEllipse(Blue,null,new Point(px,82),2.5,2.5);
-                last=px;
-            }
-            if (scene.Source.HasSound)
-            {
-                Box(begin+1,end-1,97,23,cut.Volume==0?Track:Mint);
-                if (samples.TryGetValue(scene.Source.Video.Path,out var data) && data.Length>0)
+                Line(g,0,y,ActualWidth,y,"Rule",.55);
+                if(headers)
                 {
-                    for(double px=x+2;px<right-1;px+=2)
-                    {
-                        double source=cut.ToSource((px-begin)/Pps);
-                        int n=Math.Clamp((int)(source/scene.Source.Video.Duration*data.Length),0,data.Length-1);
-                        double a=Math.Clamp(data[n]*cut.Volume*10,.55,10);
-                        dc.DrawLine(waveformPen,new Point(px,108.5-a),new Point(px,108.5+a));
-                    }
+                    if(row.Lane==Lane.Zoom)Icon(g,"chevronDown",6,cy,9);
+                    Icon(g,row.Icon,18,cy,15,"Body");Text(g,row.Name,30,cy-8,"Ink",11,35);
+                    Lock(g,70,cy,!film.Tracks.CanEdit(row.Lane));Icon(g,"eye",90,cy,16);
                 }
-                else dc.DrawLine(waveformPen,new Point(x,108),new Point(right,108));
+                else Icon(g,row.Icon,22,cy,18,"Body");
+                g.PushClip(new RectangleGeometry(new(Left,y,ActualWidth-Left,h)));
+                foreach(var part in row.Parts)
+                    if(part.End>=ViewStart&&part.Start<=ViewStart+ViewDuration)DrawSegment(g,row,part,y+4,h-8);
+                g.Pop();
             }
-            foreach(var cue in cut.Captions)
-            {
-                double a=X(cell.Start+cut.ToLocal(cue.Start)), b=X(cell.Start+cut.ToLocal(cue.End));
-                if(b<Left || a>ActualWidth) continue;
-                Box(a+1,b-1,124,24,Lilac);
-                Label(cue.Text.Split('\n')[0],Math.Max(Left,a)+5,128,Purple,b-Math.Max(Left,a)-9);
-            }
-            foreach(var mark in cut.Markers)
-            {
-                var mx=X(cell.Start+cut.ToLocal(mark.Time));
-                dc.DrawLine(new Pen(Gold,1.5),new Point(mx,24),new Point(mx,67));
-                dc.DrawEllipse(Gold,null,new Point(mx,22),4,4);
-            }
+            y+=h;
         }
-        if (Range is { } r)
+        Line(g,Left,Ruler,Left,Bottom);
+        if(MaxVertical>0)
         {
-            dc.DrawRectangle(RangeFill,new Pen(Blue,1),new Rect(X(r.Start),22,r.Length*Pps,128));
+            double height=Math.Max(15,Math.Pow(Bottom-Ruler,2)/(Bottom-Ruler+MaxVertical));
+            g.DrawRoundedRectangle(B("Rail"),null,new(ActualWidth-5,Ruler+(Bottom-Ruler-height)*vertical/MaxVertical,3,height),2,2);
         }
-        double at=X(position);
-        dc.DrawLine(new Pen(Ink,1.7),new Point(at,21),new Point(at,150));
-        dc.DrawRoundedRectangle(Ink,null,new Rect(at-4,15,8,11),2,2);
-        dc.Pop();
+        g.Pop();
+        g.PushClip(new RectangleGeometry(new(Left,0,ActualWidth-Left,Bottom)));
+        foreach(var (m,_) in film.Markers())
+        {
+            double x=X(m.Time);
+            if(x<Left||x>ActualWidth)continue;
+            Icon(g,"bookmark",x,20,14,"Accent");Line(g,x,Ruler,x,Bottom,"Accent",.7);
+        }
+        if(Range is {} range)
+        {
+            double x=X(range.Start),w=X(range.End)-x;
+            g.DrawRectangle(Wash,new Pen(B("Accent"),1),new(x,1,Math.Max(0,w),Bottom-2));
+        }
+        if(proposal is {} next&&originRow!=null)
+        {
+            double x=X(next.Start),w=Math.Max(1,next.Length*Pps);
+            double top=RowY(originRow);
+            g.DrawRoundedRectangle(Wash,new Pen(B("Accent"),1.5),new(x,top+3,w,originRow.Height-6),5,5);
+            string tip=$"{next.Length:0.00}s";
+            Text(g,tip,x+6,top+6,"Accent",11,120,true,true);
+        }
+        if(insertion is double at)Line(g,X(at),0,X(at),Bottom,"Accent",3);
+        if(hover is double v&&Skim)Line(g,X(v),Ruler,X(v),Bottom,"Mark",.85);
+        double head=X(position);Line(g,head,11,head,Bottom,"FocusInk",1.6);
+        g.DrawRoundedRectangle(B("FocusInk"),null,new(head-6,4,12,11),2,2);
+        var marker=new StreamGeometry();
+        using(var shape=marker.Open()){shape.BeginFigure(new(head-6,13),true,true);shape.LineTo(new(head+6,13),true,false);shape.LineTo(new(head,21),true,false);}
+        g.DrawGeometry(B("FocusInk"),null,marker);
+        g.DrawEllipse(B("Sheet"),null,new(head,10),2.1,2.1);
+        g.Pop();
+        DrawOverview(g);
+    }
+
+    private void DrawRuler(DrawingContext g)
+    {
+        Icon(g,"layers",19,15,15);
+        if(headers){Text(g,"轨道",32,8,"Muted");Icon(g,"chevronLeft",88,15,12);}
+        Line(g,Left,0,Left,Ruler);Line(g,0,Ruler,ActualWidth,Ruler);
+        double[] steps=[1d/60,1d/30,.05,.1,.2,.5,1,2,5,10,15,30,60,120,300,600,1200,1800,3600,7200,14400,86400];
+        double step=steps.FirstOrDefault(s=>s*Pps>=96);
+        if(step==0)step=Math.Max(1,ViewDuration/8);
+        double small=step/5;
+        for(double t=Math.Floor(ViewStart/small)*small;t<=ViewStart+ViewDuration+small/20;t+=small)
+        {
+            double x=X(t);if(x<Left+1)continue;
+            bool large=Math.Abs(t/step-Math.Round(t/step))<.001;
+            Line(g,x,Ruler-(large?10:5),x,Ruler-1,large?"Rail":"Rule");
+            if(large)
+            {
+                string format=length>=3600?@"hh\:mm\:ss":step>=1?@"mm\:ss":@"mm\:ss\.ff";
+                string label=TimeSpan.FromSeconds(Math.Max(0,t+.00001)).ToString(format);
+                Text(g,label,Math.Min(x+3,ActualWidth-label.Length*6.5-9),8,"Muted",10.7,88,true);
+            }
+        }
+    }
+
+    private void DrawSegment(DrawingContext g,Row row,Segment part,double y,double h)
+    {
+        double natural=X(part.Start),right=X(part.End);
+        double x=Math.Max(Left-8,natural),end=Math.Min(right,ActualWidth+8);
+        double w=Math.Max(1.8,end-x-1.5);
+        if(w<=0||end<Left)return;
+        var rect=new Rect(x,y,w,h);
+        var geometry=new RectangleGeometry(rect,6,6);
+        bool selected=selection==part.Pick;
+        g.PushClip(geometry);
+        g.DrawRectangle(B(selected?"Wash":row.Lane is Lane.Zoom or Lane.Tilt?"Well":"Hot"),null,rect);
+        bool audio=row.Lane is Lane.Music or Lane.Audio or Lane.Narration;
+        bool screen=row.Lane==Lane.Picture;
+        if((screen&&!WaveMode||row.Lane is Lane.Camera or Lane.Overlay)&&part.Path!=null&&posters.TryGetValue(part.Path,out var shots))
+        {
+            double tw=Math.Max(20,h*shots.First().Value.Width/shots.First().Value.Height);
+            double first=natural+Math.Max(0,Math.Floor((x-natural)/tw))*tw;
+            var cut=screen?film!.Scenes[part.Pick.Index].Edit:null;
+            for(double p=first;p<x+w;p+=tw)
+            {
+                double src=cut==null?part.Element?.SourceIn??0:cut.FreezeAt??cut.ToSource((p-natural+tw*.42)/Pps);
+                var picture=shots.MinBy(k=>Math.Abs(k.Key-src)).Value;
+                g.DrawImage(picture,new(p,y,tw+.6,h));
+                if(p>first)g.DrawRectangle(Badge,null,new(p,y,.4,h));
+            }
+        }
+        if(screen)
+        {
+            var cut=film!.Scenes[part.Pick.Index].Edit;
+            if(WaveMode)Wave(g,part,rect,cut);
+            if(w>38)
+            {
+                Text(g,part.Label,x+10,y+7,max:w-18,badge:true);
+                if(w>94)Text(g,$"{(part.End-part.Start):0.#}s",end-41,y+7,max:32,badge:true);
+                if(cut.Speed!=1)Text(g,$"{cut.Speed:0.##}×",x+10,y+h-22,max:w-16,badge:true);
+            }
+        }
+        else if(row.Lane is Lane.Zoom or Lane.Tilt&&part.Element is {} cue)
+        {
+            var mid=y+h*.5;
+            if(row.Lane==Lane.Tilt){Icon(g,"cube",x+19,mid,14,"Body");Text(g,"3D",x+30,mid-7);Line(g,x+51,mid,end-10,mid,"Mark",.8);}
+            else
+            {
+                Icon(g,"target",x+16,mid,13,"Body");
+                Text(g,cue.Label,x+26,mid-7,"Body",11,w-25);
+                if(w>84)
+                {
+                    var curve=new StreamGeometry();
+                    using(var pen=curve.Open())
+                    {
+                        for(int i=0;i<=64;i++)
+                        {
+                            double p=i/64d,t=cue.Start+Math.Min(cue.Length-.00001,cue.Length*p);
+                            double value=cue.Lens.Mode switch{LensMode.Push=>p,LensMode.Pull=>1-p,LensMode.Hold=>1,_=>SceneCamera.Strength(cue,t)};
+                            var point=new Point(x+72+p*(w-84),mid+5-10*value);
+                            if(i==0)pen.BeginFigure(point,false,false);else pen.LineTo(point,true,false);
+                        }
+                    }
+                    g.DrawGeometry(null,new Pen(B("Mark"),1.1),curve);
+                }
+            }
+        }
+        else
+        {
+            if(audio)Wave(g,part,rect,null);
+            bool overlay=part.Path!=null&&!audio;
+            Icon(g,row.Icon,x+14,audio?y+10:y+h/2,13,"Body");
+            Text(g,part.Label,x+24,audio?y+3:y+h/2-8,selected?"Accent":"Body",11,w-31,false,overlay);
+        }
+        if(part.Element is {Hidden:true} or {Muted:true})g.DrawRectangle(Badge,null,rect);
+        g.Pop();
+        if(selected)
+        {
+            g.DrawRoundedRectangle(null,new Pen(B("Accent"),2),rect,6,6);
+            foreach(double left in new[]{x,end-6})
+            {
+                g.DrawRoundedRectangle(B("Accent"),null,new(left,y,5,h),2,2);
+                for(int i=-1;i<=1;i++)g.DrawEllipse(Brushes.White,null,new(left+2.5,y+h/2+i*3),.65,.65);
+            }
+        }
+    }
+    private void Wave(DrawingContext g,Segment part,Rect r,Cut? cut)
+    {
+        if(part.Path==null||!samples.TryGetValue(part.Path,out var wave)||wave.Length==0)return;
+        double h=r.Height-21;
+        if(h<1)return;
+        var pen=new Pen(B(selection==part.Pick?"Accent":"Mark"),1.25);
+        double center=r.Y+18+h/2;
+        for(double x=r.X+2;x<r.Right-1;x+=2)
+        {
+            double p=(Time(x)-part.Start)/(part.End-part.Start);
+            if(cut!=null)p=(cut.In+(cut.Out-cut.In)*p)/film!.Scenes[part.Pick.Index].Source.Video.Duration;
+            else if(part.Element is {} e&&waveDuration.TryGetValue(part.Path,out double duration))
+            {
+                p=(e.SourceIn+p*e.Length*e.Speed)/duration;
+                if(e.Audio.Loop)p%=1;else if(p>=1)continue;
+            }
+            int i=Math.Clamp((int)(p*wave.Length),0,wave.Length-1);
+            double peak=Math.Max(.5,Math.Sqrt(wave[i])*h*.47);
+            g.DrawLine(pen,new(x,center-peak),new(x,center+peak));
+        }
+    }
+    private void DrawOverview(DrawingContext g)
+    {
+        double top=Bottom;
+        g.DrawRectangle(B("Sheet"),null,new(0,top,ActualWidth,Overview));Line(g,0,top,ActualWidth,top);
+        Text(g,Zoom<=1?"全宽":$"{Zoom:0.#}×",12,top+5,"Mark",10,Left-12);
+        var bar=new Rect(Left+12,top+6,Pixels,13);
+        g.DrawRoundedRectangle(B("Hot"),null,bar,3,3);
+        foreach(var layer in rows.Take(6).Select((r,i)=>(r,i)))
+        {
+            foreach(var part in layer.r.Parts)
+                g.DrawRectangle(B("Rail"),null,new(bar.X+Pixels*part.Start/length,bar.Y+1+layer.i*1.75,
+                    Math.Max(1,Pixels*(part.End-part.Start)/length-1),1.3));
+        }
+        g.DrawRoundedRectangle(null,new Pen(B("Mark"),.9),new(bar.X+Pixels*ViewStart/length,bar.Y,Math.Max(3,Pixels/Zoom),bar.Height),3,3);
+        double x=bar.X+Pixels*position/length;Line(g,x,bar.Top,x,bar.Bottom,"FocusInk",1.2);
     }
 }

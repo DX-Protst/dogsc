@@ -136,6 +136,7 @@ internal sealed partial class FrameComposer : IDisposable
         var d=view.Decor;var screen=pose.Screen;
         float radius=Math.Min(Math.Min(screen.Width,screen.Height)/2,(float)d.Radius*unit);
         if(d.Frame!=Mockup.None)radius=Math.Max(radius,unit*(d.Frame==Mockup.Phone?54:12));
+        if(d.Frame!=Mockup.None&&d.Inside!=null)radius=(float)d.Inside*unit;
         c.Save();
         var matrix=pose.Transform;
         c.Concat(matrix);
@@ -153,7 +154,7 @@ internal sealed partial class FrameComposer : IDisposable
         c.Restore();
         if(d.Border>0)
         {
-            using var line=Paint(Color(d.Edge),unit*(float)d.Border);
+            using var line=Paint(Color(d.Edge,d.BorderAlpha),unit*(float)d.Border);
             c.DrawRoundRect(screen,radius,radius,line);
         }
         if(d.Frame==Mockup.Phone)

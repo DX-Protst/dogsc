@@ -111,6 +111,8 @@ internal sealed class SettingsWindow : Window
                 Section("时间线");
                 Option("时间线吸附",P.Snap,on=>P.Snap=on);
                 Option("悬停扫视",P.Skim,on=>P.Skim=on);
+                Section("声音");
+                Option("声音响度自适应",host.Document?.Sound.Adaptive??P.Adaptive,host.SetAdaptive,"自动提升偏轻的录音并保护混音峰值，编辑试听与导出一致。");
                 Section("新项目的导出设置");
                 var heights=new[]{0,1080,1440,2160};
                 var qualities=new[]{23,18,14};

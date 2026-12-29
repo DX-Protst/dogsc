@@ -14,8 +14,15 @@
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <Resource Include="DogSC.ico" />
+    <EmbeddedResource Include="Soundtrack/*.m4a" LogicalName="DogSC.Music.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Composition/Motion.js" LogicalName="DogSC.Motion.js" />
+    <EmbeddedResource Include="Example/alpine.webp" LogicalName="DogSC.Example.Alpine" />
+    <EmbeddedResource Include="$(NuGetPackageRoot)microsoft.web.webview2/1.0.4402.50/LICENSE.txt" LogicalName="DogSC.WebViewLicense" />
+    <EmbeddedResource Include="$(NuGetPackageRoot)microsoft.web.webview2/1.0.4402.50/NOTICE.txt" LogicalName="DogSC.WebViewNotice" />
+    <EmbeddedResource Include="../../Resources/Support/Soundtrack/Interaction/*.pcm;../../Resources/Support/Soundtrack/FeltKeys.pcm" LogicalName="DogSC.Feedback.%(Filename)%(Extension)" />
     <Resource Include="../../Resources/Fonts/*.otf" Link="Fonts/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Resources/Fonts/LICENSE.txt" LogicalName="DogSC.FontNotice" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />

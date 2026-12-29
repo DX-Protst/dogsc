@@ -6,6 +6,11 @@ namespace DogSC.Windows;
 
 public partial class MainWindow
 {
+    private static string SafeName(string text)
+    {
+        string clean=string.Concat(text.Where(ch=>!Path.GetInvalidFileNameChars().Contains(ch))).Trim(' ','.');
+        return clean==""?"DogSC":clean[..Math.Min(clean.Length,105)];
+    }
     private async void OpenVideo(object sender,RoutedEventArgs e)
     {
         if (!Idle) return;
@@ -17,10 +22,13 @@ public partial class MainWindow
     private async void DropVideo(object sender,DragEventArgs e)
     {
         if (!Idle || e.Data.GetData(DataFormats.FileDrop) is not string[] {Length:>0} files) return;
+        if(e.Handled)return;
         var ext=Path.GetExtension(files[0]).ToLowerInvariant();
         if (files.Length==1 && ext==".srt" && movie!=null) { await LoadSrtAsync(files[0]); return; }
         if (files.Length==1 && (movie==null || ext is ".dogscwin" or ".json")) {await LoadVideoAsync(files[0]);return;}
-        await AppendAsync(files);
+        if(movie!=null&&(Drawer.IsMouseOver||files.Any(f=>DogSC.Windows.Clip.Audio(f)||DogSC.Windows.Clip.Html(f))))
+            await ImportIntoLibrary(files,audio:files.All(DogSC.Windows.Clip.Audio));
+        else await AppendAsync(files);
     }
 
     private async Task<Footage> LoadMediaAsync(string path, CancellationToken token)
@@ -60,13 +68,13 @@ public partial class MainWindow
             else if (path.EndsWith(".recover.json",StringComparison.OrdinalIgnoreCase))
             {
                 var take=await TakeFiles.RecoverAsync(path,Tools,ct);
-                LoadMovie(Movie.From(take.Media));
+                LoadMovie(NewFilm(Movie.From(take.Media)));
                 Notify(take.Warning??"已恢复录制，请另存工程。",take.Media.Video.Path);
             }
             else
             {
                 var media=await LoadMediaAsync(path,ct);
-                LoadMovie(Movie.From(media));
+                LoadMovie(NewFilm(Movie.From(media)));
                 Notify($"已打开原片，载入 {media.Clicks.Length} 个点击。单击画面可添加运镜焦点。");
             }
         });
@@ -82,7 +90,8 @@ public partial class MainWindow
         movie=next;
         undo.Clear();redo.Clear();
         position=0;
-        EditTab.IsChecked=true;
+        activePreset="";SceneName.Text="场景预设";
+        ResetStudio();
         EnterEditor();
         RefreshMovie(0,true);
     }
@@ -102,11 +111,10 @@ public partial class MainWindow
         if (list.Count==0) return;
         if(movie==null)
         {
-            LoadMovie(new(list.ToArray(),new(),new()));
+            LoadMovie(NewFilm(new(list.ToArray(),new(),new())));
             if(list.Count>1) saved=null;
         }
         else Apply(movie.Append(list.ToArray()),movie.Length,"已追加视频");
-        EditTab.IsChecked=true;
         Notify($"已追加 {list.Count} 段视频，可前移、后移或调整倍速。");
     });
 
@@ -121,7 +129,7 @@ public partial class MainWindow
         {
             var first=movie.Scenes[0].Source.Video.Path;
             var dialog=new SaveFileDialog {Title="保存工程（引用原始素材）",DefaultExt=ProjectFile.Extension,
-                Filter=ProjectFile.Picker, FileName=Path.GetFileNameWithoutExtension(dest??first)+(saveAs?"-副本":"")+ProjectFile.Extension,
+                Filter=ProjectFile.Picker, FileName=SafeName(ProjectName)+(saveAs?"-副本":"")+ProjectFile.Extension,
                 InitialDirectory=Path.GetDirectoryName(dest??first), OverwritePrompt=true};
             if (dialog.ShowDialog(this)!=true) return false;
             dest=dialog.FileName;
@@ -148,6 +156,17 @@ public partial class MainWindow
     private async void OnClosing(object? sender,CancelEventArgs e)
     {
         if (closingApproved) return;
+        if(voiceBusy)
+        {
+            e.Cancel=true;
+            if(voiceRecording!=null&&!finishingVoice&&MessageBox.Show(this,"停止旁白并添加到工程，然后关闭？","DogSC",
+                MessageBoxButton.OKCancel,MessageBoxImage.Question)==MessageBoxResult.OK)
+            {
+                await FinishVoiceAsync(true);
+                _=Dispatcher.InvokeAsync(Close);
+            }
+            return;
+        }
         if(Interactive && !exiting && !closeRequested && phase==Phase.Idle && IsVisible)
         {
             e.Cancel=true;
@@ -196,7 +215,7 @@ public partial class MainWindow
         string ext=sound?".m4a":".mp4";
         var target=new SaveFileDialog{Title="选择导出位置",DefaultExt=ext,OverwritePrompt=true,
             Filter=sound?"AAC 音频|*.m4a":"MP4 视频|*.mp4",InitialDirectory=Path.GetDirectoryName(projectPath??first),
-            FileName=Path.GetFileNameWithoutExtension(projectPath??first)+"-成片"+ext};
+            FileName=SafeName(ProjectName)+"-成片"+ext};
         if(target.ShowDialog(this)!=true)return;
         bool replace=File.Exists(target.FileName);
         await WorkAsync("正在导出",async token=>

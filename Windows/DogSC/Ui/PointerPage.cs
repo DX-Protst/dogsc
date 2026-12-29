@@ -1,0 +1,166 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using SkiaSharp;
+using static DogSC.Windows.StudioKit;
+
+namespace DogSC.Windows;
+
+public partial class MainWindow
+{
+    private static readonly string[] AnimationNames=["无","淡入","上浮","下落","推进","弹出","打字","模糊","旋转"];
+    private static readonly Lazy<string[]> LetterFamilies=new(()=>new[]{"Microsoft YaHei UI","Segoe UI","SimSun","KaiTi","Consolas"}
+        .Concat(Fonts.SystemFontFamilies.Select(f=>f.Source).OrderBy(f=>f)).Distinct().ToArray());
+    private static string FamilyLabel(string name)=>name switch
+    {
+        "Microsoft YaHei UI"=>"系统默认","SimSun"=>"宋体","SimHei"=>"黑体","KaiTi"=>"楷体","Microsoft YaHei"=>"微软雅黑",_=>name
+    };
+    private void FontControl(string family,bool bold,Action<string> setFamily,Action<bool> setBold)
+    {
+        var button=Sky.Icon("bold","粗体",()=>setBold(!bold),18,30);
+        if(bold)button.Paint("Wash").Tone("Accent");
+        var control=new ComboBox{ItemsSource=LetterFamilies.Value.Select(FamilyLabel).ToArray(),
+            SelectedIndex=Math.Max(0,Array.IndexOf(LetterFamilies.Value,family)),MaxDropDownHeight=320};
+        control.SelectionChanged+=(_,_)=>{if(control.SelectedIndex>=0&&control.IsLoaded)setFamily(LetterFamilies.Value[control.SelectedIndex]);};
+        Append(Sky.Pair(control,button.Space(7),35).Space(0,5,0,5));
+    }
+    private void PointerPage()
+    {
+        Scope();
+        var v=ViewAtHead;var p=v.Pointer;
+        Check("显示光标",p.Visible,on=>Pointer(a=>a with{Visible=on}));
+        if(Current.Source.Input?.Pointer.Length is not >0)
+            Help("这段素材没有可编辑的鼠标轨迹。录制时开启「记录光标轨迹」后可更改光标样式。");
+        if(p.Visible)
+        {
+            PointerDemo(p);
+            TitleLine("光标样式");
+            PointerStyle[] styles=[PointerStyle.Automatic,PointerStyle.Rounded,PointerStyle.Orbit,PointerStyle.Glove,PointerStyle.Puppy,
+                PointerStyle.Rabbit,PointerStyle.Lantern,PointerStyle.Fir,PointerStyle.Pencil,PointerStyle.Arcade];
+            Button Card(PointerStyle style)
+            {
+                string name=style==PointerStyle.Automatic?"系统":PointerArt.Spec(style).Name;
+                using var sprite=PointerArt.Sprite(style,p.White,PointerRole.Arrow);
+                var bitmap=Thumbnail(120,104,c=>PointerArt.Draw(c,sprite,new(31,13),91,0));
+                var art=new Image{Source=bitmap,Width=36,Height=34,Stretch=Stretch.Uniform};
+                var label=Sky.Label(name,10,style==p.Style?"Accent":"Muted",true);
+                label.HorizontalAlignment=HorizontalAlignment.Center;
+                var stack=Sky.Column(art,label.Space(0,2));stack.VerticalAlignment=VerticalAlignment.Center;
+                return Tile(stack,p.Style==style,()=>Pointer(a=>a with {Style=style,Tint=PointerArt.Spec(style).Ink.ToString("X6")}),name,62);
+            }
+            Append(Tiles(5,styles.Select(Card)).Space(-2,0,-2,8));
+            if(p.Style==PointerStyle.Rounded)
+                Append(Sky.Segments(["深色","白色"],p.White?1:0,i=>Pointer(a=>a with {White=i==1}),29).Space(0,3,0,6));
+            Value("大小",p.Size,.25,6,1.3,x=>Pointer(a=>a with {Size=x},"pointerSize"),"×",2,.05);
+            Check("静止后隐藏",p.HideIdle,b=>Pointer(a=>a with {HideIdle=b}));
+            if(p.HideIdle)Value("静止时长",p.Idle,.2,8,1.2,x=>Pointer(a=>a with {Idle=x},"idle"),"s",1);
+            Rule();
+            TitleLine("移动");
+            Append(Sky.Segments(["平滑","适中","快速","原始"],(int)p.Motion,i=>Pointer(a=>a with {Motion=(PointerMotion)i}),29));
+            Value("摆动",p.Swing,0,4,2,x=>Pointer(a=>a with {Swing=x},"swing"),"×",1);
+            Percent("运动模糊",p.Blur,0,x=>Pointer(a=>a with {Blur=x},"pointerBlur"));
+            Check("按下时缩小",p.Press,b=>Pointer(a=>a with {Press=b}));
+        }
+        Rule();
+        Check("点击效果",v.ClickRings,b=>Look(a=>a with {ClickRings=b}));
+        if(v.ClickRings)
+        {
+            Append(Sky.Segments(["涟漪","发光","脉冲","迸发","无"],(int)p.Effect,i=>Pointer(a=>a with {Effect=(ClickEffect)i}),30));
+            Append(Swatch("颜色",p.Tint,x=>Pointer(a=>a with{Tint=x},"clickColor")));
+            Percent("不透明度",p.ClickOpacity,.8,x=>Pointer(a=>a with{ClickOpacity=x},"clickAlpha"),.05);
+            Value("缩放",p.ClickScale,.4,3,1,x=>Pointer(a=>a with{ClickScale=x},"clickSize"),"×",1);
+        }
+    }
+    private void PointerDemo(PointerLook look)
+    {
+        var preview=new Image{Height=96,Stretch=Stretch.Uniform};
+        double start=MediaClock.Now;
+        var clock=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(33)};
+        SKImage? sprite=null;
+        void Draw()
+        {
+            double t=MediaClock.Now-start;
+            if(t>1.65){clock.Stop();t=1.65;}
+            var current=movie==null?look:ViewAtHead.Pointer;
+            sprite??=PointerArt.Sprite(look.Style,look.White,PointerRole.Arrow);
+            preview.Source=Thumbnail(562,192,c=>
+            {
+                double q=PointerTrajectory.Ease(Math.Min(1,t/.76),.595,0,.003,1);
+                SKPoint point=new((float)(85+160*q),95-(float)(22*q));
+                double size=Math.Min(124,current.Size*44);
+                if(movie!=null&&ViewAtHead.ClickRings)PointerArt.Click(c,point,size,t-.78,current);
+                PointerArt.Draw(c,sprite,point,size*(current.Press?PointerTrajectory.PressScale(t-.78):1),0);
+            });
+        }
+        void Replay(){start=MediaClock.Now;clock.Start();}
+        clock.Tick+=(_,_)=>Draw();
+        preview.Loaded+=(_,_)=>{start=MediaClock.Now-(Sky.Motion?0:.92);Draw();if(Sky.Motion)clock.Start();};
+        preview.Unloaded+=(_,_)=>{clock.Stop();sprite?.Dispose();sprite=null;};
+        var replay=Sky.Icon("replay","重播预览",Replay,15,28).Paint("Raised").Tone("Accent").Space(8);
+        replay.HorizontalAlignment=HorizontalAlignment.Right;replay.VerticalAlignment=VerticalAlignment.Bottom;
+        Append(new Border{CornerRadius=new(12),Child=new Grid{Children={preview,replay}}}.Paint("Wash").Space(0,6,0,10));
+    }
+    private void KeysPage()
+    {
+        var s=movie!.View.Hints;
+        void Change(Func<HintLook,HintLook> f,string? merge=null)=>Global(v=>v with {Hints=f(v.Hints)},merge);
+        Check("显示键盘提示（全片）",s.Visible,b=>Change(a=>a with{Visible=b}));
+        if(s.Visible)
+        {
+            Percent("提示大小",s.Size,1,x=>Change(a=>a with{Size=x},"hintSize"),.5,1.6,96);
+            Percent("背景不透明度",s.Background,.81,x=>Change(a=>a with{Background=x},"hintBackground"),width:96);
+            Percent("整体不透明度",s.Opacity,1,x=>Change(a=>a with{Opacity=x},"hintAlpha"),width:96);
+        }
+        Check("展开按键轨道",Prefs.ShowKeys,b=>{Prefs.ShowKeys=b;Prefs.Save();ConfigureTracks();});
+        Rule();
+        Check("下次录制时记录按键",Prefs.Keys,b=>{Prefs.Keys=b;Prefs.Save();});
+        Help("仅保留支持的快捷操作和输入活动时间。遇到密码或无法确认的输入区域时暂停提示。");
+        if(!movie.Scenes.Any(s=>s.Edit.HintBlocks.Length>0))Help("没有按键记录。当前项目无法添加真实敲击提示或打字声。");
+    }
+    private void CaptionStylePage()
+    {
+        var v=movie!.View;var s=v.Caption;
+        void Style(Func<CaptionStyle,CaptionStyle> f,string? merge=null)=>Global(v=>v with{Caption=f(v.Caption)},merge);
+        Check("显示字幕",v.ShowCaptions,b=>Global(a=>a with{ShowCaptions=b}));
+        TitleLine("全部字幕的样式");
+        FontControl(s.Family,s.Bold,f=>Style(a=>a with{Family=f}),b=>Style(a=>a with{Bold=b}));
+        Append(Swatch("文字颜色",v.CaptionColor,x=>Global(a=>a with{CaptionColor=x},"captionColor")));
+        Value("字号",v.CaptionSize*100,1.5,16,3,x=>Global(a=>a with {CaptionSize=x/100},"captionSize"),"%",1);
+        Percent("底框",v.CaptionBox?s.Alpha:0,1,x=>Global(a=>a with {CaptionBox=x>0,Caption=a.Caption with {Alpha=x}},"captionAlpha"));
+        Percent("离底部",s.Margin,.05,x=>Style(a=>a with {Margin=x},"captionMargin"),0,.9);
+        Animation[] modes=[Animation.None,Animation.Fade,Animation.Rise,Animation.Pop,Animation.Type];
+        Append(Sky.Segments(["无","淡入","上浮","弹出","打字"],Array.IndexOf(modes,s.Entrance),i=>Style(a=>a with{Entrance=modes[i]}),30).Space(0,4,0,5));
+        Check("显示第二语言",s.Secondary,b=>Style(a=>a with{Secondary=b}));
+        if(s.Secondary)
+        {
+            Check("译文在上",s.TranslationFirst,b=>Style(a=>a with{TranslationFirst=b}));
+            Percent("译文字号",s.TranslationSize,.78,x=>Style(a=>a with{TranslationSize=x},"translation"),.4,1.5);
+            Append(Swatch("译文颜色",s.SecondColor,x=>Style(a=>a with{SecondColor=x})));
+        }
+        Rule();
+        Append(Swatch("底框颜色",s.Fill,x=>Style(a=>a with{Fill=x})));
+        Value("圆角",s.Radius,0,60,10,x=>Style(a=>a with{Radius=x},"cueRadius"));
+        Value("描边",s.Stroke,0,10,0,x=>Style(a=>a with{Stroke=x},"cueStroke"),"",1);
+        Check("文字阴影",s.Shadow,b=>Style(a=>a with{Shadow=b}));
+        Percent("最大宽度",s.Width,.9,x=>Style(a=>a with{Width=x},"cueWidth"),.2);
+        Append(Sky.Segments(["左对齐","居中","右对齐"],(int)s.Alignment,i=>Style(a=>a with{Alignment=(TextAlign)i})));
+    }
+    private void OpeningPage()
+    {
+        var o=movie!.View.Opening;
+        void Intro(Func<Opening,Opening> f,string? key=null)=>Global(v=>v with{Opening=f(v.Opening)},key);
+        Check("启用开场",o.Enabled,b=>Intro(a=>a with{Enabled=b}));
+        if(!o.Enabled)return;
+        TitleLine("标题");Append(Input(o.Title,t=>Intro(a=>a with{Title=t})));
+        TitleLine("副标题");Append(Input(o.Subtitle,t=>Intro(a=>a with{Subtitle=t})));
+        Check("显示 DogSC 图标",o.ShowLogo,b=>Intro(a=>a with{ShowLogo=b}));
+        Value("持续时间",o.Duration,.25,15,2,x=>Intro(a=>a with{Duration=x},"introLength"),"s",2,.05);
+        EnumChoice("入场",AnimationNames,(int)o.Animation,i=>Intro(a=>a with{Animation=(Animation)i}));
+        Append(Swatch("文字颜色",o.Color,x=>Intro(a=>a with{Color=x})));
+        Append(Swatch("背景",o.Background,x=>Intro(a=>a with{Background=x})));
+        Percent("不透明度",o.Opacity,.88,x=>Intro(a=>a with{Opacity=x},"introAlpha"));
+        ActionButton("play","预览开场",()=>{Pause();Seek(0);auditionEnd=o.Duration;StartPlayback();});
+    }
+}
