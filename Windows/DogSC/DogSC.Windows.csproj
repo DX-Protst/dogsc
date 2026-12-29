@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>DogSC.ico</ApplicationIcon>
+    <Product>DogSC for Windows</Product>
+    <Description>DogSC · Windows 预览版</Description>
+    <Version>0.1.0-preview.1</Version>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="DogSC.ico" />
+    <EmbeddedResource Include="../../LICENSE" LogicalName="DogSC.LICENSE" />
+    <InternalsVisibleTo Include="Checks" />
+  </ItemGroup>
+</Project>
