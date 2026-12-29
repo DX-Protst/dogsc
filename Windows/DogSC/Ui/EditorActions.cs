@@ -34,7 +34,12 @@ public partial class MainWindow
             SyncTimeZoom();
             scrollUpdating=false;
         };
-        Rail.BookmarkRequested+=t=>{Pause();Seek(t);AddMarker(this,new());};
+        Rail.BookmarkRequested+=t=>{Pause();Seek(t);ToggleMarker();};
+        Rail.MarkChanged+=ChangeMark;
+        Rail.MarkRenamed+=(id,label)=>Change(m=>m.RenameMark(id,label),position,"已更新标记名称。");
+        Rail.MarkMenu+=(i,t)=>MarkerMenu(Rail,i,t);
+        PreviewKeyUp+=(_,e)=>{if(e.Key==Key.System||e.Key is Key.LeftAlt or Key.RightAlt)Rail.MarkModifier(false);};
+        Deactivated+=(_,_)=>Rail.MarkModifier(false);
         Rail.CaptionRequested+=t=>{Pause();Seek(t);ShowPage(DrawerPage.Subtitles);NewCaption(this,new());};
     }
 
@@ -162,10 +167,10 @@ public partial class MainWindow
     private void AddMarker(object sender,RoutedEventArgs e)
     {
         if (movie==null)return;
-        var edit=movie.Scenes[cursor.Index].Edit;
-        var at=Math.Min(edit.Out-1e-6,cursor.Source);
-        var marks=edit.Markers.Append(new Marker(at,$"标记 {movie.Markers().Count()+1}")).OrderBy(m=>m.Time).ToArray();
-        Apply(movie.Update(cursor.Index,edit with {Markers=marks}),position,"已添加标记");
+        if(movie.MarkAt(position)>=0)return;
+        var changed=movie.PlaceMark(position);
+        ForgetMany();pane=Pane.Canvas;picked=new(SelectKind.Mark,changed.MarkAt(position));
+        Apply(changed,position,"已添加标记");
     }
 
     private void HandleKey(object sender,KeyEventArgs e)
@@ -177,6 +182,7 @@ public partial class MainWindow
         }
         if (e.Key==Key.Escape && CancelButton.Visibility==Visibility.Visible) { CancelAction(sender,e); e.Handled=true; return; }
         if (!Idle || Keyboard.FocusedElement is TextBoxBase or ComboBox or ComboBoxItem) return;
+        if((e.Key==Key.System?e.SystemKey:e.Key) is Key.LeftAlt or Key.RightAlt)Rail.MarkModifier(true);
         if(LessonKey(e))return;
         if(e.Key==Key.Escape&&Rail.CancelDrag()){e.Handled=true;return;}
         if(e.Key==Key.D0&&Keyboard.Modifiers==ModifierKeys.Control){RestartLessons();e.Handled=true;return;}

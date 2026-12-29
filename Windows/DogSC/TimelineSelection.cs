@@ -51,14 +51,4 @@ public sealed partial class TimelineView
         if(drag==Drag.None)return false;
         EndDrag();ReleaseMouseCapture();return true;
     }
-    private bool TryMarker(Point point,int clicks)
-    {
-        if(film==null)return false;
-        foreach(var (mark,index) in film.Markers().Select((x,i)=>(x.Marker,i)))
-        {
-            if(Math.Abs(X(mark.Time)-point.X)>9)continue;
-            Picked?.Invoke(new(SelectKind.Mark,index),mark.Time);return true;
-        }
-        return false;
-    }
 }

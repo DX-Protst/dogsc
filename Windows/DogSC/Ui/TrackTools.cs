@@ -27,7 +27,7 @@ public partial class MainWindow
         Left(freezeTool=Sky.Icon("freezeFrame","在播放头定格    默认 2 秒",FreezeFrame,17,31));
         Left(duplicateTool=Sky.Icon("duplicate","复制所选片段   Ctrl + D",DuplicateObject,16,31));
         Left(deleteTool=Sky.Icon("trash","删除   D",()=>DeleteObject(this,new()),16,31));
-        Left(bookmarkTool=Sky.Icon("bookmark","添加标记    M",()=>AddMarker(this,new()),16,31));
+        Left(bookmarkTool=Sky.Icon("bookmark","录制标记",MarkerList,16,31));
         void Insert(UIElement e)=>AddTools.Children.Add(e);
         Insert(toolPlus=Sky.Icon("plus","添加",()=>AddMenu(toolPlus!),17,31));
         Insert(voiceTool=Sky.Icon("microphone","录制旁白",()=>VoiceMenu(voiceTool!),16,31));
@@ -155,7 +155,7 @@ public partial class MainWindow
         if(movie==null||i<=0||i>=movie.Scenes.Length||!movie.Tracks.CanEdit(Lane.Picture))return;
         var a=movie.Scenes[i-1];var b=movie.Scenes[i];
         var c=a.Edit;var d=b.Edit;
-        if(a.Source!=b.Source||Math.Abs(c.Out-d.In)>.00001||c.Speed!=d.Speed||c.Style!=d.Style||c.Volume!=d.Volume||
+        if(a.Source!=b.Source||c.BookmarkSource!=d.BookmarkSource||Math.Abs(c.Out-d.In)>.00001||c.Speed!=d.Speed||c.Style!=d.Style||c.Volume!=d.Volume||
             c.FreezeAt!=d.FreezeAt||c.SuppressClicks!=d.SuppressClicks||c.DisableAutomatic!=d.DisableAutomatic)
         {Notify("仅可合并同一素材上相邻、速度与外观一致的分段。");return;}
         var edit=c with {Out=d.Out,Markers=[..c.Markers,..d.Markers],Captions=[..c.Captions,..d.Captions],

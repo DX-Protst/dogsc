@@ -5,7 +5,7 @@ namespace DogSC.Windows;
 
 public sealed partial class TimelineView
 {
-    private enum Drag { None,Seek,Range,Pan,Overview,Trim,Create,Scroll,RulerPress,Marquee }
+    private enum Drag { None,Seek,Range,Pan,Overview,Trim,Create,Scroll,RulerPress,Marquee,Marker }
     private Drag drag;
     private Point press;
     private double initial,originalView,originalVertical;
@@ -65,7 +65,7 @@ public sealed partial class TimelineView
             if(drag==Drag.Trim&&p.Pick==originPart?.Pick)continue;
             Try(p.Start);Try(p.End);
         }
-        foreach(var mark in film.Markers())Try(mark.Marker.Time);
+        foreach(var mark in markItems){Try(mark.Time);Try(mark.End);}
         return nearest;
     }
 
@@ -81,7 +81,7 @@ public sealed partial class TimelineView
     }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
-        if(film==null)return;
+        if(film==null||markName?.IsMouseOver==true)return;
         Focus();press=e.GetPosition(this);e.Handled=true;pressMods=Keyboard.Modifiers;
         originRow=RowAt(press);originPart=ItemAt(originRow,press.X);
         originalView=ViewStart;originalVertical=vertical;
@@ -161,6 +161,7 @@ public sealed partial class TimelineView
         double time=Time(p.X);
         if(drag==Drag.None)
         {
+            if(TrackMarkerHover(p))return;
             var part=ItemAt(row,p.X);
             hover=p.X>=Left&&p.Y>=Ruler&&p.Y<Bottom?time:null;
             Hover?.Invoke(hover??-1);
@@ -180,6 +181,7 @@ public sealed partial class TimelineView
         }
         switch(drag)
         {
+            case Drag.Marker:DraftMark(p.X);break;
             case Drag.Marquee:
                 lasso=new Rect(press,new Point(Math.Clamp(p.X,Left,ActualWidth),Math.Clamp(p.Y,0,Bottom)));
                 highlighted=Marquee(lasso.Value);
@@ -215,6 +217,7 @@ public sealed partial class TimelineView
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         if(drag==Drag.None)return;
+        if(drag==Drag.Marker){CompleteMark();e.Handled=true;return;}
         var operation=drag;var next=proposal;var part=originPart;var row=originRow;
         var boxed=highlighted;
         EndDrag();ReleaseMouseCapture();e.Handled=true;
@@ -242,18 +245,21 @@ public sealed partial class TimelineView
     }
     private void EndDrag()
     {
+        draggedMark=-1;pendingMark=null;
         lasso=null;highlighted=[];
         proposal=null;originRow=null;originPart=null;drag=Drag.None;InvalidateVisual();
     }
     protected override void OnLostMouseCapture(MouseEventArgs e){if(drag!=Drag.None)EndDrag();}
     protected override void OnMouseLeave(MouseEventArgs e)
     {
+        ClearMarkHover();
         hover=null;Hover?.Invoke(-1);if(Skim)SkimRequested?.Invoke(-1);InvalidateVisual();
     }
     protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
     {
         var p=e.GetPosition(this);
         if(p.X<Left)LaneMenu?.Invoke();
+        else if(p.Y<MarkHeight)MarkMenu?.Invoke(HitMark(p.X).Index,Time(p.X));
         else ContextRequested?.Invoke(ItemAt(RowAt(p),p.X)?.Pick??default,Time(p.X));
         e.Handled=true;
     }

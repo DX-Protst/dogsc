@@ -78,6 +78,7 @@ public sealed partial class TimelineView:FrameworkElement
     }
     internal void Update(Movie movie,bool reset)
     {
+        EndMarkName(false);markItems=movie.Markers().Select(x=>x.Marker).ToArray();
         film=movie;length=movie.Length;
         if(reset){group.Clear();ViewStart=vertical=0;Zoom=1;samples.Clear();waveDuration.Clear();posters.Clear();Collapsed.Clear();Forced.Clear();selection=default;}
         Zoom=Math.Clamp(Zoom,1,MaximumZoom);
@@ -259,12 +260,7 @@ public sealed partial class TimelineView:FrameworkElement
         }
         g.Pop();
         g.PushClip(new RectangleGeometry(new(Left,0,ActualWidth-Left,Bottom)));
-        foreach(var (m,_) in film.Markers())
-        {
-            double x=X(m.Time);
-            if(x<Left||x>ActualWidth)continue;
-            Icon(g,"bookmark",x,9,14,"Accent");
-        }
+        DrawMarkers(g);
         if(Range is {} range)
         {
             double x=X(range.Start),w=X(range.End)-x;

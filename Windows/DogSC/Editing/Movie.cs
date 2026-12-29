@@ -35,6 +35,7 @@ internal sealed record ExportOptions(FormatKind Format = FormatKind.H264, Encode
 internal sealed record Cut(double In, double Out, double Speed, double Volume, ClickPoint[] Added,
     Subtitle[] Captions, Marker[] Markers, bool SuppressClicks = false)
 {
+    public Guid BookmarkSource {get;init;}=Guid.NewGuid();
     public bool DisableAutomatic {get;init;}
     public double? FreezeAt {get;init;}
     public SceneStyle? Style {get;init;}
@@ -122,7 +123,7 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
         double diff=edit.Length-Scenes[index].Length;
         if(Math.Abs(diff)<1e-7)return this with {Scenes=copy};
         double end=Start(index)+Scenes[index].Length;
-        return this with {Scenes=copy,Items=Items.Select(it=>it.Start>=end-1e-6?it.Shift(diff):it).ToArray()};
+        return this with {Scenes=copy,Bookmarks=AllBookmarks(),Items=Items.Select(it=>it.Start>=end-1e-6?it.Shift(diff):it).ToArray()};
     }
 
     public Movie Append(params Scene[] scenes) => WithScenes([.. Scenes, .. scenes]);
@@ -131,7 +132,7 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
     {
         if (scenes.Length == 0) throw new InvalidOperationException("请至少保留一段画面。");
         if (scenes.Length > MaxScenes) throw new InvalidOperationException("片段超过 2000 个，请减少切点。");
-        return this with { Scenes = scenes };
+        return this with { Scenes = scenes, Bookmarks = AllBookmarks() };
     }
 
     public Movie Split(double at)
@@ -235,15 +236,4 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
         return WithScenes(scenes.ToArray());
     }
 
-    public IEnumerable<(Marker Marker, int Index)> Markers()
-    {
-        double offset = 0;
-        for (int i = 0; i < Scenes.Length; i++)
-        {
-            var cut = Scenes[i].Edit;
-            foreach (var mark in cut.Markers)
-                yield return (mark with { Time = offset + cut.ToLocal(mark.Time) }, i);
-            offset += cut.Length;
-        }
-    }
 }

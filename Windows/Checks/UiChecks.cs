@@ -13,7 +13,7 @@ namespace DogSC.Windows;
 
 internal static class UiChecks
 {
-    private static async Task<MainWindow> OpenEditor()
+    internal static async Task<MainWindow> OpenEditor()
     {
         var editor=new MainWindow
         {
@@ -370,10 +370,10 @@ internal static class UiChecks
         await Task.Yield();
     }
 
-    public static void SaveLayout(Window window,string path,int scale=1)
+    public static void SaveLayout(FrameworkElement window,string path,int scale=1)
     {
         window.UpdateLayout();
-        var root=(FrameworkElement)window.Content;
+        var root=window is Window w?(FrameworkElement)w.Content:window;
         var margin=window is FloatingCard ? new Thickness(0):root.Margin;
         var offset=VisualTreeHelper.GetOffset(root);
         var view=new Rect(offset.X,offset.Y,root.ActualWidth,root.ActualHeight);
@@ -382,7 +382,7 @@ internal static class UiChecks
         var drawing=new DrawingVisual();
         using(var dc=drawing.RenderOpen())
         {
-            dc.DrawRectangle(window is FloatingCard?Sky.Ink("Page"):window.Background,null,box);
+            dc.DrawRectangle(window is Window frame&&window is not FloatingCard?frame.Background:Sky.Ink("Page"),null,box);
             var brush=new VisualBrush(root){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=view,Stretch=Stretch.Fill};
             dc.DrawRectangle(brush,null,new Rect(margin.Left,margin.Top,view.Width,view.Height));
         }

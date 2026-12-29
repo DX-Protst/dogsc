@@ -16,7 +16,11 @@ internal sealed record Footage(Clip Video, ClickPoint[] Clicks, string? SystemAu
     }
 }
 
-internal readonly record struct Marker(double Time, string Label);
+internal readonly record struct Marker(double Time, string Label,double Duration=0)
+{
+    public Guid Id {get;init;}=Guid.NewGuid();
+    internal double End=>Time+Duration;
+}
 internal sealed record SubtitleAppearance(CaptionStyle Caption,double Size,string Color,bool Box)
 {
     internal static SubtitleAppearance From(Layout v)=>new(v.Caption,v.CaptionSize,v.CaptionColor,v.CaptionBox);

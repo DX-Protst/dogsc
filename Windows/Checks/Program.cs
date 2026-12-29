@@ -54,6 +54,12 @@ internal static class Program
                 if (args.Contains("--codecs")) await CaptureTests.CheckHardware(temp.FullName);
                 if (args.Contains("--ui-only")&&args.Contains("--export")) await ExportTests.RunAsync(temp.FullName);
                 if (args.Contains("--session")) await UiChecks.RecordingAsync(temp.FullName);
+                if (Array.IndexOf(args, "--editing") is int editing && editing >= 0)
+                {
+                    var editor=await UiChecks.OpenEditor();
+                    await BatchTests.RunAsync(editor,temp.FullName,Directory.CreateDirectory(args[editing+1]).FullName);
+                    editor.Close();
+                }
                 if (Array.IndexOf(args, "--preview") is int index && index >= 0)
                     await UiChecks.EditorAsync(args[index + 1], temp.FullName);
                 if (Array.IndexOf(args, "--example") is int example && example >= 0)

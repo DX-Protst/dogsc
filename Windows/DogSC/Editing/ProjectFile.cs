@@ -19,7 +19,8 @@ internal static partial class ProjectFile
         string? Camera, double CameraOffset,InputTrack? Input=null);
     private sealed record Segment(int Media, Cut Edit);
     private sealed record Manifest(int Version, Media[] Sources, Segment[] Clips, Layout View, Mix Sound,
-        Element[]? Items=null,TrackState? Tracks=null,LibraryAsset[]? Library=null,string? Name=null,ExportOptions? Output=null);
+        Element[]? Items=null,TrackState? Tracks=null,LibraryAsset[]? Library=null,string? Name=null,ExportOptions? Output=null,
+        SourceMark[]? Bookmarks=null);
 
     public static Task SaveAsync(Movie movie, string path, CancellationToken ct = default, bool replace = true)
     {
@@ -37,11 +38,11 @@ internal static partial class ProjectFile
         var manifest = new Manifest(1, sources.Select(source => new Media(Relative(source.Video.Path)!,
                 source.Clicks, Relative(source.SystemAudio), Relative(source.Microphone), Relative(source.Camera),
                 source.CameraOffset,source.Input)).ToArray(),
-            movie.Scenes.Select(s => new Segment(Array.IndexOf(sources,s.Source),RelativeCut(s.Edit))).ToArray(),
+            movie.Scenes.Select(s => new Segment(Array.IndexOf(sources,s.Source),RelativeCut(s.Edit with {Markers=[]}))).ToArray(),
             movie.View with { Overlay = Relative(movie.View.Overlay),Decor=movie.View.Decor with {Picture=Relative(movie.View.Decor.Picture)} },
             movie.Sound with { ExtraAudio = Relative(movie.Sound.ExtraAudio) },
             movie.Items.Select(e=>e with {File=Relative(e.File)}).ToArray(),movie.Tracks with{Locked=[]},
-            movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name,movie.Output);
+            movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name,movie.Output,movie.AllBookmarks());
         return WriteAtomicAsync(path, async stream =>
         {
             await JsonSerializer.SerializeAsync(stream,manifest,Json,ct).ConfigureAwait(false);
@@ -123,6 +124,8 @@ internal static partial class ProjectFile
                 throw new InvalidDataException("片段缺少素材。");
             var media = assets[segment.Media];
             var cut = segment.Edit;
+            if(cut.Markers?.Any(m=>m.Id==Guid.Empty)==true)
+                cut=cut with{Markers=cut.Markers.Select(m=>m.Id==Guid.Empty?m with{Id=Guid.NewGuid()}:m).ToArray()};
             if(cut.Style is {} style)
             {
                 ValidateOptions(style.Apply(data.View),data.Sound);
@@ -133,12 +136,16 @@ internal static partial class ProjectFile
                 cut.Speed is < .25 or > 4 || cut.Volume is < 0 or > 2 ||
                 cut.HintBlocks ==null || cut.HintBlocks.Any(h=>!Enum.IsDefined(h.Kind)||h.End<=h.Start||h.Start<0||h.End>media.Video.Duration+.005)||
                 cut.Added == null || cut.Markers == null || cut.Captions == null ||
-                cut.Added.Any(c => !ValidClick(c)) || cut.Markers.Any(m => m.Label == null || !cut.Contains(m.Time)) ||
+                cut.Added.Any(c => !ValidClick(c)) || cut.Markers.Any(m => !SourceMark.Valid(m) || !cut.Contains(m.Time)) ||
                 cut.Captions.Any(s => string.IsNullOrWhiteSpace(s.Text) || s.Text.Length > 8192 ||
                     s.Start < cut.In-.001 || s.End > cut.Out+.001 || s.End <= s.Start))
                 throw new InvalidDataException("片段参数或时长无效，请检查素材是否已更换。");
             scenes.Add(new(media,cut));
         }
+        if(data.Bookmarks is { } annotations&&(annotations.Length>100000||
+            annotations.Any(e=>e.Source==Guid.Empty||!SourceMark.Valid(e.Mark))||
+            annotations.DistinctBy(b=>b.Mark.Id).Count()!=annotations.Length))
+            throw new InvalidDataException("录制标记参数无效。");
         if(data.Items?.Any(e=>e==null)==true||data.Library?.Any(a=>a?.Path==null)==true)
             throw new InvalidDataException("无效的叠加素材。");
         var movie=new Movie(scenes.ToArray(),data.View with {Overlay = Resolve(data.View.Overlay),
@@ -147,7 +154,8 @@ internal static partial class ProjectFile
         {
             Items=(data.Items??[]).Select(e=>e with {File=Resolve(e.File,e.AudioOnly,e.Kind==ElementKind.Html)}).ToArray(),
             Library=(data.Library??[]).Select(a=>a with {Path=Resolve(a.Path,Clip.Audio(a.Path),Clip.Html(a.Path))!}).ToArray(),
-            Tracks=data.Tracks==null?new([],[]):data.Tracks with{Locked=[]},Name=data.Name??"",Output=data.Output is {Valid:true}?data.Output:null
+            Tracks=data.Tracks==null?new([],[]):data.Tracks with{Locked=[]},Name=data.Name??"",Output=data.Output is {Valid:true}?data.Output:null,
+            Bookmarks=data.Bookmarks??[]
         };
         ValidateComposition(movie);
         return movie;

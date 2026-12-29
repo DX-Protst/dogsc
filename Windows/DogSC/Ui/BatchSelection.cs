@@ -15,7 +15,7 @@ public partial class MainWindow
     internal void PickMany(Pick[] values,Pick anchor)
     {
         if(movie==null||!Idle)return;
-        var valid=values.Distinct().Where(p=>TimingOf(movie,p)!=null).ToArray();
+        var valid=values.Distinct().Where(p=>p.Kind!=SelectKind.Mark&&TimingOf(movie,p)!=null).ToArray();
         if(valid.Length<2){PickObject(valid.FirstOrDefault());return;}
         Pause();Rail.ClearSelection();
         picked=valid.Contains(anchor)?anchor:valid[0];batch=valid;

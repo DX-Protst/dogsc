@@ -77,5 +77,6 @@ internal static class BatchTests
         Check(count>60,"selected red caption pixels");
         Undo();editor.PickObject(default);
         Console.WriteLine("PASS mixed selection, batch copy/paste and undo, appearance groups, per-line subtitles and red caption pixels");
+        await MarkTests.RunAsync(editor,folder,preview);
     }
 }

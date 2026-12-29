@@ -189,7 +189,7 @@ public partial class MainWindow : Window
             Margin=new Thickness(21),TextWrapping=TextWrapping.Wrap,FontSize=13,LineHeight=22,
             Text="DogSC for Windows    ·    0.2 Beta\n基于 laogou717/dogsc v0.4.3 的 Windows 移植\n\n"+
               "录制中\nCtrl + Shift + F9   停止并保存\nCtrl + Shift + F10   暂停 / 继续\nCtrl + Alt + M   标记需要回看的时刻\n\n"+
-              "编辑时\n空格   播放或暂停      ← / →   前后逐帧\nS   分割      D / Delete   删除片段或选区\nQ / W   修剪当前片段左侧 / 右侧\nShift + 拖动   选取时间范围      Esc   取消选择\nCtrl + 滚轮   缩放时间线      M   添加标记\n单击画面   添加运镜焦点      Ctrl + Z / Y   撤销 / 重做\n\n"+
+              "编辑时\n空格   播放或暂停      ← / →   前后逐帧\nS   分割      D / Delete   删除片段或选区\nQ / W   修剪当前片段左侧 / 右侧\nShift + 拖动   选取时间范围      Esc   取消选择\nCtrl + 滚轮   缩放时间线      双击时间尺添加标记\nAlt + 单击   展开标记      双击范围改名\nCtrl + Z / Y   撤销 / 重做\n\n"+
               "文件\nCtrl + O   打开      Ctrl + I   追加素材\nCtrl + S   保存工程      Ctrl + Shift + S   另存工程\nCtrl + E   导出 MP4 / M4A\n\n"+
               "工程引用本地素材，请一起保留。字幕识别使用本地模型，需自行校对。FFmpeg 为外部程序。\n\n"+
               reader.ReadToEnd()+"\n\n"+licenses

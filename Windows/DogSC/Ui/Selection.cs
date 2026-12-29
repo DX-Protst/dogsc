@@ -65,7 +65,7 @@ public partial class MainWindow
                 return new(film.Start(selection.Scene)+edit.ToLocal(block.Start),film.Start(selection.Scene)+edit.ToLocal(block.End));
             case SelectKind.Mark:
                 var marker=film.Markers().Select(m=>m.Marker).ElementAtOrDefault(i);
-                return marker.Label==null?null:new(marker.Time,marker.Time+.001);
+                return marker.Label==null?null:new(marker.Time,marker.End);
             default:return null;
         }
     }
@@ -77,7 +77,7 @@ public partial class MainWindow
     private bool CanChange()
     {
         if(movie==null)return false;
-        if(movie.Tracks.CanEdit(SelectionLane))return true;
+        if(picked.Kind==SelectKind.Mark||movie.Tracks.CanEdit(SelectionLane))return true;
         Notify("该轨道已锁定。点按轨道左侧的锁可解锁。");return false;
     }
     private void RefreshSelection()
@@ -183,9 +183,7 @@ public partial class MainWindow
             case SelectKind.Camera:changed=movie.WithStyle(sel.Index,movie.StyleAt(sel.Index) with{Camera=false});break;
             case SelectKind.Mark:
                 var m=movie.Markers().ElementAt(sel.Index);
-                var cut=movie.Scenes[m.Index].Edit;
-                var at=cut.ToSource(m.Marker.Time-movie.Start(m.Index));
-                changed=movie.Update(m.Index,cut with {Markers=cut.Markers.Where(a=>Math.Abs(a.Time-at)>.001).ToArray()});break;
+                changed=movie.RemoveMarks(m.Marker.Id);break;
         }
         picked=default;pane=Pane.Canvas;
         Apply(changed,position,"已移除所选项目。");
@@ -282,7 +280,7 @@ public partial class MainWindow
     }
     private void CopyObject()
     {
-        if(movie==null)return;
+        if(movie==null||picked.Kind==SelectKind.Mark)return;
         copiedBatch=null;
         if(batch.Length>1)
         {
@@ -316,7 +314,7 @@ public partial class MainWindow
     }
     private void DuplicateObject()
     {
-        if(movie==null||!CanChange())return;
+        if(movie==null||picked.Kind==SelectKind.Mark||!CanChange())return;
         if(batch.Length>1)
         {
             var content=EditBundle.Capture(movie,batch);
@@ -335,7 +333,7 @@ public partial class MainWindow
     }
     private void CutObject()
     {
-        if(movie==null||!CanChange())return;
+        if(movie==null||picked.Kind==SelectKind.Mark||!CanChange())return;
         var prior=(copiedScene,copiedItem,copiedCaption,copiedHint,clipboardView,copiedBatch);
         var old=movie;var selection=picked;var before=pane;
         CopyObject();DeleteObject(this,new());

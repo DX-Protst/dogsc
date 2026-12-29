@@ -200,7 +200,7 @@ public partial class MainWindow
             }
             return;
         }
-        if (!Dirty) return;
+        if (!Dirty||Application.Current is not App) return;
         e.Cancel=true;
         closeRequested=false;
         if(await ConfirmReplaceAsync())

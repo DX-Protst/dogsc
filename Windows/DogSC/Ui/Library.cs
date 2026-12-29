@@ -199,7 +199,7 @@ public partial class MainWindow
     internal Task ImportProjectAsync(string path)=>WorkAsync("导入录屏项目",async ct=>
     {
         if(movie==null)return;
-        var other=await ProjectFile.OpenAsync(path,Tools,ct);
+        var other=(await ProjectFile.OpenAsync(path,Tools,ct)).AsImported();
         double offset=movie.Length;
         var merged=movie.Append(other.Scenes.Select((s,i)=>s with {Edit=s.Edit with
             {Style=SceneStyle.From(other.StyleAt(i))},Source=s.Source with {Camera=other.View.Overlay??s.Source.Camera}}).ToArray());
@@ -207,7 +207,8 @@ public partial class MainWindow
         if(other.Sound.ExtraAudio is {} audio&&other.Sound.ExtraStart<other.Length)
             items.Add(new(ElementKind.Audio,other.Sound.ExtraStart+offset,offset+other.Length,UnitRect.Full)
                 {File=audio,Audio=new(other.Sound.ExtraVolume)});
-        Apply(merged with {Items=[..movie.Items,..items],Library=movie.Library.Concat(other.Library).DistinctBy(a=>a.Path).ToArray()},
+        Apply(merged with {Items=[..movie.Items,..items],Library=movie.Library.Concat(other.Library).DistinctBy(a=>a.Path).ToArray(),
+            Bookmarks=[..merged.AllBookmarks(),..other.AllBookmarks()]},
             offset,"已导入录屏项目，片段和叠加内容接在片尾。");
     });
 
@@ -293,6 +294,8 @@ public partial class MainWindow
             {
                 var source=a.Original??await LoadMediaAsync(a.File,lifetime.Token);
                 var cut=Scene.Full(source).Slice(a.Start,a.End);
+                if(a.Type==1&&movie.Scenes.FirstOrDefault(s=>s.Source==source&&s.Edit.FreezeAt==null) is {} recording)
+                    cut=cut with{Edit=cut.Edit with{BookmarkSource=recording.Edit.BookmarkSource}};
                 picked=default;
                 Apply(movie.Insert(Math.Clamp(time,0,movie.Length),cut),time,"已插入素材。");
                 return;

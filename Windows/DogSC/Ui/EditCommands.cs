@@ -53,11 +53,7 @@ public partial class MainWindow
                     else DeleteObject(this,new());
                     break;
                 case EditCommand.Split:SplitSelected();break;
-                case EditCommand.Marker:
-                    int n=Array.FindIndex(movie.Markers().ToArray(),m=>Math.Abs(m.Marker.Time-position)<.5/Current.Source.Video.Fps);
-                    if(n<0)AddMarker(this,new());
-                    else {PickObject(new(SelectKind.Mark,n));DeleteObject(this,new());}
-                    break;
+                case EditCommand.Marker:ToggleMarker();break;
                 case EditCommand.ExportSelection:ExportSelection();break;
                 case EditCommand.TrimBefore:
                 case EditCommand.TrimAfter:
