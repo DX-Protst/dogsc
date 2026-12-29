@@ -46,6 +46,7 @@ public partial class MainWindow
 
     private void ClosePlayers()
     {
+        ClearComposite();
         ready=pipReady=pipPlaying=playing=false;
         activePath=pipPath=null;
         Player.Close();Player.Source=null;
@@ -71,7 +72,7 @@ public partial class MainWindow
 
     private void VideoEnded(object sender,RoutedEventArgs e)
     {
-        if (movie==null || !playing || !ready) return;
+        if (movie==null || !playing || !ready||VirtualFrame) return;
         if (MediaClock.Now<ignorePlayerUntil && Player.Position.TotalSeconds+0.05<movie.Scenes[cursor.Index].Edit.Out) return;
         AdvanceScene();
     }
@@ -116,7 +117,7 @@ public partial class MainWindow
         if (movie==null || Pip.Source==null)return;
         pipReady=true;
         FitPreview();
-        SyncAux(true);
+        SyncAux(true);QueuePausedPreview();
     }
 
     private void PipFailed(object sender, ExceptionRoutedEventArgs e)
@@ -141,9 +142,11 @@ public partial class MainWindow
 
     private void StartPlayback()
     {
+        frameRequest?.Cancel();
         playing=true;
         PlayButton.Content="\uE769";
-        if(ready){Player.Play();SyncAux(true);}
+        virtualStart=MediaClock.Now-cursor.Local;
+        if(ready){if(!VirtualFrame)Player.Play();SyncAux(true);}
     }
 
     private void Pause()
@@ -155,6 +158,7 @@ public partial class MainWindow
         pipPlaying=false;
         sysPreview.Pause();micPreview.Pause();extraPreview.Pause();
         PlayButton.Content="\uE768";
+        if(ready)QueuePausedPreview();
     }
 
     private void AdvanceScene()
@@ -187,28 +191,39 @@ public partial class MainWindow
             LoadingFrame.Visibility=Visibility.Visible;
             Player.Close();
             Player.IsMuted=true;
-            Player.Source=new Uri(proxies.GetValueOrDefault(file.Path,file.Path));
-            Player.Play();
-            Player.Pause();
+            if(file.IsPicture)
+            {
+                Player.Source=null;ready=true;Transport.IsEnabled=true;LoadingFrame.Visibility=Visibility.Collapsed;
+            }
+            else
+            {
+                Player.Source=new Uri(proxies.GetValueOrDefault(file.Path,file.Path));
+                Player.Play();Player.Pause();
+            }
         }
         if(old!=cursor.Index || refresh || loading)
         {
             points=scene.Clicks();
-            plan=ZoomPlan.Create(points,scene.Length,movie.View.Zoom);
+            plan=ZoomPlan.Create(points,scene.Length,movie.DisplayAt(cursor.Index).Zoom);
             lastCaption=null;
             SyncSelectedScene();
             FitPreview();
         }
         if(ready)
         {
+            virtualStart=MediaClock.Now-cursor.Local;
             Player.SpeedRatio=scene.Edit.Speed;
             double end=Math.Max(scene.Edit.In,scene.Edit.Out-.5/file.Fps);
-            Player.Position=TimeSpan.FromSeconds(Math.Min(cursor.Source,end));
+            if(!file.IsPicture)
+            {
+                if(VirtualFrame)Player.Pause();
+                Player.Position=TimeSpan.FromSeconds(scene.Edit.FreezeAt??Math.Min(cursor.Source,end));
+            }
             ignorePlayerUntil=MediaClock.Now+.055;
-            if(playing)Player.Play();
+            if(playing&&!VirtualFrame)Player.Play();
         }
         SyncAux(true);
-        UpdateHead();
+        UpdateHead();QueuePausedPreview();
     }
 
     private void SyncAux(bool force)
@@ -218,14 +233,15 @@ public partial class MainWindow
         var edit=scene.Edit;
         var source=scene.Source;
         var mix=movie.Sound;
-        double volume=mix.Mute?0:edit.Volume;
+        var view=movie.DisplayAt(cursor.Index);
+        double volume=mix.Mute||VirtualFrame?0:edit.Volume;
         bool run=ready && playing;
-        Player.IsMuted=!ready || source.HasSeparateAudio || mix.Mute;
+        Player.IsMuted=!ready || source.HasSeparateAudio || mix.Mute || VirtualFrame;
         Player.Volume=Math.Clamp(volume*mix.SystemVolume,0,1);
         sysPreview.Sync(source.SystemAudio,cursor.Source,edit.Speed,volume*mix.SystemVolume,run,force);
         micPreview.Sync(source.Microphone,cursor.Source-mix.MicDelay,edit.Speed,volume*mix.MicVolume,run,force);
         extraPreview.Sync(mix.ExtraAudio,position-mix.ExtraStart,1,mix.Mute?0:mix.ExtraVolume,run,force);
-        string? file=movie.View.Camera ? movie.View.Overlay??source.Camera:null;
+        string? file=view.Camera ? view.Overlay??source.Camera:null;
         if(file!=pipPath)
         {
             pipPath=file;pipReady=pipPlaying=false;
@@ -236,7 +252,8 @@ public partial class MainWindow
                 Pip.Play();Pip.Pause();
             }
         }
-        double t=movie.View.Overlay==null ? cursor.Source-source.CameraOffset : position;
+        double t=view.Overlay==null ? (edit.FreezeAt??cursor.Source)-source.CameraOffset : position;
+        if(edit.FreezeAt!=null&&view.Overlay==null)run=false;
         bool show=pipReady && file!=null && t>=0 &&
             (!Pip.NaturalDuration.HasTimeSpan || t<Pip.NaturalDuration.TimeSpan.TotalSeconds);
         PipBorder.Visibility=Visible(show);
@@ -254,7 +271,7 @@ public partial class MainWindow
         if (phase is Phase.Recording or Phase.Paused) { RecordingTick();return; }
         if (!playing || !ready || movie==null || MediaClock.Now<ignorePlayerUntil) return;
         var edit=movie.Scenes[cursor.Index].Edit;
-        double source=Player.Position.TotalSeconds;
+        double source=VirtualFrame?edit.In+(MediaClock.Now-virtualStart)*edit.Speed:Player.Position.TotalSeconds;
         double local=Math.Clamp(edit.ToLocal(source),0,edit.Length);
         if(auditionEnd is double end && cursor.Offset+local>=end)
         {
@@ -282,9 +299,9 @@ public partial class MainWindow
     private void FitPreview()
     {
         if(movie==null || Stage.ActualWidth<1 || Stage.ActualHeight<1)return;
-        var first=movie.Scenes[0].Source.Video;
+        var first=RenderPlan.Canvas(movie);
         var clip=movie.Scenes[cursor.Index].Source.Video;
-        var view=movie.View;
+        var view=movie.DisplayAt(cursor.Index);
         double fit=Math.Min(Stage.ActualWidth/first.Width,Stage.ActualHeight/first.Height);
         previewWidth=MovieCanvas.Width=first.Width*fit;
         previewHeight=MovieCanvas.Height=first.Height*fit;
@@ -309,7 +326,7 @@ public partial class MainWindow
             PipBorder.Margin=new Thickness(Math.Min(previewWidth,previewHeight)*.04);
             PipBorder.HorizontalAlignment=view.CameraCorner is Corner.TopLeft or Corner.BottomLeft ? HorizontalAlignment.Left:HorizontalAlignment.Right;
             PipBorder.VerticalAlignment=view.CameraCorner is Corner.TopLeft or Corner.TopRight?VerticalAlignment.Top:VerticalAlignment.Bottom;
-            Pip.RenderTransform=new ScaleTransform(view.Mirror?-1:1,1);
+            Pip.RenderTransform=new ScaleTransform(view.Mirror&&!FrameComposer.Required(movie,cursor.Index)?-1:1,1);
         }
         UpdateHead();
     }
@@ -322,7 +339,8 @@ public partial class MainWindow
         var view=plan.At(cursor.Local);
         double w=Viewport.Width, h=Viewport.Height;
         if(!double.IsFinite(w) || !double.IsFinite(h))return;
-        Camera.Matrix=new Matrix(view.Scale,0,0,view.Scale,(.5-view.X*view.Scale)*w,(.5-view.Y*view.Scale)*h);
+        bool compose=FrameComposer.Required(movie,cursor.Index);
+        Camera.Matrix=compose?Matrix.Identity:new Matrix(view.Scale,0,0,view.Scale,(.5-view.X*view.Scale)*w,(.5-view.Y*view.Scale)*h);
         Ring.Visibility=Visibility.Collapsed;
         if(movie.View.ClickRings && points.Length>0)
         {
@@ -345,8 +363,9 @@ public partial class MainWindow
         {
             lastCaption=text;
             CaptionLine.Text=text;
-            CaptionBox.Visibility=Visible(text.Length>0);
+            CaptionBox.Visibility=Visible(text.Length>0&&!compose);
         }
+        PaintComposition();
     }
 
     private void AddFocus(object sender,MouseButtonEventArgs e)
@@ -357,6 +376,14 @@ public partial class MainWindow
         if(cursor.Source>=edit.Out){Notify("请先将播放头移到片段内。");return;}
         var p=e.GetPosition(Player);
         var click=new ClickPoint(cursor.Source,Math.Clamp(p.X/Player.ActualWidth,0,1),Math.Clamp(p.Y/Player.ActualHeight,0,1));
+        if(layered!=null)
+        {
+            var mouse=e.GetPosition(Composed);
+            var original=layered.Motion.At(cursor.Local,layered.Width,layered.Height).Unproject(
+                (float)(mouse.X*layered.Width/previewWidth),(float)(mouse.Y*layered.Height/previewHeight));
+            if(original==null)return;
+            click=click with {X=original.Value.X,Y=original.Value.Y};
+        }
         var next=movie.Update(cursor.Index,edit with {Added=[.. edit.Added,click]});
         Apply(next,position,movie.View.Zoom>1?"已添加运镜焦点。按空格预览，Ctrl + Z 撤销。":"已添加焦点。请在画面面板开启缩放。");
     }

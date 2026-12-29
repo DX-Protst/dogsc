@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace DogSC.Windows;
 
 /// <summary>Portable JSON manifest: unique source assets plus edits in source time. Raw media stays untouched.</summary>
-internal static class ProjectFile
+internal static partial class ProjectFile
 {
     public const string Extension = ".dogscwin";
     public const string Picker = "DogSC Windows 工程|*.dogscwin";
@@ -16,9 +16,10 @@ internal static class ProjectFile
         Converters = { new JsonStringEnumConverter() }, MaxDepth = 16
     };
     private sealed record Media(string Video, ClickPoint[] Clicks, string? SystemAudio, string? Microphone,
-        string? Camera, double CameraOffset);
+        string? Camera, double CameraOffset,InputTrack? Input=null);
     private sealed record Segment(int Media, Cut Edit);
-    private sealed record Manifest(int Version, Media[] Sources, Segment[] Clips, Layout View, Mix Sound);
+    private sealed record Manifest(int Version, Media[] Sources, Segment[] Clips, Layout View, Mix Sound,
+        Element[]? Items=null,TrackState? Tracks=null,LibraryAsset[]? Library=null,string? Name=null);
 
     public static Task SaveAsync(Movie movie, string path, CancellationToken ct = default, bool replace = true)
     {
@@ -29,13 +30,18 @@ internal static class ProjectFile
             throw new IOException("工程不能覆盖素材。");
         string folder = Path.GetDirectoryName(path)!;
         string? Relative(string? file) => file == null ? null : Path.GetRelativePath(folder,file);
+        ValidateComposition(movie);
+        Cut RelativeCut(Cut cut)=>cut.Style is {} style?cut with {Style=style with
+            {Decor=style.Decor with {Picture=Relative(style.Decor.Picture)}}}:cut;
         var sources = movie.Scenes.Select(s => s.Source).Distinct().ToArray();
         var manifest = new Manifest(1, sources.Select(source => new Media(Relative(source.Video.Path)!,
                 source.Clicks, Relative(source.SystemAudio), Relative(source.Microphone), Relative(source.Camera),
-                source.CameraOffset)).ToArray(),
-            movie.Scenes.Select(s => new Segment(Array.IndexOf(sources,s.Source),s.Edit)).ToArray(),
-            movie.View with { Overlay = Relative(movie.View.Overlay) },
-            movie.Sound with { ExtraAudio = Relative(movie.Sound.ExtraAudio) });
+                source.CameraOffset,source.Input)).ToArray(),
+            movie.Scenes.Select(s => new Segment(Array.IndexOf(sources,s.Source),RelativeCut(s.Edit))).ToArray(),
+            movie.View with { Overlay = Relative(movie.View.Overlay),Decor=movie.View.Decor with {Picture=Relative(movie.View.Decor.Picture)} },
+            movie.Sound with { ExtraAudio = Relative(movie.Sound.ExtraAudio) },
+            movie.Items.Select(e=>e with {File=Relative(e.File)}).ToArray(),movie.Tracks,
+            movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name);
         return WriteAtomicAsync(path, async stream =>
         {
             await JsonSerializer.SerializeAsync(stream,manifest,Json,ct).ConfigureAwait(false);
@@ -77,21 +83,21 @@ internal static class ProjectFile
             throw new InvalidDataException("工程格式无效或版本不受支持。");
         ValidateOptions(data.View, data.Sound);
         var missing = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        string? Resolve(string? item, bool audio = false)
+        string? Resolve(string? item, bool audio = false,bool html=false)
         {
             if (item == null) return null;
             if (item.Length is < 1 or > 32767 || item.Contains('\0') ||
                 item.StartsWith('\\') || item.StartsWith('/') || item.Contains("://", StringComparison.Ordinal))
                 throw new InvalidDataException("工程应引用本机素材。");
             string file = Path.GetFullPath(item, parent);
-            ValidateMedia(file, audio);
+            ValidateMedia(file, audio,html);
             if (!File.Exists(file))
             {
                 if (missing.TryGetValue(file,out var previous)) return previous;
                 var replacement = relink?.Invoke(file);
                 if (replacement == null || !File.Exists(replacement))
                     throw new FileNotFoundException($"工程素材缺失。请恢复到原位置或重新关联。\n{file}");
-                ValidateMedia(replacement,audio);
+                ValidateMedia(replacement,audio,html);
                 missing.Add(file,replacement);
                 file = replacement;
             }
@@ -107,7 +113,7 @@ internal static class ProjectFile
             var clip = await tools.ProbeAsync(Resolve(src.Video)!);
             var clicks = src.Clicks.Where(c => ValidClick(c) && c.Time < clip.Duration).ToArray();
             assets.Add(new(clip, clicks, Resolve(src.SystemAudio, true), Resolve(src.Microphone,true),
-                Resolve(src.Camera),src.CameraOffset));
+                Resolve(src.Camera),src.CameraOffset,src.Input));
         }
         var scenes = new List<Scene>();
         foreach (var segment in data.Clips)
@@ -116,8 +122,15 @@ internal static class ProjectFile
                 throw new InvalidDataException("片段缺少素材。");
             var media = assets[segment.Media];
             var cut = segment.Edit;
-            if (cut.In < 0 || cut.Out > media.Video.Duration + .001 || cut.Out - cut.In < .0001 ||
+            if(cut.Style is {} style)
+            {
+                ValidateOptions(style.Apply(data.View),data.Sound);
+                cut=cut with {Style=style with {Decor=style.Decor with {Picture=Resolve(style.Decor.Picture)}}};
+            }
+            if (cut.In < 0 || cut.FreezeAt<0 || cut.FreezeAt>media.Video.Duration+.001 ||
+                cut.Out > (cut.FreezeAt!=null||media.Video.IsPicture?86400:media.Video.Duration) + .001 || cut.Out - cut.In < .0001 ||
                 cut.Speed is < .25 or > 4 || cut.Volume is < 0 or > 2 ||
+                cut.HintBlocks ==null || cut.HintBlocks.Any(h=>!Enum.IsDefined(h.Kind)||h.End<=h.Start||h.Start<0||h.End>media.Video.Duration+.005)||
                 cut.Added == null || cut.Markers == null || cut.Captions == null ||
                 cut.Added.Any(c => !ValidClick(c)) || cut.Markers.Any(m => m.Label == null || !cut.Contains(m.Time)) ||
                 cut.Captions.Any(s => string.IsNullOrWhiteSpace(s.Text) || s.Text.Length > 8192 ||
@@ -125,17 +138,27 @@ internal static class ProjectFile
                 throw new InvalidDataException("片段参数或时长无效，请检查素材是否已更换。");
             scenes.Add(new(media,cut));
         }
-        return new(scenes.ToArray(),data.View with {Overlay = Resolve(data.View.Overlay)},
-            data.Sound with {ExtraAudio = Resolve(data.Sound.ExtraAudio, true)});
+        if(data.Items?.Any(e=>e==null)==true||data.Library?.Any(a=>a?.Path==null)==true)
+            throw new InvalidDataException("无效的叠加素材。");
+        var movie=new Movie(scenes.ToArray(),data.View with {Overlay = Resolve(data.View.Overlay),
+                Decor=data.View.Decor with {Picture=Resolve(data.View.Decor.Picture)}},
+            data.Sound with {ExtraAudio = Resolve(data.Sound.ExtraAudio, true)})
+        {
+            Items=(data.Items??[]).Select(e=>e with {File=Resolve(e.File,e.AudioOnly,e.Kind==ElementKind.Html)}).ToArray(),
+            Library=(data.Library??[]).Select(a=>a with {Path=Resolve(a.Path,Clip.Audio(a.Path),Clip.Html(a.Path))!}).ToArray(),
+            Tracks=data.Tracks??new([],[]),Name=data.Name??""
+        };
+        ValidateComposition(movie);
+        return movie;
     }
 
     private static bool ValidClick(ClickPoint c) => c.Time >= 0 && c.X is >= 0 and <= 1 && c.Y is >= 0 and <= 1;
 
-    public static void ValidateMedia(string file, bool audio)
+    public static void ValidateMedia(string file, bool audio,bool html=false)
     {
         var extension = Path.GetExtension(file).ToLowerInvariant();
-        bool supported = audio ? extension is ".wav" or ".m4a" or ".aac" or ".mp3" or ".flac" or ".ogg"
-            : extension is ".mp4" or ".mov" or ".m4v" or ".mkv" or ".webm" or ".avi";
+        bool supported = html?Clip.Html(file):audio ? Clip.Audio(file)
+            : Clip.Picture(file)|| extension is ".mp4" or ".mov" or ".m4v" or ".mkv" or ".webm" or ".avi";
         if (!supported || !Path.IsPathFullyQualified(file) || file.StartsWith('\\') ||
             file.StartsWith('/') || file.AsSpan(2).IndexOf(':') >= 0)
             throw new InvalidDataException("仅支持本机视频或音频素材。");
@@ -143,6 +166,15 @@ internal static class ProjectFile
 
     public static void ValidateOptions(Layout view, Mix sound)
     {
+        ValidateLook(view);
+        var pointer=view.Pointer;
+        var hints=view.Hints;
+        if(pointer==null||hints==null || pointer.Size is <.25 or >6 || pointer.Idle is <.2 or >8 ||
+            pointer.Swing is <0 or >4 || pointer.ClickOpacity is <.05 or >1 || pointer.ClickScale is <.4 or >3 ||
+            pointer.Blur is <0 or >1 || !Enum.IsDefined(pointer.Style) || !Enum.IsDefined(pointer.Motion) ||
+            !Enum.IsDefined(pointer.Effect) || !Regex.IsMatch(pointer.Tint??"",@"\A[0-9a-fA-F]{6}\z") ||
+            hints.Size is <.5 or >1.6 || hints.Background is <0 or >1 || hints.Opacity is <0 or >1)
+            throw new InvalidDataException("光标或按键设置无效。");
         if (view.Zoom is < 1 or > 4 || view.CameraWidth is < .1 or > .8 || !Enum.IsDefined(view.CameraCorner) ||
             view.CaptionSize is < .015 or > .16 || view.Inset is < 0 or > .25 ||
             !Regex.IsMatch(view.Background ?? "", @"\A[0-9a-fA-F]{6}\z") ||

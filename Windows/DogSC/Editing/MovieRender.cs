@@ -31,6 +31,7 @@ internal sealed partial class MediaTools
         if (!replace && File.Exists(destination)) throw new IOException("导出目标已存在。");
         if (!video && (!movie.HasAudio || movie.Sound.Mute)) throw new InvalidOperationException("没有可导出的音轨。");
 
+        ProjectFile.ValidateComposition(movie);
         var plan = RenderPlan.Create(movie,options);
         var profile = video ? await VideoEncoding.SelectAsync(this,options.Encoder,options.Format,plan.Width,
             plan.Height,plan.Fps,false,token).ConfigureAwait(false) : new VideoEncoding(EncoderKind.Software,FormatKind.Audio);
@@ -112,7 +113,7 @@ internal sealed partial class MediaTools
             {
                 if (line.StartsWith("out_time_us=") && long.TryParse(line.AsSpan(12),out long time))
                     progress?.Report(new(.94*(part.Offset+Math.Clamp(time/1e6,0,part.Length))/plan.Duration,label));
-            },token,folder).ConfigureAwait(false);
+            },token,folder,feed:graph.Composed?(pipe,ct)=>ComposeAsync(pipe,movie,plan,part,ct):null).ConfigureAwait(false);
             if (combine)
             {
                 // Relative names contain only a fixed prefix and digits. No user path enters the concat manifest.

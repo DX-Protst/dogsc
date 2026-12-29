@@ -2,7 +2,7 @@ namespace DogSC.Windows;
 
 /// <summary>Original files. Auxiliary track times are measured against the source video's clock.</summary>
 internal sealed record Footage(Clip Video, ClickPoint[] Clicks, string? SystemAudio = null, string? Microphone = null,
-    string? Camera = null, double CameraOffset = 0)
+    string? Camera = null, double CameraOffset = 0,InputTrack? Input=null)
 {
     public bool HasSeparateAudio => SystemAudio != null || Microphone != null;
     public bool HasSound => Video.HasAudio || HasSeparateAudio;

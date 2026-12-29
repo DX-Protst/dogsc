@@ -9,7 +9,16 @@ internal sealed record Mix(double SystemVolume = 1, double MicVolume = 1, string
 internal sealed record Layout(double Zoom = 1.6, bool Camera = true, Corner CameraCorner = Corner.BottomRight,
     double CameraWidth = .24, bool Mirror = false, string? Overlay = null, double Inset = 0,
     string Background = "152C4B", double CaptionSize = .052, bool ShowCaptions = true,
-    bool ClickRings = false, string CaptionColor = "FFFFFF", bool CaptionBox = true);
+    bool ClickRings = false, string CaptionColor = "FFFFFF", bool CaptionBox = true)
+{
+    public double Aspect {get;init;}
+    public Decoration Decor {get;init;}=new();
+    public CameraStyle Pip {get;init;}=new();
+    public CaptionStyle Caption {get;init;}=new();
+    public Opening Opening {get;init;}=new();
+    public PointerLook Pointer {get;init;}=new();
+    public HintLook Hints {get;init;}=new();
+}
 internal sealed record ExportOptions(FormatKind Format = FormatKind.H264, EncoderKind Encoder = EncoderKind.Automatic,
     int MaxHeight = 0, int FrameRate = 0, int Quality = 18);
 
@@ -18,6 +27,9 @@ internal sealed record ExportOptions(FormatKind Format = FormatKind.H264, Encode
 internal sealed record Cut(double In, double Out, double Speed, double Volume, ClickPoint[] Added,
     Subtitle[] Captions, Marker[] Markers, bool SuppressClicks = false)
 {
+    public double? FreezeAt {get;init;}
+    public SceneStyle? Style {get;init;}
+    public HintBlock[] HintBlocks {get;init;}=[];
     [JsonIgnore] public double Length => (Out - In) / Speed;
     public double ToSource(double local) => Math.Clamp(In + local * Speed, In, Out);
     public double ToLocal(double source) => (source - In) / Speed;
@@ -30,6 +42,8 @@ internal sealed record Cut(double In, double Out, double Speed, double Volume, C
         return this with
         {
             In = begin, Out = end,
+            HintBlocks = HintBlocks.Where(h=>h.Start<end && h.End>begin)
+                .Select(h=>h with { Start=Math.Max(begin,h.Start),End=Math.Min(end,h.End) }).ToArray(),
             Added = Added.Where(p => p.Time >= begin && p.Time < end).ToArray(),
             Captions = Captions.Where(c => c.Start < end && c.End > begin)
                 .Select(c => new Subtitle(Math.Max(begin,c.Start), Math.Min(end,c.End),c.Text)).ToArray(),
@@ -41,7 +55,7 @@ internal sealed record Cut(double In, double Out, double Speed, double Volume, C
 internal sealed record Scene(Footage Source, Cut Edit)
 {
     public static Scene Full(Footage media, Marker[]? marks = null)
-        => new(media, new(0, media.Video.Duration, 1, 1, [], [], marks ?? []));
+        => new(media, new(0, media.Video.Duration, 1, 1, [], [], marks ?? []) { HintBlocks=media.Input?.Groups(media.Video.Duration)??[] });
     public double Length => Edit.Length;
     public Scene Slice(double localIn, double localOut) => this with { Edit = Edit.Slice(localIn, localOut) };
     public ClickPoint[] Clicks()
@@ -59,15 +73,17 @@ internal readonly record struct SpanTime(double Start, double End)
     public double Length => End - Start;
 }
 
-internal sealed record Movie(Scene[] Scenes, Layout View, Mix Sound)
+internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
 {
     public const int MaxScenes = 2000;
     public static Movie From(Footage source) => new([Scene.Full(source)], new(), new());
     public double Length => Scenes.Sum(s => s.Length);
-    public bool HasAudio => Sound.ExtraAudio != null || Scenes.Any(s => s.Source.HasSound);
+    public bool HasAudio => Sound.ExtraAudio != null || SoundItems.Any() || Scenes.Any(s => s.Edit.FreezeAt==null&&s.Source.HasSound);
     public bool HasCamera => View.Overlay != null || Scenes.Any(s => s.Source.Camera != null);
     public IEnumerable<string> Files => Scenes.Select(s => s.Source).Distinct().SelectMany(m => m.Files())
-        .Concat(new[] { View.Overlay, Sound.ExtraAudio }.OfType<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
+        .Concat(new[] { View.Overlay, Sound.ExtraAudio,View.Decor.Picture }.OfType<string>())
+        .Concat(Scenes.Select(s=>s.Edit.Style?.Decor.Picture).OfType<string>())
+        .Concat(Items.Select(e=>e.File).OfType<string>()).Concat(Library.Select(a=>a.Path)).Distinct(StringComparer.OrdinalIgnoreCase);
 
     public double Start(int index) => Scenes.Take(index).Sum(s => s.Length);
     public PlayPosition Locate(double time)
@@ -88,11 +104,14 @@ internal sealed record Movie(Scene[] Scenes, Layout View, Mix Sound)
 
     public Movie Update(int index, Cut edit)
     {
-        if (edit.Length <= 0 || edit.In < 0 || edit.Out > Scenes[index].Source.Video.Duration + 1e-6)
+        if (edit.Length <= 0 || edit.In < 0 || edit.Out > (edit.FreezeAt!=null||Scenes[index].Source.Video.IsPicture?86400:Scenes[index].Source.Video.Duration) + 1e-6)
             throw new InvalidOperationException("片段超出原始素材范围。");
         var copy = (Scene[])Scenes.Clone();
         copy[index] = copy[index] with { Edit = edit };
-        return this with { Scenes = copy };
+        double diff=edit.Length-Scenes[index].Length;
+        if(Math.Abs(diff)<1e-7)return this with {Scenes=copy};
+        double end=Start(index)+Scenes[index].Length;
+        return this with {Scenes=copy,Items=Items.Select(it=>it.Start>=end-1e-6?it.Shift(diff):it).ToArray()};
     }
 
     public Movie Append(params Scene[] scenes) => WithScenes([.. Scenes, .. scenes]);
@@ -115,7 +134,7 @@ internal sealed record Movie(Scene[] Scenes, Layout View, Mix Sound)
             .. Scenes[(loc.Index + 1)..]]);
     }
 
-    public Movie Delete(int index) => WithScenes([.. Scenes[..index], .. Scenes[(index+1)..]]);
+    public Movie Delete(int index) => Remove([new(Start(index),Start(index)+Scenes[index].Length)]);
 
     public Movie Move(int index, int destination)
     {
@@ -126,7 +145,7 @@ internal sealed record Movie(Scene[] Scenes, Layout View, Mix Sound)
         return WithScenes(moved.ToArray());
     }
 
-    public Movie Duplicate(int index) => WithScenes([.. Scenes[..(index+1)], Scenes[index], .. Scenes[(index+1)..]]);
+    public Movie Duplicate(int index) => Insert(Start(index)+Scenes[index].Length,Scenes[index]);
 
     // Input ranges are in the original output clock. Merge overlaps first to avoid applying ripple twice.
     public Movie Remove(IEnumerable<SpanTime> ranges)
@@ -160,7 +179,7 @@ internal sealed record Movie(Scene[] Scenes, Layout View, Mix Sound)
             }
             offset += scene.Length;
         }
-        return WithScenes(result.ToArray());
+        return WithScenes(result.ToArray()) with {Items=Ripple(Items,retained)};
     }
 
     public Subtitle[] Subtitles()

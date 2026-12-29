@@ -37,7 +37,7 @@ public partial class MainWindow
             recorded=[];
         }
         token.ThrowIfCancellationRequested();
-        return new(media,recorded.ToArray());
+        return new(media,recorded.ToArray(),Input:await Task.Run(()=>InputTrack.Read(path),token));
     }
 
     internal async Task LoadVideoAsync(string path)

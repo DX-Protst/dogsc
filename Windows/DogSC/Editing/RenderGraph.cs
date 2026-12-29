@@ -16,6 +16,7 @@ internal sealed class RenderGraph
     private readonly Cut cut;
     private readonly string folder;
     private readonly CancellationToken token;
+    internal bool Composed {get;private set;}
     private int inputCount;
     private int sourceInput = -1;
     private string Id => part.Index.ToString("D4",CultureInfo.InvariantCulture);
@@ -36,9 +37,17 @@ internal sealed class RenderGraph
         bool video = options.Format != FormatKind.Audio;
         bool audio = movie.HasAudio && !movie.Sound.Mute;
         if (!audio && !video) throw new InvalidOperationException("当前工程没有可导出的声音，或已打开全片静音。");
-        if (video || (!scene.Source.HasSeparateAudio && scene.Source.Video.HasAudio && audio))
+        Composed=video&&FrameComposer.Required(movie,part.Index);
+        if(Composed)
+        {
+            inputs.AddRange(["-f","rawvideo","-pixel_format","bgra","-video_size",$"{plan.Width}x{plan.Height}",
+                "-framerate",Number(plan.Fps),"-i","pipe:0"]);
+            filters.Add("[0:v:0]format=yuv420p[video]");
+            inputCount++;
+        }
+        if ((video&&!Composed) || (!scene.Source.HasSeparateAudio && scene.Source.Video.HasAudio && audio&&cut.FreezeAt==null))
             sourceInput = Input(scene.Source.Video.Path,cut.In,cut.Out-cut.In);
-        if (video) BuildVideo();
+        if (video&&!Composed) BuildVideo();
         if (audio) BuildAudio();
         // A silent part of an audio-only timeline still needs the same exact number of samples.
         var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error", "-n", "-stats_period", "0.2" };
@@ -71,7 +80,7 @@ internal sealed class RenderGraph
 
     private void BuildVideo()
     {
-        var view = movie.View;
+        var view = movie.DisplayAt(part.Index);
         var clip = scene.Source.Video;
         string stream = $"[{sourceInput}:v:0]crop={clip.Width}:{clip.Height}:0:0,setpts=(PTS-STARTPTS)/{Number(cut.Speed)}," +
             $"tpad=stop_mode=clone:stop_duration=0.25,fps={part.Fps}:start_time=0,trim=end_frame={part.Frames},setsar=1";
@@ -154,9 +163,9 @@ internal sealed class RenderGraph
         }
 
         var src = scene.Source;
-        if (src.SystemAudio != null) Add(src.SystemAudio,cut.In,cut.Speed,mix.SystemVolume*cut.Volume);
-        if (src.Microphone != null) Add(src.Microphone,cut.In-mix.MicDelay,cut.Speed,mix.MicVolume*cut.Volume);
-        if (!src.HasSeparateAudio && src.Video.HasAudio)
+        if (cut.FreezeAt==null&&src.SystemAudio != null) Add(src.SystemAudio,cut.In,cut.Speed,mix.SystemVolume*cut.Volume);
+        if (cut.FreezeAt==null&&src.Microphone != null) Add(src.Microphone,cut.In-mix.MicDelay,cut.Speed,mix.MicVolume*cut.Volume);
+        if (cut.FreezeAt==null&&!src.HasSeparateAudio && src.Video.HasAudio)
             Add(src.Video.Path,cut.In,cut.Speed,mix.SystemVolume*cut.Volume,sourceInput);
         if (mix.ExtraAudio != null) Add(mix.ExtraAudio,part.Offset-mix.ExtraStart,1,mix.ExtraVolume);
 

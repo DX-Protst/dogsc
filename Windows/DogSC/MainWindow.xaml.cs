@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        FontFamily=Sky.Family;
         var screen = SystemParameters.WorkArea;
         Width = Math.Min(Width,screen.Width);
         Height = Math.Min(Height,screen.Height);
@@ -198,6 +199,8 @@ public partial class MainWindow : Window
         string licenses="";
         using var notice=typeof(App).Assembly.GetManifestResourceStream("DogSC.NOTICES");
         if (notice!=null) {using var sr=new StreamReader(notice); licenses=sr.ReadToEnd();}
+        using var fontNotice=typeof(App).Assembly.GetManifestResourceStream("DogSC.FontNotice");
+        if(fontNotice!=null){using var sr=new StreamReader(fontNotice);licenses=sr.ReadToEnd()+"\n\n"+licenses;}
         about.Content=new ScrollViewer { Content=new TextBlock
         {
             Margin=new Thickness(21),TextWrapping=TextWrapping.Wrap,FontSize=13,LineHeight=22,

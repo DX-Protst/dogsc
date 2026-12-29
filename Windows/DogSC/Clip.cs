@@ -4,6 +4,12 @@ namespace DogSC.Windows;
 
 internal sealed record Clip(string Path, int Width, int Height, double Duration, int Fps, bool HasAudio)
 {
+    public bool IsPicture=>Picture(Path);
+    public static bool Picture(string path)=>System.IO.Path.GetExtension(path).ToLowerInvariant()
+        is ".png" or ".bmp" or ".jpg" or ".jpeg" or ".webp" or ".gif";
+    public static bool Audio(string path)=>System.IO.Path.GetExtension(path).ToLowerInvariant()
+        is ".wav" or ".m4a" or ".aac" or ".mp3" or ".flac" or ".ogg" or ".wma" or ".opus";
+    public static bool Html(string path)=>System.IO.Path.GetExtension(path).ToLowerInvariant() is ".html" or ".htm";
     public static string Sidecar(string path) => System.IO.Path.ChangeExtension(path, ".dogsc.json");
 
     public static async Task SaveClicksAsync(string path, IReadOnlyList<ClickPoint> clicks)

@@ -10,10 +10,14 @@
     <Product>DogSC for Windows</Product>
     <Description>DogSC · Windows 录屏与剪辑</Description>
     <Version>0.2.0-beta.1</Version>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <Resource Include="DogSC.ico" />
+    <Resource Include="../../Resources/Fonts/*.otf" Link="Fonts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Resources/Fonts/LICENSE.txt" LogicalName="DogSC.FontNotice" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <EmbeddedResource Include="../../LICENSE" LogicalName="DogSC.LICENSE" />
     <EmbeddedResource Include="../THIRD-PARTY-NOTICES.txt" LogicalName="DogSC.NOTICES" />

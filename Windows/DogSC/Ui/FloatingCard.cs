@@ -21,7 +21,7 @@ internal class FloatingCard : Window
         ResizeMode=ResizeMode.NoResize;
         ShowInTaskbar=false;
         Topmost=true;
-        FontFamily=new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI");
+        FontFamily=Sky.Family;
         FontSize=13;
         this.Tone("Ink");
         SizeToContent=double.IsNaN(height)?SizeToContent.Height:SizeToContent.Manual;

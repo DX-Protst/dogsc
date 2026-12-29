@@ -163,7 +163,7 @@ internal sealed class CameraStudio:Window
         Title="相机 · DogSC"; Width=Math.Min(940,SystemParameters.WorkArea.Width);
         Height=Math.Min(700,SystemParameters.WorkArea.Height);
         MinWidth=650;MinHeight=440;WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        this.Paint("Sheet");this.Tone("Ink");FontFamily=new("Segoe UI, Microsoft YaHei UI");
+        this.Paint("Sheet");this.Tone("Ink");FontFamily=Sky.Family;
         var body=new DockPanel();
         Content=body;
         var row=Sky.Pair(Sky.Row(new Symbol("camera",18),Sky.Label("相机",15,"Ink",true).Space(7,0,18),source),

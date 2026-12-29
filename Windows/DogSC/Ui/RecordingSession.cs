@@ -279,7 +279,8 @@ public partial class MainWindow
     }
 
     private Movie SessionMovie() => new(sessionTakes.Select(t=>Scene.Full(t.Media,t.Markers)).ToArray(),
-        new(Zoom:liveRequest?.TrackClicks==false?1:1.6,Mirror:Prefs.Mirror, ClickRings:Prefs.ShowPointer && Prefs.CollectPointer),new());
+        new(Zoom:liveRequest?.TrackClicks==false?1:1.6,Mirror:Prefs.Mirror, ClickRings:Prefs.ShowPointer && Prefs.CollectPointer)
+        {Pointer=new(Visible:Prefs.ShowPointer)},new());
 
     internal ReviewWindow? LastReview=>review;
     private void ShowReview(Movie result,string file)

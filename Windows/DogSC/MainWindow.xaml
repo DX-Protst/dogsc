@@ -92,6 +92,7 @@
                                     <TextBlock.Effect><DropShadowEffect BlurRadius="3" ShadowDepth="1" Opacity=".95"/></TextBlock.Effect>
                                 </TextBlock>
                             </Border>
+                            <Image x:Name="Composed" Stretch="Fill" IsHitTestVisible="False" Visibility="Collapsed"/>
                             <Border x:Name="LoadingFrame" Background="#D3131C31" Visibility="Collapsed" IsHitTestVisible="False">
                                 <TextBlock x:Name="LoadingMessage" Text="正在加载画面…" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="30"/>
                             </Border>

@@ -29,6 +29,8 @@ public sealed class ZoomPlan
 
     /// <summary>Number of zooms. A continuous zoom can contain several pans.</summary>
     public int Count => shots.Length;
+    internal IEnumerable<(double Start,double End,double X,double Y,double Release)> Ranges() =>
+        shots.Select(s=>(s.Start,s.End,s.Regions[0].X,s.Regions[0].Y,s.End-s.HoldEnd));
 
     public static ZoomPlan Create(IReadOnlyList<ClickPoint> clicks, double duration, double maxScale = 1.6)
     {
@@ -134,7 +136,7 @@ public sealed class ZoomPlan
     }
 
     // ZoomInterpolator.springProgress with the default MotionStyle parameters.
-    private static double Spring(double t)
+    internal static double Spring(double t)
     {
         if (t <= 0 || t >= 1) return Math.Clamp(t, 0, 1);
         const double mass = 2.4, stiffness = 210, damping = 42, duration = 0.72;

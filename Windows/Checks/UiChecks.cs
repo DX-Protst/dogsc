@@ -166,6 +166,27 @@ internal static class UiChecks
         export.Show();
         SaveLayout(export,Path.Combine(output,"export.png"));
         export.Close();
+        var composite=CompositionTests.Decorate(await MediaTools.Find().ProbeAsync(file),projectSource.Media.Camera).Freeze(2.65,.42);
+        string composedPath=Path.Combine(folder,"画面.dogscwin");
+        await ProjectFile.SaveAsync(composite,composedPath);
+        await editor.LoadVideoAsync(composedPath);
+        await WaitFor(()=>editor.Transport.IsEnabled,"composite ready");
+        int exact=editor.ExactFrameCount;
+        editor.Seek(25/30d);
+        await WaitFor(()=>editor.ExactFrameCount>exact,"paused frame exact");
+        Check(editor.Composed.Visibility==Visibility.Visible&&editor.Composed.Source!=null,"composite preview missing");
+        SaveLayout(editor,Path.Combine(output,"composite.png"));
+        var rendered=(BitmapSource)editor.Composed.Source!;
+        var pixels=new byte[rendered.PixelWidth*rendered.PixelHeight*4];
+        rendered.CopyPixels(pixels,rendered.PixelWidth*4,0);
+        int colorful=0;
+        for(int i=0;i<pixels.Length;i+=4)if(pixels[i+1]>165&&pixels[i+2]<100)colorful++;
+        Check(colorful>pixels.Length/150,"missing content in preview");
+        editor.Seek(2.5);
+        Click(editor.PlayButton);await Task.Delay(1150);Click(editor.PlayButton);
+        Check(!editor.VirtualFrame&&editor.Player.Position.TotalSeconds>2.7,"play through freeze");
+        await editor.LoadVideoAsync(project);
+        await WaitFor(()=>editor.Transport.IsEnabled,"editor reload");
         editor.Width=920;
         editor.Height=630;
         await Task.Delay(120);
@@ -188,6 +209,8 @@ internal static class UiChecks
     }
     private static async Task CheckShell(MainWindow editor,string output)
     {
+        Check(new Typeface(Sky.Family,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal).TryGetGlyphTypeface(out var font)
+            &&font.FamilyNames.Values.Any(s=>s.Contains("PuHuiTi")),"packaged UI font");
         foreach(var (name,ink) in InkPaths.Icons)
         {
             foreach(string path in new[]{ink.Face,ink.Accent,ink.Outline})

@@ -23,6 +23,7 @@ internal sealed class CaptureRun : IAsyncDisposable
 
     public string Engine { get; private set; } = "";
     public TimeSpan Elapsed => video?.Elapsed ?? TimeSpan.Zero;
+    public HintState HintState=>video?.HintState??HintState.Off;
     public float SystemLevel => system?.Peak ?? 0;
     public float MicrophoneLevel => mic?.Peak ?? 0;
     public bool Interrupted => video?.HasExited == true || camera?.HasExited == true ||
@@ -138,7 +139,7 @@ internal sealed class CaptureRun : IAsyncDisposable
         try
         {
             take = await files.FinalizeAsync(tools, clocks, screenTask.IsCompletedSuccessfully ? screenTask.Result : [],
-                markers, CancellationToken.None).ConfigureAwait(false);
+                markers, CancellationToken.None,track:video.Track).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

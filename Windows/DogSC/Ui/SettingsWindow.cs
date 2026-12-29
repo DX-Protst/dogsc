@@ -31,7 +31,7 @@ internal sealed class SettingsWindow : Window
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         WindowStyle=WindowStyle.None;ShowInTaskbar=false;
         WindowChrome.SetWindowChrome(this,new WindowChrome{CaptionHeight=0,CornerRadius=new(15),GlassFrameThickness=new(0),ResizeBorderThickness=new(5)});
-        FontFamily=new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI");
+        FontFamily=Sky.Family;
         FontSize=13;this.Paint("Tools");this.Tone("Ink");
         Content=layout;
         back=Sky.Icon("chevronLeft","返回",()=>Page(0),16,25);

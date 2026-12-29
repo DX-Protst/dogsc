@@ -22,6 +22,8 @@ internal static class Sky
         ("Rule",0xE5E5E6,0x303236), ("Wash",0xE8EFF9,0x243448), ("Well",0xF3F3F4,0x242628),
         ("Hot",0xECECED,0x323337), ("Rail",0xD9DADC,0x46484D)
     ];
+    internal static readonly FontFamily Family=new(new Uri("pack://application:,,,/DogSC.Windows;component/"),
+        "./Fonts/#Alibaba PuHuiTi 3.0, Microsoft YaHei UI, Segoe UI");
     internal static bool Dark {get;private set;}
     internal static bool Reduce {get;set;}
     internal static bool Motion => !Reduce && SystemParameters.ClientAreaAnimation;

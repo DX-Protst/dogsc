@@ -34,6 +34,17 @@ internal sealed partial class MediaTools
     {
         path = Path.GetFullPath(path);
         if (!File.Exists(path)) throw new FileNotFoundException("找不到视频文件。", path);
+        if(Clip.Picture(path))
+        {
+            using var codec=SkiaSharp.SKCodec.Create(path)??throw new InvalidDataException("无法解码图片。");
+            var size=codec.Info;
+            bool swap=codec.EncodedOrigin is SkiaSharp.SKEncodedOrigin.LeftBottom or SkiaSharp.SKEncodedOrigin.LeftTop or
+                SkiaSharp.SKEncodedOrigin.RightTop or SkiaSharp.SKEncodedOrigin.RightBottom;
+            if(size.Width<2||size.Height<2||(long)size.Width*size.Height>64_000_000)
+                throw new InvalidDataException("图片尺寸无效，支持 6400 万像素以内的图片。");
+            double k=Math.Min(1,4096d/Math.Max(size.Width,size.Height));
+            return new(path,RenderPlan.Even((swap?size.Height:size.Width)*k),RenderPlan.Even((swap?size.Width:size.Height)*k),5,30,false);
+        }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var json = new StringBuilder();
         await RunAsync(ffprobe, ["-v", "error", "-protocol_whitelist", "file", "-show_entries",
@@ -60,10 +71,10 @@ internal sealed partial class MediaTools
     }
 
     internal static async Task RunAsync(string program, string[] args, Action<string> read, CancellationToken token,
-        string? work = null, Action<string>? onError = null)
+        string? work = null, Action<string>? onError = null,Func<Stream,CancellationToken,Task>? feed=null)
     {
         var start = new ProcessStartInfo(program) {
-            RedirectStandardOutput = true, RedirectStandardError = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = feed!=null,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = work ?? Path.GetTempPath(), UseShellExecute = false, CreateNoWindow = true
         };
@@ -85,10 +96,23 @@ internal sealed partial class MediaTools
             }
             return tail.ToString();
         }
+        async Task FeedAsync()
+        {
+            if(feed==null)return;
+            try {await feed(process.StandardInput.BaseStream,token).ConfigureAwait(false);}
+            finally
+            {
+                try {process.StandardInput.Close();}catch(IOException){}
+            }
+        }
         var error = CollectErrorAsync();
+        var input=FeedAsync();
         while (await process.StandardOutput.ReadLineAsync() is { } line) read(line);
         await process.WaitForExitAsync();
         var detail = (await error).Trim();
+        try {await input.ConfigureAwait(false);}
+        catch(IOException) when(process.ExitCode!=0 && detail.Length!=0) {}
+        catch(Exception) when(token.IsCancellationRequested){token.ThrowIfCancellationRequested();throw;}
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0)
             throw new InvalidOperationException(detail.Length == 0 ? $"媒体处理失败 ({process.ExitCode})" :

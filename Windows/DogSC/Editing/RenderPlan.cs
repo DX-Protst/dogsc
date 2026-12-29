@@ -20,8 +20,7 @@ internal sealed record RenderPlan(int Width, int Height, int Fps, RenderPart[] P
         int fps = options.FrameRate == 0 ? first.Fps : options.FrameRate;
         if (fps is not (30 or 60) || options.Quality is < 10 or > 32 || options.MaxHeight is < 0 or > 4320)
             throw new ArgumentOutOfRangeException(nameof(options));
-        double scale = options.MaxHeight == 0 ? 1 : Math.Min(1, options.MaxHeight/(double)first.Height);
-        int width = Even(first.Width * scale), height = Even(first.Height * scale);
+        var (width,height)=Canvas(movie,options.MaxHeight);
         var parts = new List<RenderPart>();
         double total = 0;
         long frames = 0;
@@ -36,6 +35,16 @@ internal sealed record RenderPlan(int Width, int Height, int Fps, RenderPart[] P
         return new(width,height,fps,parts.ToArray(),frames);
     }
 
+    public static (int Width,int Height) Canvas(Movie movie,int maxHeight=0)
+    {
+        var first=movie.Scenes[0].Source.Video;
+        double aspect=movie.View.Aspect>0 ? movie.View.Aspect : (double)first.Width/first.Height;
+        // Keep the recording's short edge for portrait projects.
+        double h=movie.View.Aspect==0?first.Height:Math.Min(first.Width,first.Height)/Math.Min(1,aspect);
+        double max=maxHeight==0?h:Math.Min(h,maxHeight/Math.Min(1,aspect));
+        h=Math.Min(max,8192/Math.Max(1,aspect));
+        return (Even(h*aspect),Even(h));
+    }
     public static int Even(double number) => Math.Max(2, 2*(int)Math.Round(number*.5));
 }
 

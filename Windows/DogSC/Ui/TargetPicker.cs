@@ -46,7 +46,7 @@ internal sealed class TargetPicker : Window
         Title="DogSC · 选择录制范围";
         WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
         Background=Brushes.Transparent;Topmost=true;ShowInTaskbar=false;WindowStartupLocation=WindowStartupLocation.Manual;
-        FontFamily=new FontFamily("Segoe UI Variable, Microsoft YaHei UI");FontSize=13;this.Tone("Ink");
+        FontFamily=Sky.Family;FontSize=13;this.Tone("Ink");
         Content=canvas;
         canvas.Children.Add(shade);canvas.Children.Add(frame);canvas.Children.Add(grips);canvas.Children.Add(controls);
         controls.Paint("Tools");

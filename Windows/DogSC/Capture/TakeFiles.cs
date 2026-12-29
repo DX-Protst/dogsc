@@ -68,7 +68,7 @@ internal sealed class TakeFiles
     }
 
     public async Task<RecordedTake> FinalizeAsync(MediaTools tools, TakeClocks clocks, IReadOnlyList<ClickPoint> clicks,
-        IReadOnlyList<Marker> marks, CancellationToken ct, bool recovering = false)
+        IReadOnlyList<Marker> marks, CancellationToken ct, bool recovering = false,InputTrack? track=null)
     {
         var notes = new List<string>();
         var main = await tools.ProbeAsync(File.Exists(Original) ? Original : RawVideo).ConfigureAwait(false);
@@ -76,6 +76,14 @@ internal sealed class TakeFiles
         {
             try { await Clip.SaveClicksAsync(Original, clicks).ConfigureAwait(false); }
             catch (IOException e) { notes.Add("点击文件未写入。" + e.Message); }
+        }
+
+        if(recovering)track=InputTrack.Read(Original);
+        else if(track!=null)
+        {
+            try{await track.SaveAsync(Original,ct).ConfigureAwait(false);}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException)
+            { notes.Add("无法单独写入输入轨，已随工程保留。"+e.Message); }
         }
 
         async Task<string?> AudioAsync(string wav, string m4a, double? offset, string label)
@@ -121,7 +129,7 @@ internal sealed class TakeFiles
             TryDelete(ResumeFile);
         }
         var source = new Footage(video, clicks.Where(c => c.Time < video.Duration).ToArray(),
-            system, mic, camera, clocks.CameraStart ?? 0);
+            system, mic, camera, clocks.CameraStart ?? 0,track);
         return new(source, marks.Where(m => m.Time < video.Duration).ToArray(),
             notes.Count == 0 ? null : string.Join("\n", notes));
     }

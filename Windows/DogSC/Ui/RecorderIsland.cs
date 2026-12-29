@@ -15,6 +15,7 @@ internal sealed partial class RecorderIsland : FloatingCard
     private readonly Grid layout = new();
     private readonly Grid modes = new(){Width=54,Height=34,ClipToBounds=true};
     private readonly Button source, mic, camera, speaker, more, take;
+    private HintState lastHint=HintState.Off;
     private readonly Button timerButton,liveMic,note,pause,tools,stop,keyStatus;
     private readonly TextBlock elapsed=Sky.Label("00:00",16,"Ink",true);
     private readonly Border lamp=new(){Width=16,Height=16,CornerRadius=new CornerRadius(8)};
@@ -285,6 +286,22 @@ internal sealed partial class RecorderIsland : FloatingCard
         {
             paused=isPaused;busy=saving;
             Reflow(false);
+        }
+        var hintState=run?.HintState??HintState.Off;
+        if(hintState!=lastHint)
+        {
+            lastHint=hintState;
+            bool shield=hintState is HintState.Protected or HintState.Unknown;
+            keyStatus.Content=new Symbol(shield?"shield":"keyboard",15,hintState==HintState.Active?"Accent":shield?"Mark":"Ink");
+            keyStatus.IsHitTestVisible=true;
+            keyStatus.ToolTip=hintState switch
+            {
+                HintState.Protected=>"密码输入框，已暂停操作提示",
+                HintState.Unknown=>"无法确认输入区域，不记录提示",
+                HintState.Active=>"正在记录操作提示，不保留正文",
+                HintState.Ready=>"已打开操作提示，不保留正文",
+                _=>"操作提示已暂停"
+            };
         }
         lamp.Opacity=paused?.25:Math.Max(.55,Math.Sqrt(run?.MicrophoneLevel??0));
         liveMic.ToolTip=hasMic?$"麦克风   {Math.Sqrt(run?.MicrophoneLevel??0):P0}   点按静音":"打开麦克风";

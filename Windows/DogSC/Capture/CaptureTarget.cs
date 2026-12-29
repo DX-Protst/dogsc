@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace DogSC.Windows;
 
 internal sealed record CaptureTarget(Rectangle Bounds, nint Window = 0, string? Camera = null, bool Cursor = true,
-    uint ProcessId = 0, int MaxHeight = 0, int Quality = 18, int CameraHeight = 0, bool MirrorCamera = false, double Beauty = 0)
+    uint ProcessId = 0, int MaxHeight = 0, int Quality = 18, int CameraHeight = 0, bool MirrorCamera = false, double Beauty = 0, bool Keyboard=false)
 {
     public Size OutputSize()
     {
@@ -31,6 +31,16 @@ internal sealed record CaptureTarget(Rectangle Bounds, nint Window = 0, string? 
         if ((ProcessId != 0 && current != ProcessId) || IsIconic(Window) ||
             !GetClientRect(Window, out var rect) || !ClientToScreen(Window, out var p)) return Rectangle.Empty;
         return new(p.X, p.Y, rect.Right & ~1, rect.Bottom & ~1);
+    }
+
+    public bool OwnsFocus(nint hwnd)
+    {
+        if(hwnd==0 || IsCamera || IsIconic(hwnd) || !IsWindowVisible(hwnd))return false;
+        GetWindowThreadProcessId(hwnd,out var pid);
+        if(pid==0||pid==Environment.ProcessId)return false;
+        if(IsWindow)return hwnd==Window && (ProcessId==0||ProcessId==pid);
+        if(!GetClientRect(hwnd,out var rect)||!ClientToScreen(hwnd,out var p))return false;
+        return Bounds.IntersectsWith(new Rectangle(p.X,p.Y,rect.Right,rect.Bottom));
     }
 
     public bool ContainsClick(int x, int y)

@@ -23,6 +23,11 @@ public sealed class ScreenRecording : IAsyncDisposable
     private readonly TaskCompletionSource<TimeSpan> firstFrame =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly List<ClickPoint> clicks = new();
+    private readonly List<PointerFrame> trace = [];
+    private EditingHints? hints;
+    private Task hintMonitor=Task.CompletedTask;
+    internal HintState HintState=>hints?.State??HintState.Off;
+    internal InputTrack? Track{get;private set;}
     private readonly object gate = new();
     private Task exited = Task.CompletedTask;
     private Task polling = Task.CompletedTask;
@@ -175,6 +180,11 @@ public sealed class ScreenRecording : IAsyncDisposable
             recording.initialDuration = TimeSpan.FromSeconds(Math.Max(0, MediaClock.Now - recording.Origin));
             recording.clock.Start();
             if (trackClicks && !target.IsCamera) recording.polling = recording.PollAsync(target);
+            if(target.Keyboard&&!target.IsCamera)
+            {
+                recording.hints=new EditingHints(target,()=>recording.Elapsed.TotalSeconds);
+                recording.hintMonitor=recording.hints.ObserveAsync(recording.stop.Token);
+            }
             return recording;
         }
         catch
@@ -203,18 +213,33 @@ public sealed class ScreenRecording : IAsyncDisposable
         try
         {
             // Keep even long, automated recordings within the sidecar reader's 16 MiB budget.
-            while (clicks.Count < 100_000 && await timer.WaitForNextTickAsync(stop.Token).ConfigureAwait(false) && !HasExited)
+            while (await timer.WaitForNextTickAsync(stop.Token).ConfigureAwait(false) && !HasExited)
             {
                 int current = Buttons();
                 bool pressed = (current & ~previous) != 0;
                 previous = current;
-                if (!pressed || !GetCursorPos(out var point) || !target.ContainsClick(point.X, point.Y)) continue;
-                var bounds = target.CurrentBounds();
-                if (bounds.Width < 2 || bounds.Height < 2) continue;
-                // Windows physical coordinates already use PointerCoordinateMapper's top-left origin.
-                double u = (point.X - bounds.X) / (double)bounds.Width, v = (point.Y - bounds.Y) / (double)bounds.Height;
-                if (u is >= 0 and < 1 && v is >= 0 and < 1)
-                    clicks.Add(new ClickPoint(Elapsed.TotalSeconds, u, v));
+                double time=Elapsed.TotalSeconds;
+                if (!GetCursorPos(out var point))continue;
+                var bounds=target.CurrentBounds();
+                bool inside=bounds.Contains(point.X,point.Y);
+                bool belongs=inside && target.ContainsClick(point.X,point.Y);
+                if (!inside || !belongs && target.IsWindow)
+                {
+                    if(trace.Count>0&&trace[^1].Role!=PointerRole.Hidden&&trace.Count<InputTrack.MaxPointer)
+                        trace.Add(trace[^1] with {Time=time,Role=PointerRole.Hidden,Down=false,Click=false});
+                    continue;
+                }
+                double u=(point.X-bounds.X)/(double)bounds.Width,v=(point.Y-bounds.Y)/(double)bounds.Height;
+                bool clicked=pressed&&belongs;
+                if(clicked&&clicks.Count<100_000)clicks.Add(new ClickPoint(time,u,v));
+                if(trace.Count>=InputTrack.MaxPointer)continue;
+                var sample=new PointerFrame(time,u,v,CursorRole(),current!=0,clicked);
+                var last=trace.Count>0?trace[^1]:default;
+                if(!clicked && trace.Count>0 && last.X==u&&last.Y==v&&last.Role==sample.Role&&last.Down==sample.Down)continue;
+                // End a stationary hold immediately before movement so sparse samples never drift.
+                if(trace.Count>0&&time-last.Time>.075 && !last.Down && trace.Count<InputTrack.MaxPointer-1)
+                    trace.Add(last with{Time=time-.012,Click=false});
+                trace.Add(sample);
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
@@ -232,6 +257,9 @@ public sealed class ScreenRecording : IAsyncDisposable
             stop.Cancel();
             clock.Stop();
             await polling.ConfigureAwait(false);
+            var beats=hints?.Finish()??[];
+            if(trace.Count>0||beats.Length>0)Track=new(trace.ToArray(),beats);
+            if(!hintMonitor.IsCompleted)await Task.WhenAny(hintMonitor,Task.Delay(100)).ConfigureAwait(false);
             bool unexpected = encoder.HasExited;
             if (windowPump!=null)
             {
@@ -300,6 +328,23 @@ public sealed class ScreenRecording : IAsyncDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct Point { public int X, Y; }
 
+    private static readonly (nint Handle,PointerRole Role)[] Cursors=
+    [
+        (LoadCursorW(0,32649),PointerRole.Hand),(LoadCursorW(0,32513),PointerRole.IBeam),
+        (LoadCursorW(0,32515),PointerRole.Cross),(LoadCursorW(0,32648),PointerRole.No),(LoadCursorW(0,32646),PointerRole.Move)
+    ];
+    private static PointerRole CursorRole()
+    {
+        var info=new CursorInfo{Size=Marshal.SizeOf<CursorInfo>()};
+        if(!GetCursorInfo(ref info))return PointerRole.Arrow;
+        if((info.Flags&1)==0)return PointerRole.Hidden;
+        foreach(var (handle,role) in Cursors)if(info.Cursor==handle)return role;
+        return PointerRole.Arrow;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CursorInfo { public int Size,Flags;public nint Cursor;public Point Position; }
+    [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CursorInfo info);
+    [DllImport("user32.dll")] private static extern nint LoadCursorW(nint module,int id);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int button);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
     [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
