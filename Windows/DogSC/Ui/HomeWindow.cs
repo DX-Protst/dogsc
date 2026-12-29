@@ -99,6 +99,12 @@ internal sealed class HomeWindow:FloatingCard
             return b;
         }
         menu.Children.Add(Choice("打开录制条","record","↵",host.ShowRecorder,true));
+        if(host.HasDrafts)
+        {
+            var drafts=Sky.Button("恢复未保存的剪辑",()=>{},"Soft","clock");
+            drafts.Click+=(_,_)=>host.RecoveryMenu(drafts);
+            menu.Children.Add(drafts.Space(0,9));
+        }
         if(last!=null)
         {
             menu.Children.Add(Choice("继续剪辑","editorLayout",System.IO.Path.GetFileNameWithoutExtension(last),host.ResumeOrOpen).Space(0,10));

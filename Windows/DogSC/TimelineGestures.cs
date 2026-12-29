@@ -115,6 +115,13 @@ public sealed partial class TimelineView
         else if(Tool==TimelineTool.Hand)drag=Drag.Pan;
         else if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
         {
+            if(originPart?.Pick.Kind==SelectKind.Scene&&selection.Kind==SelectKind.Scene&&
+                selection.Index>=0&&selection.Index<film.Scenes.Length)
+            {
+                var span=new ExportScope(Math.Min(selection.Index,originPart.Pick.Index),
+                    Math.Max(selection.Index,originPart.Pick.Index)).Times(film);
+                SetSelection(span);SeekRequested?.Invoke(span.Start);return;
+            }
             drag=Drag.Range;initial=Snap(initial);SetSelection(new(initial,initial));
         }
         else if(press.Y<Ruler)

@@ -117,6 +117,8 @@ internal sealed class SceneCamera
         float bar=Math.Min(unit*(float)(device?decor.Bezel:decor.Toolbar),Math.Min(maxH/(top+bottom+1),maxW/(rim*2+1))*.8f);
         top*=bar;bottom*=bar;rim*=bar;
         float w=maxW-rim*2,h=maxH-top-bottom;
+        if(decor.Frame is Mockup.Mac or Mockup.Windows or Mockup.Browser)
+            h=Math.Min(maxH,height-top);
         float sourceW=(float)(clip.Width*crop.W),sourceH=(float)(clip.Height*crop.H);
         if(decor.Orientation!=0&&decor.Frame is Mockup.Phone or Mockup.Tablet)
         {

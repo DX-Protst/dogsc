@@ -143,6 +143,7 @@ public partial class MainWindow
     private void StartPlayback()
     {
         frameRequest?.Cancel();StopSkim();CloseAssetPreview();
+        preparation.Interrupt();
         playing=true;
         UpdatePlayButton();
         virtualStart=MediaClock.Now-cursor.Local/viewRate;
@@ -310,6 +311,7 @@ public partial class MainWindow
         double fit=Math.Min(Stage.ActualWidth/first.Width,Stage.ActualHeight/first.Height);
         previewWidth=MovieCanvas.Width=first.Width*fit;
         previewHeight=MovieCanvas.Height=first.Height*fit;
+        MovieCanvas.Clip=previewOnly?null:new System.Windows.Media.RectangleGeometry(new Rect(0,0,previewWidth,previewHeight),9,9);
         MovieCanvas.Background=Hex(view.Background);
         double imageFit=Math.Min(previewWidth/clip.Width,previewHeight/clip.Height)*(1-2*view.Inset);
         Viewport.Width=Player.Width=clip.Width*imageFit;

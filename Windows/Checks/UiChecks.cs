@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Forms = System.Windows.Forms;
@@ -99,6 +100,11 @@ internal static class UiChecks
             File.Exists(editor.ActiveProjectPath),editor.Status.Text);
         var movie=await ProjectFile.OpenAsync(editor.ActiveProjectPath!,MediaTools.Find());
         Check(movie.Scenes.Length==2 && movie.Markers().Count()==1,"automatic session project");
+        string manifest=editor.ActiveProjectPath!,directory=Path.GetDirectoryName(manifest)!;
+        Check(RecordingTrash.Target(manifest,movie,editor.Prefs)==directory,"own recording folder");
+        Check(RecordingTrash.Target(manifest,movie,new Preferences())==manifest,"foreign project never owns folder");
+        await File.WriteAllTextAsync(Path.Combine(directory,"unrelated.txt"),"belongs to user");
+        Check(RecordingTrash.Target(manifest,movie,editor.Prefs)==manifest,"do not remove unrelated files");
         for(int i=0;i<2;i++)
         {
             var frames=await FF("-i",movie.Scenes[i].Source.Video.Path,"-vf","scale=1:1","-pix_fmt","rgb24","-f","rawvideo","pipe:1");
@@ -143,6 +149,33 @@ internal static class UiChecks
         Click(editor.RedoButton);
         Check(editor.Document.Scenes.Length==2,"redo");
         Click(editor.UndoButton);
+        Check(ShortcutMap.Match(editor.Prefs,new(Key.F))==EditCommand.Fit&&
+            ShortcutMap.Match(editor.Prefs,new(Key.F,ModifierKeys.Control|ModifierKeys.Shift))==EditCommand.Focus&&
+            ShortcutMap.Match(editor.Prefs,new(Key.X,ModifierKeys.Alt))==EditCommand.ExportSelection,"editor map");
+        Check(ShortcutMap.Assign(editor.Prefs,EditCommand.Split,new(Key.A))?.Contains("选择")==true&&
+            ShortcutMap.Assign(editor.Prefs,EditCommand.Split,new(Key.O,ModifierKeys.Control))!=null&&
+            ShortcutMap.Get(editor.Prefs,EditCommand.Split)==new Shortcut(Key.S),"hotkey conflicts");
+        Check(ShortcutMap.Assign(editor.Prefs,EditCommand.Split,new(Key.J))==null&&ShortcutMap.Match(editor.Prefs,new(Key.J))==EditCommand.Split&&
+            ShortcutMap.Match(editor.Prefs,new(Key.S))==null,"custom hotkey");
+        editor.Prefs.KeysForEdit.Clear();
+        var keys=new SettingsWindow(editor,3){Left=-20000,Top=-20000,ShowActivated=false,WindowStartupLocation=WindowStartupLocation.Manual};
+        keys.Show();await Task.Delay(240);SaveLayout(keys,Path.Combine(output,"shortcuts.png"),2);keys.Close();
+        var both=editor.Document.Split(1.5).Add(new(ElementKind.Title,2,3,UnitRect.Full));
+        editor.Apply(both,.1,"test");
+        editor.PickObject(new(SelectKind.Scene,1),2);
+        editor.ExecuteEditor(EditCommand.Copy);
+        editor.PickObject(new(SelectKind.Scene,0),.4);
+        editor.ToggleTrackLock(Lane.Title);
+        editor.ExecuteEditor(EditCommand.Cut);
+        Check(editor.Document.Scenes.Length==2&&editor.Rail.FocusedPick==new Pick(SelectKind.Scene,0)&&
+            editor.Status.Text.Contains("锁定"),"reject linked edit without changing selection");
+        editor.ToggleTrackLock(Lane.Title);
+        editor.Seek(0);
+        editor.ExecuteEditor(EditCommand.Paste);
+        Check(editor.Document.Length==8.5&&editor.Document.Scenes[0].Edit.In==1.5,"rejected cut keeps prior clipboard");
+        Click(editor.UndoButton);Click(editor.UndoButton);
+        Check(editor.Document.Scenes.Length==1&&editor.Document.Length==5&&editor.Document.Items.Length==0,"undo ignores locks");
+        Console.WriteLine("PASS key overrides, collision checks, protected ripple, clipboard and undo");
         editor.Seek(2.1);
         await Task.Delay(250);
         SaveLayout(editor,Path.Combine(output,"edit.png"));
@@ -166,6 +199,7 @@ internal static class UiChecks
         var export=new OutputDialog(film,new ExportOptions()) { Left=-20000, Top=-20000,
             WindowStartupLocation=WindowStartupLocation.Manual,ShowActivated=false };
         export.Show();
+        await Task.Delay(550);
         SaveLayout(export,Path.Combine(output,"export.png"));
         export.Close();
         var composite=CompositionTests.Decorate(await MediaTools.Find().ProbeAsync(file),projectSource.Media.Camera).Freeze(2.65,.42);
@@ -214,6 +248,29 @@ internal static class UiChecks
         await WaitFor(()=>editor.ExactFrameCount>exact,"demo preview");
         await Task.Delay(950);
         SaveLayout(editor,Path.Combine(preview,"overview.png"));
+        for(int index=0;index<7;index++)
+        {
+            var card=editor.ShowLesson(index)!;await Task.Delay(115);
+            if(index==0||index==4)SaveLayout(card,Path.Combine(preview,$"lesson-{index}.png"));
+            Check(editor.LessonLight.FocusBox.Width>8,"teaching anchor "+index);
+        }
+        editor.EndLesson(true);
+        var remove=new TrashPrompt(StudioExample.Name,false,false){Left=-20000,Top=-20000,ShowActivated=false,WindowStartupLocation=WindowStartupLocation.Manual};
+        remove.Show();SaveLayout(remove,Path.Combine(preview,"trash.png"));remove.Close();
+        var preferences=editor.OutputPreferences()!;
+        await Task.Delay(230);
+        SaveLayout(preferences,Path.Combine(preview,"prepare.png"));
+        preferences.Close();
+        var film=editor.Document!;
+        editor.PickObject(new(SelectKind.Scene,1));
+        editor.Rail.SetSelection(new(1.8,7.2));
+        Check(editor.SelectionScope==new ExportScope(1,2),"selection range");
+        var dialog=new OutputDialog(film,new(),editor.SelectionScope,Path.GetFullPath(root),film.Name)
+            {Left=-20000,Top=-20000,WindowStartupLocation=WindowStartupLocation.Manual,ShowActivated=false};
+        dialog.Show();await Task.Delay(650);
+        SaveLayout(dialog,Path.Combine(preview,"output.png"));
+        dialog.Close();
+        editor.PickObject(default);
         foreach(var pane in new[]{Pane.Background,Pane.Layout,Pane.Frame,Pane.Cursor,Pane.Camera,Pane.Motion,
             Pane.Keys,Pane.Sound,Pane.Opening,Pane.Crop,Pane.Canvas})
         {

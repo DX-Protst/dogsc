@@ -36,7 +36,7 @@ public partial class MainWindow
         catch(InvalidDataException){preset=Looks.Factory[0];}
         var view=preset.View;
         if(film.Scenes.All(s=>s.Source.Input==null&&s.Source.Clicks.Length==0))view=view with{ClickRings=false};
-        return film with {View=view,Sound=preset.Sound with {Adaptive=Prefs.Adaptive||preset.Sound.Adaptive}};
+        return film with {View=view,Sound=preset.Sound with {Adaptive=Prefs.Adaptive||preset.Sound.Adaptive},Output=Prefs.DefaultExport};
     }
     private void SceneMenu(object sender,RoutedEventArgs e)
     {

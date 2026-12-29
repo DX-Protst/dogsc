@@ -82,6 +82,7 @@ internal static class MovieTests
         await tools.RenderAsync(Movie.From(other).Keep([new(other.Video.Duration-1d/60,other.Video.Duration)]),options,tiny,null,default);
         Check(Math.Abs((await tools.ProbeAsync(tiny)).Duration - 1d/60) < .001,"one frame render");
         Console.WriteLine("PASS independent system/mic mix, AAC-only, offset voice track and one-frame export");
+        await ExportTests.RunAsync(folder);
         if (hardware)
         {
             foreach (var format in new[] {FormatKind.H264,FormatKind.Hevc})

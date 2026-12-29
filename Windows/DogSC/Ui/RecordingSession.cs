@@ -222,6 +222,12 @@ public partial class MainWindow
                 sessionTakes.Add(take);
                 beforePause+=TimeSpan.FromSeconds(take.Media.Video.Duration);
                 await ProjectFile.SaveAsync(SessionMovie(),sessionProject);
+                if(!Prefs.Recordings.Contains(sessionProject,StringComparer.OrdinalIgnoreCase))
+                {
+                    Prefs.Recordings.Insert(0,sessionProject);
+                    if(Prefs.Recordings.Count>512)Prefs.Recordings.RemoveRange(512,Prefs.Recordings.Count-512);
+                    Prefs.Save();
+                }
             }
             catch(Exception ex){problem=ex;pause=false;}
             finally{await current.DisposeAsync();}
@@ -244,7 +250,7 @@ public partial class MainWindow
                 if(File.Exists(sessionProject))Prefs.Remember(sessionProject);
                 if(discardTake && problem==null && File.Exists(sessionProject))
                 {
-                    SendToTrash(sessionFolder);
+                    SendRecordingToTrash(sessionProject,recorded);
                     Prefs.Recents.Remove(sessionProject);Prefs.Save();
                 }
                 else if(!closeRequested && problem==null && (Interactive||TestReview) && (!Prefs.OpenEditor || movie!=null))
@@ -299,7 +305,7 @@ public partial class MainWindow
             {
                 if(action==ReviewAction.Trash)
                 {
-                    SendToTrash(Path.GetDirectoryName(file)!);
+                    SendRecordingToTrash(file,result);
                     Prefs.Recents.Remove(file);Prefs.Save();
                 }
                 if(action==ReviewAction.Edit)

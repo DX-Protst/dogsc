@@ -140,9 +140,15 @@ internal sealed partial class FrameComposer : IDisposable
         c.Save();
         var matrix=pose.Transform;
         c.Concat(matrix);
-        if(d.Shadow>0)Shadow(c,pose.Frame,radius,d.Shadow);
+        float outer=d.Frame==Mockup.None||d.Outside==null?radius:(float)d.Outside*unit;
+        if(d.Shadow>0)Shadow(c,pose.Frame,outer,d.Shadow);
         if(d.Frame!=Mockup.None)Mock(c,pose,radius);
         c.Save();
+        if(d.Frame is Mockup.Mac or Mockup.Windows or Mockup.Browser&&outer>0)
+        {
+            using var outline=new SKRoundRect(pose.Frame,outer,outer);
+            c.ClipRoundRect(outline,SKClipOperation.Intersect,true);
+        }
         if(radius>0)
         {
             using var path=new SKRoundRect(screen,radius,radius);

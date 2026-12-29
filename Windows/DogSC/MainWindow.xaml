@@ -37,7 +37,7 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="DayNight" Style="{StaticResource ChromeButton}" Click="EditorTheme" Margin="3,0" ToolTip="切换外观"><local:Symbol x:Name="Sun" Kind="sun"/></Button>
-                    <Button x:Name="RemoveObject" Style="{StaticResource ChromeButton}" Click="DeleteObject" ToolTip="删除所选内容    D"><local:Symbol Kind="trash" Width="15" Height="15"/></Button>
+                    <Button x:Name="RemoveObject" Style="{StaticResource ChromeButton}" Click="TrashProject" ToolTip="删除当前项目"><local:Symbol Kind="trash" Width="15" Height="15"/></Button>
                     <Button Style="{StaticResource ChromeButton}" Click="EditorSettings" ToolTip="设置    Ctrl + ,"><local:Symbol Kind="sliders"/></Button>
                     <Border Style="{StaticResource ChromeRule}"/>
                     <Button x:Name="ExportPrefs" Padding="6,0" Style="{StaticResource Bare}" Click="OutputPrefs" ToolTip="导出偏好">
@@ -51,7 +51,7 @@
                     <Button x:Name="ExportButton" Margin="18,0,10,0" Style="{StaticResource Primary}" Height="33" Padding="13,0" Click="ExportVideo" ToolTip="导出    Ctrl + E">
                         <StackPanel Orientation="Horizontal">
                             <local:Symbol Kind="arrowUpRight" Width="17" Height="17"/>
-                            <TextBlock Text="导出" Margin="6,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="DeliverText" Text="导出" Margin="6,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
                         </StackPanel>
                     </Button>
                     <Button Style="{StaticResource ChromeButton}" Width="37" Click="WindowCommand" Tag="min" ToolTip="最小化"><local:Symbol Kind="minus" Width="15" Height="15"/></Button>
@@ -60,12 +60,15 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button Style="{StaticResource ChromeButton}" Click="ProjectsMenu" ToolTip="项目"><local:Symbol Kind="dogSmall" Foreground="{DynamicResource Ink}"/></Button>
-                    <Button Style="{StaticResource Bare}" Click="ProjectsMenu" Padding="7,0">
+                    <Button x:Name="ProjectPicker" Style="{StaticResource Bare}" Click="ProjectsMenu" Padding="7,0">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="Filename" Text="DogSC" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" MaxWidth="288" TextTrimming="CharacterEllipsis"/>
                             <local:Symbol Kind="chevronDown" Width="11" Height="11" Margin="12,0,0,0" Foreground="{DynamicResource Mark}"/>
                         </StackPanel>
                     </Button>
+                    <TextBox x:Name="ProjectRename" Height="28" Padding="6,2" MaxLength="100" FontSize="13" Margin="5,0,6,0"
+                             Visibility="Collapsed" VerticalContentAlignment="Center" TextChanged="FitProjectName"
+                             PreviewKeyDown="RenameKey" LostKeyboardFocus="EndRename"/>
                     <Button x:Name="RenameButton" Style="{StaticResource ChromeButton}" Click="RenameMovie" ToolTip="重命名"><local:Symbol Kind="pencil" Width="14" Height="14"/></Button>
                     <Button x:Name="FolderButton" Style="{StaticResource ChromeButton}" Click="RevealMovie" ToolTip="在文件资源管理器中显示"><local:Symbol Kind="folder" Width="16" Height="16" Foreground="{DynamicResource Mark}"/></Button>
                 </StackPanel>
@@ -229,9 +232,9 @@
                             <StackPanel Orientation="Horizontal" x:Name="Framing"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="Playback">
-                            <Button Style="{StaticResource ChromeButton}" Click="PreviousFrame" ToolTip="上一帧    ←"><local:Symbol Kind="previousFrame" Width="15" Height="15"/></Button>
+                            <Button x:Name="StepPrevious" Style="{StaticResource ChromeButton}" Click="PreviousFrame" ToolTip="上一帧    ←"><local:Symbol Kind="previousFrame" Width="15" Height="15"/></Button>
                             <Button x:Name="PlayButton" Width="36" Height="36" Style="{StaticResource Bare}" Click="Play" ToolTip="播放或暂停   空格" Margin="7,0"/>
-                            <Button Style="{StaticResource ChromeButton}" Click="NextFrame" ToolTip="下一帧    →"><local:Symbol Kind="nextFrame" Width="15" Height="15"/></Button>
+                            <Button x:Name="StepNext" Style="{StaticResource ChromeButton}" Click="NextFrame" ToolTip="下一帧    →"><local:Symbol Kind="nextFrame" Width="15" Height="15"/></Button>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="MonitorRight"/>
                     </Grid>
@@ -312,6 +315,7 @@
                 </DockPanel>
             </Border>
         </Grid>
+        <local:LessonShade Grid.RowSpan="3" x:Name="LessonLight" IsHitTestVisible="False" Visibility="Collapsed"/>
         <Border x:Name="Curtain" Grid.RowSpan="3" Background="#96101D34" Visibility="Collapsed">
             <Border Width="422" VerticalAlignment="Center" HorizontalAlignment="Center" Background="{DynamicResource Sheet}" CornerRadius="15" Padding="29,25">
                 <StackPanel>

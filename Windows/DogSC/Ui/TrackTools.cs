@@ -27,7 +27,7 @@ public partial class MainWindow
         Left(freezeTool=Sky.Icon("freezeFrame","在播放头定格    默认 2 秒",FreezeFrame,17,31));
         Left(duplicateTool=Sky.Icon("duplicate","复制所选片段   Ctrl + D",DuplicateObject,16,31));
         Left(deleteTool=Sky.Icon("trash","删除   D",()=>DeleteObject(this,new()),16,31));
-        Left(Sky.Icon("bookmark","添加标记    M",()=>AddMarker(this,new()),16,31));
+        Left(bookmarkTool=Sky.Icon("bookmark","添加标记    M",()=>AddMarker(this,new()),16,31));
         void Insert(UIElement e)=>AddTools.Children.Add(e);
         Insert(toolPlus=Sky.Icon("plus","添加",()=>AddMenu(toolPlus!),17,31));
         Insert(voiceTool=Sky.Icon("microphone","录制旁白",()=>VoiceMenu(voiceTool!),16,31));
@@ -43,7 +43,7 @@ public partial class MainWindow
         Right(magnetButton=Sky.Icon("magnet","吸附    N",()=>{Prefs.Snap=!Prefs.Snap;ConfigureTracks();},16,31));
         Right(skimButton=Sky.Icon("eye","悬停预览",()=>{Prefs.Skim=!Prefs.Skim;ConfigureTracks();},17,30));
         Right(Divider());
-        Right(Sky.Icon("fit","显示全片",()=>Rail.SetZoom(1,position),16,29));
+        Right(fitTool=Sky.Icon("fit","显示全片",()=>Rail.SetZoom(1,position),16,29));
         Right(Sky.Icon("minus","缩小时间线",()=>Rail.SetZoom(Rail.Zoom/1.5,position),15,25));
         timeZoom=StudioKit.Slider(0,1,0,v=>
         {
@@ -162,11 +162,19 @@ public partial class MainWindow
         picked=new(SelectKind.Scene,i-1);
         Apply(movie with {Scenes=[..movie.Scenes[..(i-1)],a with {Edit=edit},..movie.Scenes[(i+1)..]]},position,"已合并切口。");
     }
-    private void ToggleTrackLock(Lane lane)
+    internal void ToggleTrackLock(Lane lane)
     {
         if(movie==null)return;
         var state=movie.Tracks.Toggle(lane,true);
-        Apply(movie with {Tracks=state},position,state.CanEdit(lane)?"轨道已解锁。":"轨道已锁定。");
+        SetLocks(state.Locked);
+        Notify(state.CanEdit(lane)?"轨道已解锁。":"轨道已锁定。");
+    }
+    private void SetLocks(Lane[] locked)
+    {
+        if(movie==null)return;
+        movie=movie with {Tracks=movie.Tracks with{Locked=locked}};
+        if(saved!=null)saved=saved with {Tracks=saved.Tracks with{Locked=locked}};
+        Rail.Update(movie,false);RefreshState();RebuildInspector();
     }
     private void TracksMenu()
     {
@@ -174,6 +182,9 @@ public partial class MainWindow
         var panel=MenuAt(ToolsChoice,268,true);
         void Render()=>panel.Page("轨道",s=>
         {
+            var unlock=Sky.Button("全部解锁",()=>{SetLocks([]);Render();},"Tool","shield");
+            unlock.IsEnabled=movie.Tracks.Locked.Length!=0;
+            s.Children.Add(unlock);
             foreach(var lane in Enum.GetValues<Lane>())
             {
                 bool shown=!Rail.Collapsed.Contains(lane)&&Rail.Includes(lane);
@@ -205,7 +216,7 @@ public partial class MainWindow
         new("添加字幕",()=>NewCaption(this,new()),"subtitle"),
         new("录制旁白",()=>VoiceMenu(voiceTool!),"microphone"),
         new("添加摄像头视频…",()=>AddOverlay(this,new()),"camera"),
-        new("添加标记",()=>AddMarker(this,new()),"bookmark","M")],266,true);
+        new("添加标记",()=>AddMarker(this,new()),"bookmark",BindingText(EditCommand.Marker))],266,true);
     private void TrackContext(Pick target,double time)
     {
         if(movie==null)return;
@@ -220,12 +231,12 @@ public partial class MainWindow
         }
         if(target.Kind!=SelectKind.None)
         {
-            rows.AddRange([new("分割",SplitSelected,"scissors","S"),new("复制",CopyObject,"duplicate","Ctrl + C"),
-                new("创建副本",DuplicateObject,"duplicate","Ctrl + D"),
-                new("删除",()=>DeleteObject(this,new()),"trash","D")]);
+            rows.AddRange([new("分割",SplitSelected,"scissors",BindingText(EditCommand.Split)),new("复制",CopyObject,"duplicate",BindingText(EditCommand.Copy)),
+                new("创建副本",DuplicateObject,"duplicate",BindingText(EditCommand.Duplicate)),
+                new("删除",()=>DeleteObject(this,new()),"trash",BindingText(EditCommand.Remove))]);
         }
-        rows.Add(new("粘贴",()=>PasteObject(targetTime:time),"paste","Ctrl + V",Enabled:copiedItem!=null||copiedScene!=null||copiedCaption!=null||copiedHint!=null));
-        if(Selected!=null)rows.Add(new("只粘贴属性",()=>PasteObject(true),"sliders","Ctrl + Shift + V",Enabled:copiedItem?.Kind==Selected.Kind));
+        rows.Add(new("粘贴",()=>PasteObject(targetTime:time),"paste",BindingText(EditCommand.Paste),Enabled:copiedItem!=null||copiedScene!=null||copiedCaption!=null||copiedHint!=null));
+        if(Selected!=null)rows.Add(new("只粘贴属性",()=>PasteObject(true),"sliders",BindingText(EditCommand.PasteAttributes),Enabled:copiedItem?.Kind==Selected.Kind));
         rows.Add(new("在此添加",()=>AddMenu(toolPlus!),"plus"));
         var context=new ContextMenu{FontFamily=Sky.Family,FontSize=13,Background=Sky.Ink("Sheet"),Foreground=Sky.Ink("Ink")};
         foreach(var row in rows)

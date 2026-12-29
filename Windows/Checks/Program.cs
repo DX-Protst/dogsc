@@ -52,6 +52,7 @@ internal static class Program
                     await CompositionTests.RunAsync(temp.FullName,Array.IndexOf(args,"--composition") is int cc&&cc>=0&&cc+1<args.Length?args[cc+1]:null);
                 if (Array.IndexOf(args,"--shell") is int shell && shell>=0)await UiChecks.ShellAsync(args[shell+1]);
                 if (args.Contains("--codecs")) await CaptureTests.CheckHardware(temp.FullName);
+                if (args.Contains("--ui-only")&&args.Contains("--export")) await ExportTests.RunAsync(temp.FullName);
                 if (args.Contains("--session")) await UiChecks.RecordingAsync(temp.FullName);
                 if (Array.IndexOf(args, "--preview") is int index && index >= 0)
                     await UiChecks.EditorAsync(args[index + 1], temp.FullName);

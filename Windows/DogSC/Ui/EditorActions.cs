@@ -52,6 +52,9 @@ public partial class MainWindow
     private void RefreshMovie(double at,bool reset)
     {
         if(movie==null)return;
+        if(reset)preparation.Reset();
+        else preparation.Interrupt();
+        nextPreparation=Environment.TickCount64+5800;
         updating=true;
         try
         {
@@ -66,6 +69,7 @@ public partial class MainWindow
             Seek(position,true);
             StartPeaks();
             if(!adjusting)PrimeClips();
+            UpdateDraft();
         }
         finally {updating=false;}
     }
@@ -73,6 +77,13 @@ public partial class MainWindow
     internal void Apply(Movie next,double at,string message,string? merge=null)
     {
         if(movie==null || movie==next)return;
+        if(TrackProtection.Conflict(movie,next) is {} conflict)
+        {
+            picked=Rail.FocusedPick;
+            Notify($"此操作会改变已锁定的「{laneNames[(int)conflict]}」轨道，请先解锁。");
+            Dispatcher.InvokeAsync(RebuildInspector);
+            return;
+        }
         Pause();
         if (merge==null || mergeKey!=merge || Environment.TickCount64-lastEdit>700)
         {
@@ -101,7 +112,9 @@ public partial class MainWindow
         Pause();
         mergeKey=null;
         to.Add((movie,position));
+        var locks=movie.Tracks.Locked;
         (movie,double at)=from[^1];
+        movie=movie with {Tracks=movie.Tracks with {Locked=locks}};
         picked=default;pane=Pane.Canvas;Rail.Choose(default);
         from.RemoveAt(from.Count-1);
         RefreshMovie(at,false);
@@ -163,18 +176,31 @@ public partial class MainWindow
         }
         if (e.Key==Key.Escape && CancelButton.Visibility==Visibility.Visible) { CancelAction(sender,e); e.Handled=true; return; }
         if (!Idle || Keyboard.FocusedElement is TextBoxBase or ComboBox or ComboBoxItem) return;
-        if(previewOnly&&e.Key is Key.Escape or Key.F){FullPreview();e.Handled=true;return;}
+        if(LessonKey(e))return;
+        if(e.Key==Key.D0&&Keyboard.Modifiers==ModifierKeys.Control){RestartLessons();e.Handled=true;return;}
+        if(previewOnly&&e.Key==Key.Escape){FullPreview();e.Handled=true;return;}
         if(e.Key==Key.Escape&&audition!=null){CloseAssetPreview();e.Handled=true;return;}
+        if(pane==Pane.Crop)
+        {
+            if(e.Key is Key.Enter or Key.Escape){Inspect(Pane.Canvas);e.Handled=true;}
+            return;
+        }
         if(Keyboard.Modifiers==ModifierKeys.None&&e.Key is Key.I or Key.O&&(hoverAsset??audition)!=null)
         {SourceEdge(e.Key==Key.O);e.Handled=true;return;}
-        if(HtmlKey(e)||SelectionKey(e))return;
-        switch(Keyboard.Modifiers,e.Key)
+        if(HtmlKey(e))return;
+        var binding=Shortcut.Read(e);
+        if(movie!=null&&ShortcutMap.Match(Prefs,binding) is {} action)
         {
-            case (ModifierKeys.None,Key.F):FullPreview();break;
-            case (ModifierKeys.None,Key.A):SetTool(TimelineTool.Select);break;
-            case (ModifierKeys.None,Key.B):SetTool(TimelineTool.Blade);break;
-            case (ModifierKeys.None,Key.H):SetTool(TimelineTool.Hand);break;
-            case (ModifierKeys.None,Key.N):Prefs.Snap=!Prefs.Snap;ConfigureTracks();break;
+            e.Handled=true;
+            if(!e.IsRepeat||action is EditCommand.NextFrame or EditCommand.PreviousFrame or EditCommand.BackFive or EditCommand.ForwardFive)
+                ExecuteEditor(action);
+            return;
+        }
+        switch(binding.Mods,binding.Key)
+        {
+            case (ModifierKeys.Control,Key.OemQuestion):Settings(this,3);break;
+            case (ModifierKeys.Control|ModifierKeys.Shift,Key.Z):Redo(this,e);break;
+            case (ModifierKeys.Control|ModifierKeys.Alt,Key.L):ShowPage(drawer==DrawerPage.None?DrawerPage.Media:DrawerPage.None);break;
             case (ModifierKeys.None,Key.Tab):ToggleWide();break;
             case (ModifierKeys.Control,Key.F):showSearch=true;ShowPage(DrawerPage.Media);break;
             case (ModifierKeys.Control,Key.K):QuickAsk();break;
@@ -187,17 +213,9 @@ public partial class MainWindow
             case (ModifierKeys.Control,Key.E):ExportVideo(this,e);break;
             case (ModifierKeys.Control,Key.Z):Undo(this,e);break;
             case (ModifierKeys.Control,Key.Y):Redo(this,e);break;
-            case (ModifierKeys.None,Key.Escape):CancelSelection(this,e);break;
-            case (ModifierKeys.None,Key.Space) when ready && !e.IsRepeat:Play(this,e);break;
-            case (ModifierKeys.None,Key.Left):PreviousFrame(this,e);break;
-            case (ModifierKeys.None,Key.Right):NextFrame(this,e);break;
+            case (ModifierKeys.None,Key.Escape):Deselect();break;
             case (ModifierKeys.None,Key.Home):Pause();Seek(0);break;
             case (ModifierKeys.None,Key.End) when movie!=null:Pause();Seek(movie.Length);break;
-            case (ModifierKeys.None,Key.S) when !e.IsRepeat:SplitClip(this,e);break;
-            case (ModifierKeys.None,Key.Q) when !e.IsRepeat:TrimStart(this,e);break;
-            case (ModifierKeys.None,Key.W) when !e.IsRepeat:TrimEnd(this,e);break;
-            case (ModifierKeys.None,Key.M) when !e.IsRepeat:AddMarker(this,e);break;
-            case (ModifierKeys.None,Key.D or Key.Delete) when !e.IsRepeat:DeleteObject(this,e);break;
             default:return;
         }
         e.Handled=true;

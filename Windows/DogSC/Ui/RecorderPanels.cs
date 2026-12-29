@@ -17,8 +17,8 @@ internal sealed partial class RecorderIsland
     ];
     internal void Tour(int page)
     {
-        guide?.Close();guide=null;
         if(page>=tour.Length){EndGuide();return;}
+        guide?.Close();guide=null;
         guideStep=page;
         var (heading,detail,icon)=tour[page];
         FrameworkElement anchor=page switch{0=>source,1=>inputs,_=>more};

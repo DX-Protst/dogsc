@@ -82,6 +82,7 @@ public partial class MainWindow
 
     private void LoadMovie(Movie next,string? file=null)
     {
+        ClearDraft();
         Pause();
         ClosePlayers();
         projectPath=file;
@@ -139,6 +140,7 @@ public partial class MainWindow
         {
             await ProjectFile.SaveAsync(movie,dest,token);
             projectPath=dest;saved=movie;Prefs.Remember(dest);ok=true;
+            ClearDraft();RefreshState();
             Notify($"工程已保存    {dest}",dest);
         },false);
         return ok;
@@ -156,6 +158,15 @@ public partial class MainWindow
     private async void OnClosing(object? sender,CancelEventArgs e)
     {
         if (closingApproved) return;
+        if(delivery?.Running==true&&(!Interactive||exiting))
+        {
+            e.Cancel=true;
+            if(MessageBox.Show(ActiveOwner,"导出仍在进行。要停止导出并退出吗？","DogSC",
+                MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
+            {exiting=false;return;}
+            delivery.Cancel();await delivery.Completion;
+            _=Dispatcher.InvokeAsync(Close);return;
+        }
         if(voiceBusy)
         {
             e.Cancel=true;
@@ -198,30 +209,5 @@ public partial class MainWindow
             _ = Dispatcher.InvokeAsync(Close);
         }
         else exiting=false;
-    }
-
-    private async void ExportVideo(object sender,RoutedEventArgs e) => await ExportAsync(false);
-    private async void OnlyAudio(object sender,RoutedEventArgs e) => await ExportAsync(true);
-    private async Task ExportAsync(bool audio)
-    {
-        if (!Idle || movie==null) return;
-        Pause();
-        var first=movie.Scenes[0].Source.Video.Path;
-        var dialog=new OutputDialog(movie,audio?export with {Format=FormatKind.Audio}:export){Owner=this};
-        if (dialog.ShowDialog()!=true) return;
-        var options=dialog.Options;
-        if (!audio) export=options;
-        bool sound=options.Format==FormatKind.Audio;
-        string ext=sound?".m4a":".mp4";
-        var target=new SaveFileDialog{Title="选择导出位置",DefaultExt=ext,OverwritePrompt=true,
-            Filter=sound?"AAC 音频|*.m4a":"MP4 视频|*.mp4",InitialDirectory=Path.GetDirectoryName(projectPath??first),
-            FileName=SafeName(ProjectName)+"-成片"+ext};
-        if(target.ShowDialog(this)!=true)return;
-        bool replace=File.Exists(target.FileName);
-        await WorkAsync("正在导出",async token=>
-        {
-            var result=await Tools.RenderAsync(movie,options,target.FileName,ProgressReporter(),token,replace);
-            Notify($"导出完成   ·   {result.Duration:0.00} 秒   ·   {(result.Fallback?"硬件不可用，已回退到 CPU":result.Encoder)}    {target.FileName}",target.FileName);
-        });
     }
 }

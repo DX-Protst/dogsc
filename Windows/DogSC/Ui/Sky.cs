@@ -55,7 +55,7 @@ internal static class Sky
     {
         var result=new TextBlock{Text=text,FontSize=size,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
         if(color!=null)result.Tone(color);
-        if(bold)result.FontWeight=FontWeights.SemiBold;
+        result.FontWeight=bold?FontWeights.Medium:FontWeights.Normal;
         return result;
     }
     public static TextBlock Hint(string text,double size=11)

@@ -13,11 +13,13 @@ internal sealed class Preferences
     public bool SeenIntro {get;set;}
     public bool SeenRecorder {get;set;}
     public bool SeenEditor {get;set;}
+    public int EditorStep {get;set;}
     public SourceMode Mode {get;set;}
     public int Countdown {get;set;}
     public bool OpenEditor {get;set;}
     public bool Snap {get;set;}
     public bool WaveMode {get;set;}
+    public Dictionary<string,Shortcut> KeysForEdit {get;set;}=[];
     public bool ShowKeys {get;set;}=true;
     public bool ShowAllTracks {get;set;}
     public bool Skim {get;set;}=true;
@@ -45,12 +47,15 @@ internal sealed class Preferences
     public int MaxHeight {get;set;}
     public EncoderKind Encoder {get;set;}
     public string Folder {get;set;}="";
+    public string ExportFolder {get;set;}="";
+    public bool PrepareExport {get;set;}
     public bool Teleprompter {get;set;}
     public double PromptSpeed {get;set;}=36;
     public double PromptSize {get;set;}=28;
     public double PromptOpacity {get;set;}=.85;
     public bool MirrorPrompt {get;set;}
     public List<string> Recents {get;set;}=[];
+    public List<string> Recordings {get;set;}=[];
     public List<string> Favorites {get;set;}=[];
     public ExportOptions DefaultExport {get;set;}=new();
     public List<ScenePreset> Presets {get;set;}=[];
@@ -75,7 +80,15 @@ internal sealed class Preferences
                 if(p.CameraResolution is not (720 or 1080 or 2160))p.CameraResolution=0;
                 p.Quality=Math.Clamp(p.Quality,12,32);
                 p.BeautyStrength=Math.Clamp(p.BeautyStrength,0,1);
+                p.KeysForEdit??=[];
+                foreach(var name in p.KeysForEdit.Keys.ToArray())
+                {
+                    if(!Enum.TryParse<EditCommand>(name,out var action)||!Enum.IsDefined(action)||
+                        ShortcutMap.Assign(p,action,p.KeysForEdit[name])!=null)p.KeysForEdit.Remove(name);
+                }
                 p.Recents ??= [];
+                p.Recordings??=[];
+                p.Recordings.RemoveAll(path=>!IsLocal(path));
                 p.Favorites ??= [];
                 p.Presets??=[];
                 p.Presets.RemoveAll(preset=>
@@ -89,7 +102,8 @@ internal sealed class Preferences
                     }
                     catch(InvalidDataException){return true;}
                 });
-                p.DefaultExport ??= new();
+                if(p.DefaultExport is not {Valid:true})p.DefaultExport=new();
+                if(!IsLocal(p.ExportFolder))p.ExportFolder="";
                 p.Recents.RemoveAll(path=>!IsLocal(path));
                 p.Favorites.RemoveAll(path=>!IsLocal(path));
                 if(!IsLocal(p.Folder))p.Folder="";

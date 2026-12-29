@@ -23,9 +23,10 @@ public partial class App : Application
                 else if(e.Args is ["--export",var path,var target])
                 {
                     var film=await ProjectFile.OpenAsync(Path.GetFullPath(path),tools);
-                    var format=Path.GetExtension(target).Equals(".m4a",StringComparison.OrdinalIgnoreCase)
-                        ?FormatKind.Audio:FormatKind.H264;
-                    await tools.RenderAsync(film,new(format),target,null,default);
+                    var options=film.Output??new();
+                    if(Path.GetExtension(target).Equals(".m4a",StringComparison.OrdinalIgnoreCase))
+                        options=options with{Format=FormatKind.Audio};
+                    await tools.RenderAsync(film,options,target,null,default);
                 }
                 else throw new ArgumentException("DogSC.Windows.exe --example <folder> | --export <file.dogscwin> <output.mp4|output.m4a>");
                 Shutdown(0);

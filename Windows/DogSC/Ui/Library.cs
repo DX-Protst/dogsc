@@ -137,7 +137,7 @@ public partial class MainWindow
             await LoadAsset(a);
             if(a.Poster!=null)Rail.SetPoster(a.File,0,a.Poster);
             if(a.Stills||a.Unavailable||a.Duration<1)continue;
-            int count=Math.Clamp((int)Math.Ceiling(a.Duration/2),3,16);
+            int count=Math.Clamp((int)Math.Ceiling(a.Duration*1.8),5,24);
             for(int i=1;i<count;i++)
             {
                 if(token.IsCancellationRequested||!inProgress.Contains(a))return;

@@ -52,7 +52,7 @@ public partial class MainWindow
         smooth.Width=84;
         Extra(quality=Sky.Row(Divider(8),smooth,Divider(8)));
         Extra(wideButton=Sky.Icon("wideMonitor","扩大监视器    Tab",ToggleWide,17,30).Tone("Muted"));
-        Extra(Sky.Icon("expand","全屏预览    F",FullPreview,17,30).Tone("Muted"));
+        Extra(focusTool=Sky.Icon("expand","专注预览",FullPreview,17,30).Tone("Muted"));
         var speaker=Sky.Icon("speaker","试听静音",()=>
         {
             if(level==null)return;

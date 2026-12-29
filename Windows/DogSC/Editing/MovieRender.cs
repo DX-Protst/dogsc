@@ -17,7 +17,8 @@ internal sealed partial class MediaTools
     }
 
     public async Task<RenderResult> RenderAsync(Movie movie, ExportOptions options, string destination,
-        IProgress<RenderProgress>? progress, CancellationToken token, bool replace = false)
+        IProgress<RenderProgress>? progress, CancellationToken token, bool replace = false,ExportScope? scope=null,
+        ExportCache? prepared=null)
     {
         token.ThrowIfCancellationRequested();
         destination = Path.GetFullPath(destination);
@@ -32,7 +33,7 @@ internal sealed partial class MediaTools
         if (!video && (!movie.HasAudio || movie.Sound.Mute)) throw new InvalidOperationException("没有可导出的音轨。");
 
         ProjectFile.ValidateComposition(movie);
-        var plan = RenderPlan.Create(movie,options);
+        var plan = RenderPlan.Create(movie,options,scope);
         var profile = video ? await VideoEncoding.SelectAsync(this,options.Encoder,options.Format,plan.Width,
             plan.Height,plan.Fps,false,token).ConfigureAwait(false) : new VideoEncoding(EncoderKind.Software,FormatKind.Audio);
         bool fallback = video && options.Encoder is not (EncoderKind.Automatic or EncoderKind.Software)
@@ -45,8 +46,12 @@ internal sealed partial class MediaTools
             try
             {
                 token.ThrowIfCancellationRequested();
-                await RenderPartsAsync(movie, plan, options, profile, scratch.FullName, temp, progress, token)
-                    .ConfigureAwait(false);
+                RenderResult? cached=null;
+                if(prepared!=null&&scope==null&&video)
+                    cached=await prepared.CopyAsync(movie,options,temp,token).ConfigureAwait(false);
+                if(cached==null)
+                    await RenderPartsAsync(movie, plan, options, profile, scratch.FullName, temp, progress, token)
+                        .ConfigureAwait(false);
                 progress?.Report(new(.99,"检查成片"));
                 token.ThrowIfCancellationRequested();
                 if (video)
@@ -65,13 +70,14 @@ internal sealed partial class MediaTools
                 }
                 token.ThrowIfCancellationRequested();
                 File.Move(temp,destination,replace);
-                return new(plan.Duration,video ? profile.Name : "AAC",fallback);
+                return cached??new(plan.Duration,video ? profile.Name : "AAC",fallback);
             }
             catch (Exception e) when (profile.Engine != EncoderKind.Software && (e is InvalidOperationException or InvalidDataException))
             {
                 token.ThrowIfCancellationRequested();
                 progress?.Report(new(0,"硬件编码失败，正在用 CPU 重新导出"));
                 profile = new(EncoderKind.Software,options.Format);
+                prepared=null;
                 fallback = true;
             }
             finally
@@ -105,14 +111,15 @@ internal sealed partial class MediaTools
             token.ThrowIfCancellationRequested();
             string name = $"part{part.Index:D4}.mkv";
             string file = combine ? Path.Combine(folder,name) : output;
-            string label = $"{(video ? codec.Name : "音频")}   ·   片段 {part.Index+1} / {plan.Parts.Length}";
-            progress?.Report(new(.94 * part.Offset / plan.Duration,label));
+            double elapsed=part.Offset-plan.Parts[0].Offset;
+            string label = $"{(video ? codec.Name : "音频")}   ·   片段 {part.Index+1-plan.Parts[0].Index} / {plan.Parts.Length}";
+            progress?.Report(new(.94 * elapsed / plan.Duration,label));
             var graph = new RenderGraph(movie,plan,part,folder,token);
             var args = await Task.Run(() => graph.Build(options,codec,combine,file),token).ConfigureAwait(false);
             await RunAsync(FFmpeg,args,line =>
             {
                 if (line.StartsWith("out_time_us=") && long.TryParse(line.AsSpan(12),out long time))
-                    progress?.Report(new(.94*(part.Offset+Math.Clamp(time/1e6,0,part.Length))/plan.Duration,label));
+                    progress?.Report(new(.94*(elapsed+Math.Clamp(time/1e6,0,part.Length))/plan.Duration,label));
             },token,folder,feed:graph.Composed?(pipe,ct)=>ComposeAsync(pipe,movie,plan,part,ct):null).ConfigureAwait(false);
             if (combine)
             {

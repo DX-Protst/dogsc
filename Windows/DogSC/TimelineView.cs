@@ -56,6 +56,7 @@ public sealed partial class TimelineView:FrameworkElement
         ClipToBounds=true;SnapsToDevicePixels=true;Focusable=true;AllowDrop=true;
         SizeChanged+=(_,_)=>{vertical=Math.Min(vertical,MaxVertical);InvalidateVisual();};
     }
+    internal Pick FocusedPick=>selection;
     internal void Choose(Pick value)
     {
         bool changed=selection!=value;selection=value;
@@ -141,6 +142,8 @@ public sealed partial class TimelineView:FrameworkElement
         vertical=Math.Min(vertical,MaxVertical);
         InvalidateVisual();
     }
+    internal ImageSource? Poster(string path,double at)=>posters.TryGetValue(path,out var entries)?
+        entries.MinBy(pair=>Math.Abs(pair.Key-at)).Value:null;
     internal void SetPoster(string path,double at,ImageSource image)
     {
         if(!posters.TryGetValue(path,out var group))posters[path]=group=[];
@@ -188,7 +191,7 @@ public sealed partial class TimelineView:FrameworkElement
         if(Range==null)return;
         Range=null;RangeChanged?.Invoke();InvalidateVisual();
     }
-    private static readonly Typeface Normal=new(Sky.Family,FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
+    private static readonly Typeface Normal=new(Sky.Family,FontStyles.Normal,FontWeights.Medium,FontStretches.Normal);
     private static readonly Typeface Mono=new("Consolas");
     private static readonly Brush Wash=new SolidColorBrush(Color.FromArgb(44,33,106,226));
     private static readonly Brush Badge=new SolidColorBrush(Color.FromArgb(164,17,24,38));
@@ -350,7 +353,18 @@ public sealed partial class TimelineView:FrameworkElement
         else if(row.Lane is Lane.Zoom or Lane.Tilt&&part.Element is {} cue)
         {
             var mid=y+h*.5;
-            if(row.Lane==Lane.Tilt){Icon(g,"cube",x+19,mid,14,"Body");Text(g,"3D",x+30,mid-7);Line(g,x+51,mid,end-10,mid,"Mark",.8);}
+            if(row.Lane==Lane.Tilt)
+            {
+                Icon(g,"cube",x+23,mid,14,"Body");
+                string text=string.IsNullOrWhiteSpace(cue.Name)?"3D":cue.Name;
+                Text(g,text,x+34,mid-7,max:Math.Min(72,Math.Max(0,w-41)));
+                if(w>82)Line(g,x+Math.Min(105,40+text.Length*7),mid,end-10,mid,"Mark",.8);
+                foreach(double cx in new[]{x+7,end-7})
+                {
+                    g.PushTransform(new RotateTransform(45,cx,mid));
+                    g.DrawRectangle(B("Mark"),null,new(cx-2.5,mid-2.5,5,5));g.Pop();
+                }
+            }
             else
             {
                 Icon(g,"target",x+16,mid,13,"Body");

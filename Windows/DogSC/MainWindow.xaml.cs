@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? operation;
     private Movie? movie, saved;
     private string? projectPath, resultPath;
-    private ExportOptions export = new();
+    private ExportOptions CurrentOutput=>movie?.Output??Prefs.DefaultExport;
     private readonly List<(Movie Film,double At)> undo = [], redo = [];
     private double position;
     private PlayPosition cursor;
@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         SetupRecorder();
         SetupPanels();
         SetupStudio();
-        SetupTimeline();
+        SetupTimeline();SetupDelivery();
         updating=false;
         RefreshState();
         timer.Tick += Tick;
@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         Loaded += LoadedWindow;
         Closed += (_, _) =>
         {
-            toastDelay.Stop();
+            toastDelay.Stop();exportTimer.Stop();preparation.Dispose();ClearDraft();draft?.Dispose();
             lifetime.Cancel();
             timer.Stop();
             ReleaseShortcut();
@@ -78,7 +78,7 @@ public partial class MainWindow : Window
         ExportButton.IsEnabled=ExportPrefs.IsEnabled=ScenesButton.IsEnabled=loaded;
         RenameButton.IsEnabled=FolderButton.IsEnabled=Tabs.IsEnabled=loaded;
         UndoButton.IsEnabled=undo.Count>0;RedoButton.IsEnabled=redo.Count>0;
-        RemoveObject.IsEnabled=loaded&&picked.Kind!=SelectKind.None;
+        RemoveObject.IsEnabled=loaded&&projectPath!=null;
         Welcome.Visibility=Visible(!loaded);
         TimelinePanel.Visibility=Visible(loaded&&!previewOnly);
         MovieCanvas.Visibility=Playback.Visibility=TimeLabel.Visibility=Visible(loaded);
@@ -100,6 +100,7 @@ public partial class MainWindow : Window
 
     private void SetBusy(Phase state,string heading="",string text="",bool cancel=false)
     {
+        if(state!=Phase.Idle)preparation.Interrupt();
         phase=state;
         bool idle=state==Phase.Idle, live=state is Phase.Recording or Phase.Paused;
         Header.IsEnabled=Workspace.IsEnabled=idle;

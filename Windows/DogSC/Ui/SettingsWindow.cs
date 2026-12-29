@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace DogSC.Windows;
 
-internal sealed class SettingsWindow : Window
+internal sealed partial class SettingsWindow : Window
 {
     private readonly MainWindow host;
     private Preferences P=>host.Prefs;
@@ -63,12 +63,13 @@ internal sealed class SettingsWindow : Window
         scroll.Content=panel;
         layout.Children.Add(scroll);
         Page(page);
-        PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){if(section>0)Page(0);else Close();e.Handled=true;}};
+        PreviewKeyDown+=(_,e)=>{if(AssignShortcut(e))return;if(e.Key==Key.Escape){if(section>0)Page(0);else Close();e.Handled=true;}};
         Closed+=(_,_)=>{previous=new Size(ActualWidth,ActualHeight);P.Save();};
         void themeIcon()=>theme!.Content=new Symbol(Sky.Dark?"moon":"sun",18);
     }
     private void Page(int index)
     {
+        EndAssignment();replay.Visibility=index==0?Visibility.Visible:Visibility.Collapsed;
         section=index;heading.Text=Titles[index];back.Visibility=index==0?Visibility.Collapsed:Visibility.Visible;
         panel.Children.Clear();
         void Add(UIElement child)=>panel.Children.Add(child);
@@ -79,7 +80,6 @@ internal sealed class SettingsWindow : Window
         }
         void Option(string label,bool value,Action<bool> change,string? description=null)=>Add(Sky.Option(label,value,on=>{change(on);P.Save();},description));
         void Text(string t)=>Add(Sky.Hint(t,12).Space(0,3,0,9));
-        void Key(string command,string key)=>Add(Sky.Pair(Sky.Label(command,12,"Body"),Sky.Label(key,12,"Muted",true),30));
         switch(index)
         {
             case 0:
@@ -113,6 +113,16 @@ internal sealed class SettingsWindow : Window
                 Option("悬停扫视",P.Skim,on=>P.Skim=on);
                 Section("声音");
                 Option("声音响度自适应",host.Document?.Sound.Adaptive??P.Adaptive,host.SetAdaptive,"自动提升偏轻的录音并保护混音峰值，编辑试听与导出一致。");
+                Section("导出");
+                Add(Sky.LinkRow("导出到",string.IsNullOrEmpty(P.ExportFolder)?"项目所在目录":Path.GetFileName(P.ExportFolder),"folder",()=>
+                {
+                    var choose=new OpenFolderDialog{Title="选择默认导出位置",InitialDirectory=host.ExportDirectory};
+                    if(choose.ShowDialog(this)==true){P.ExportFolder=choose.FolderName;Page(2);}
+                }));
+                if(!string.IsNullOrEmpty(P.ExportFolder))
+                    Add(Sky.Button("恢复为项目所在目录",()=>{P.ExportFolder="";Page(2);},"Tool"));
+                Option("后台预渲染",P.PrepareExport,host.ChangePreparation,"接通电源时为至少 10 秒的项目生成临时成片。播放、录制和编辑时暂停准备。");
+                Add(Sky.LinkRow("清理本次预渲染",host.PreparedSize,"trash",()=>{host.ClearPrepared();Page(2);}));
                 Section("新项目的导出设置");
                 var heights=new[]{0,1080,1440,2160};
                 var qualities=new[]{23,18,14};
@@ -122,16 +132,7 @@ internal sealed class SettingsWindow : Window
                 Add(CaptureChoices.Choice("画质",["体积优先","高质量","极致"],Array.IndexOf(qualities,P.DefaultExport.Quality),i=>P.DefaultExport=P.DefaultExport with{Quality=qualities[i]},276));
                 break;
             case 3:
-                Section("录制");
-                Key("开始或跳过倒计时","Enter");Key("暂停或继续","空格  /  Ctrl + Shift + F10");
-                Key("停止并保存","Enter  /  Ctrl + Shift + F9");Key("添加标记","Ctrl + Alt + M");
-                Section("剪辑");
-                Key("播放或暂停","空格");Key("前后逐帧","←   →");Key("分割","S");Key("删除","D  /  Delete");
-                Key("修剪左侧或右侧","Q   W");Key("添加标记","M");Key("选择范围","Shift + 拖动");Key("撤销或重做","Ctrl + Z   /   Ctrl + Shift + Z");
-                Key("缩放时间线","Ctrl + 滚轮");Key("取消选择","Esc");
-                Section("项目");
-                Key("打开项目","Ctrl + O");Key("导入素材","Ctrl + I");Key("保存项目","Ctrl + S");Key("另存为","Ctrl + Shift + S");
-                Key("导出","Ctrl + E");Key("体验设置","Ctrl + ,");Key("使用引导","Ctrl + 0");
+                ShortcutPage();
                 break;
             case 4:
                 Section("外观");Option("深色外观",P.Dark,on=>{if(P.Dark!=on)host.ChangeTheme();});
@@ -161,7 +162,7 @@ internal sealed class SettingsWindow : Window
             case 7:
                 Add(Sky.Row(new Symbol("dog",86),Sky.Column(Sky.Label("DogSC",24,"Ink",true),Sky.Hint("Windows · 0.4.3 移植版",12))));
                 Text("基于 laogou717/dogsc 的独立 Windows 移植。原项目使用 MIT 许可。");
-                Add(Sky.LinkRow("首次使用引导","重新开始","replay",()=>{P.SeenRecorder=P.SeenEditor=false;Replay=true;Close();}));
+                Add(Sky.LinkRow("首次使用引导","重新开始","replay",()=>{P.SeenRecorder=P.SeenEditor=false;P.EditorStep=0;Replay=true;Close();}));
                 Add(Sky.LinkRow("原项目与第三方许可","","info",()=>host.ShowAbout(this)));
                 Add(Sky.LinkRow("项目主页","GitHub","external",()=>Process.Start(new ProcessStartInfo("https://github.com/DX-Protst/dogsc/tree/windows-prototype/Windows"){UseShellExecute=true})));
                 break;

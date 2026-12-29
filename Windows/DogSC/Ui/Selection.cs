@@ -83,7 +83,6 @@ public partial class MainWindow
     {
         if(movie==null)return;
         if(picked.Kind!=SelectKind.None&&TimingOf(movie,picked)==null)picked=default;
-        RemoveObject.IsEnabled=picked.Kind!=SelectKind.None&&movie.Tracks.CanEdit(SelectionLane);
         Rail.Choose(picked);
         DrawSelection();
     }
@@ -281,7 +280,7 @@ public partial class MainWindow
     {
         if(movie==null)return;
         copiedItem=Selected;copiedScene=null;copiedCaption=null;copiedHint=null;
-        if(picked.Kind is SelectKind.Scene or SelectKind.None)copiedScene=Current;
+        if(picked.Kind is SelectKind.Scene or SelectKind.None)copiedScene=picked.Kind==SelectKind.Scene?movie.Scenes[picked.Index]:Current;
         else if(picked.Kind==SelectKind.Caption)copiedCaption=captions[picked.Index];
         else if(picked.Kind==SelectKind.Key)copiedHint=movie.Scenes[picked.Scene].Edit.HintBlocks[picked.Index];
         Notify("已复制。移到目标时间，按 Ctrl + V 粘贴。");
@@ -316,28 +315,21 @@ public partial class MainWindow
         if(movie==null||!CanChange())return;
         if(picked.Kind is SelectKind.Scene or SelectKind.None){Duplicate(this,new());return;}
         if(TimingOf(movie,picked) is not {} span)return;
+        var prior=(copiedScene,copiedItem,copiedCaption,copiedHint);
         CopyObject();
-        PasteObject(targetTime:span.End<movie.Length-.15?span.End:Math.Max(0,Math.Min(span.Start+.16,movie.Length-.15)));
+        try{PasteObject(targetTime:span.End<movie.Length-.15?span.End:Math.Max(0,Math.Min(span.Start+.16,movie.Length-.15)));}
+        finally{(copiedScene,copiedItem,copiedCaption,copiedHint)=prior;}
     }
-    private bool SelectionKey(KeyEventArgs e)
+    private void CutObject()
     {
-        if(movie==null)return false;
-        switch(Keyboard.Modifiers,e.Key)
+        if(movie==null||!CanChange())return;
+        var prior=(copiedScene,copiedItem,copiedCaption,copiedHint);
+        var old=movie;var selection=picked;var before=pane;
+        CopyObject();DeleteObject(this,new());
+        if(movie==old)
         {
-            case (ModifierKeys.Control|ModifierKeys.Shift,Key.Z):Redo(this,e);break;
-            case (ModifierKeys.Control,Key.C):CopyObject();break;
-            case (ModifierKeys.Control,Key.X):CopyObject();DeleteObject(this,e);break;
-            case (ModifierKeys.Control,Key.V):PasteObject();break;
-            case (ModifierKeys.Control|ModifierKeys.Shift,Key.V):PasteObject(true);break;
-            case (ModifierKeys.Control,Key.D):DuplicateObject();break;
-            case (ModifierKeys.None,Key.Escape):Deselect();break;
-            case (ModifierKeys.None,Key.S) when !e.IsRepeat:SplitSelected();break;
-            case (ModifierKeys.None,Key.Q or Key.W) when picked.Kind is not (SelectKind.None or SelectKind.Scene):
-                if(TimingOf(movie,picked) is {} s&&position>s.Start&&position<s.End)
-                    EditTiming(picked,e.Key==Key.Q?s with{Start=position}:s with{End=position},e.Key==Key.Q?TrimMode.Left:TrimMode.Right);
-                break;
-            default:return false;
+            (copiedScene,copiedItem,copiedCaption,copiedHint)=prior;
+            picked=selection;pane=before;RefreshSelection();
         }
-        e.Handled=true;return true;
     }
 }

@@ -39,7 +39,6 @@ public partial class MainWindow
         if(string.IsNullOrWhiteSpace(parent))parent=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         Sky.Reduce=Prefs.ReduceMotion;
         Sky.SetTheme(Prefs.Dark);
-        export=Prefs.DefaultExport;
         folder=Prefs.Folder.Length>0 ? Prefs.Folder : Path.Combine(parent,"DogSC");
         RefreshDisplays();
     }

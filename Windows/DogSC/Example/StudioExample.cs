@@ -7,13 +7,13 @@ namespace DogSC.Windows;
 internal static class StudioExample
 {
     public const string Name="山野来信 · 相册演示";
-    private const int Width=1600,Height=864,Rate=30;
+    private const int Width=1536,Height=864,Rate=30;
     private const int Frames=9*Rate;
     private static readonly double[] typing=[2.55,2.70,2.91,3.19,3.35,3.54,3.93];
     private static InputTrack Input()
     {
         (double t,double x,double y)[] route=[
-            (0,.43,.41),(.45,.45,.43),(1.44,.142,.816),(1.79,.142,.816),(2.32,.43,.481),
+            (0,.421,.551),(.45,.448,.56),(1.44,.142,.816),(1.79,.142,.816),(2.32,.43,.481),
             (3.96,.437,.482),(4.54,.589,.604),(4.78,.589,.604),(5.84,.695,.58),(6.31,.694,.58),
             (7.35,.924,.112),(8.04,.924,.112),(8.88,.704,.323),(9,.704,.323)];
         List<PointerFrame> points=[];
@@ -50,10 +50,10 @@ internal static class StudioExample
         var source=new Footage(await tools.ProbeAsync(src).ConfigureAwait(false),clicks,Input:input);
         var view=Looks.Factory[2].View;
         view=view with {Zoom=1.66,Pointer=view.Pointer with {Style=PointerStyle.Rounded,Size=2.5},
-            Decor=view.Decor with {Frame=Mockup.Mac,Title="Wander",Outside=16,Inside=0,Radius=0,Shadow=.56}};
+            Decor=view.Decor with {Frame=Mockup.Mac,Title="Wander",Toolbar=1.42,Outside=18,Inside=0,Radius=0,Shadow=.56}};
         var scene=Scene.Full(source);
-        scene=scene with{Edit=scene.Edit with{DisableAutomatic=true}};
-        var film=new Movie([scene],view,new(){Fx=new(true,true,true)}){Name=Name};
+        scene=scene with{Edit=scene.Edit with{DisableAutomatic=true,HintBlocks=[new(2.04,4.06,HintKind.Typing)]}};
+        var film=new Movie([scene],view,new(){Fx=new(true,true,true)}){Name=Name,Output=new(FrameRate:Rate)};
         film=film.Split(1.8).Split(5.1).Split(7.2)
             .Add(new(ElementKind.Zoom,.36,4.97,UnitRect.Full){Lens=new(LensMode.Follow,1.66,.18,.765,EaseIn:.93,EaseOut:.56,Threshold:.22)})
             .Add(new(ElementKind.Tilt,5.1,8.9,UnitRect.Full){Name="3D 1",Lens=new(Amount:1.035,Pitch:7,Yaw:-18,Roll:-3,
@@ -82,10 +82,11 @@ internal static class StudioExample
         void Box(float x,float y,float width,float height,float radius,SKColor color)
         {paint.Color=color;c.DrawRoundRect(x,y,width,height,radius,radius,paint);}
         c.DrawImage(image,FrameComposer.Cover(new(0,0,Width,Height),image.Width,image.Height),new SKSamplingOptions(SKFilterMode.Linear));
-        using(var shade=SKShader.CreateLinearGradient(new(56,810),new(972,388),
-            [new SKColor(0xf2071830),new SKColor(0x00071830)],SKShaderTileMode.Clamp))
+        c.Save();c.Scale(Width/1600f,1);
+        using(var shade=SKShader.CreateLinearGradient(new(52,790),new(866,305),
+            [new SKColor(0xcc071830),new SKColor(0x00071830)],SKShaderTileMode.Clamp))
         {
-            paint.Shader=shade;c.DrawRect(0,0,Width,Height,paint);paint.Shader=null;
+            paint.Shader=shade;c.DrawRect(0,0,1600,Height,paint);paint.Shader=null;
         }
         using(var mountain=new SKPath())
         {
@@ -104,8 +105,9 @@ internal static class StudioExample
                 c.DrawLine(x,y,x-sign*11,y,arrows);c.DrawLine(x,y,x,y-sign*11,arrows);
             }
         }
-        Text("F I E L D    N O T E S        /       0 1",94,510,20,new SKColor(0xffdbe6f9),true);
-        Text("山野来信",90,620,96,white,true);
+        Text("F I E L D    N O T E S        /       0 1",94,494,19,new SKColor(0xffdbe6f9),true);
+        Text("山野来信",90,606,84,white,true);
+        c.Restore();
         using var baseFrame=surface.Snapshot();
         const string album="Alpine Walk";
         for(int i=0;i<Frames;i++)
@@ -113,6 +115,7 @@ internal static class StudioExample
             ct.ThrowIfCancellationRequested();
             double t=(double)i/Rate;
             c.DrawImage(baseFrame,0,0);
+            c.Save();c.Scale(Width/1600f,1);
             bool saved=t>=4.88;
             bool press=t is >=1.63 and <1.75;
             Box(94,670,222,70,35,press?new SKColor(0xffbccff2):white);
@@ -150,7 +153,7 @@ internal static class StudioExample
                 c.DrawLine(648,431,658,441,pen);c.DrawLine(658,441,672,420,pen);
                 Text("已收藏到 Alpine Walk",705,441,26,ink,true);
             }
-            c.Flush();
+            c.Restore();c.Flush();
             await pipe.WriteAsync(frame.Bytes,ct).ConfigureAwait(false);
         }
     }

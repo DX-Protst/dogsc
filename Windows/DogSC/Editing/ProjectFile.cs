@@ -19,7 +19,7 @@ internal static partial class ProjectFile
         string? Camera, double CameraOffset,InputTrack? Input=null);
     private sealed record Segment(int Media, Cut Edit);
     private sealed record Manifest(int Version, Media[] Sources, Segment[] Clips, Layout View, Mix Sound,
-        Element[]? Items=null,TrackState? Tracks=null,LibraryAsset[]? Library=null,string? Name=null);
+        Element[]? Items=null,TrackState? Tracks=null,LibraryAsset[]? Library=null,string? Name=null,ExportOptions? Output=null);
 
     public static Task SaveAsync(Movie movie, string path, CancellationToken ct = default, bool replace = true)
     {
@@ -40,8 +40,8 @@ internal static partial class ProjectFile
             movie.Scenes.Select(s => new Segment(Array.IndexOf(sources,s.Source),RelativeCut(s.Edit))).ToArray(),
             movie.View with { Overlay = Relative(movie.View.Overlay),Decor=movie.View.Decor with {Picture=Relative(movie.View.Decor.Picture)} },
             movie.Sound with { ExtraAudio = Relative(movie.Sound.ExtraAudio) },
-            movie.Items.Select(e=>e with {File=Relative(e.File)}).ToArray(),movie.Tracks,
-            movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name);
+            movie.Items.Select(e=>e with {File=Relative(e.File)}).ToArray(),movie.Tracks with{Locked=[]},
+            movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name,movie.Output);
         return WriteAtomicAsync(path, async stream =>
         {
             await JsonSerializer.SerializeAsync(stream,manifest,Json,ct).ConfigureAwait(false);
@@ -147,7 +147,7 @@ internal static partial class ProjectFile
         {
             Items=(data.Items??[]).Select(e=>e with {File=Resolve(e.File,e.AudioOnly,e.Kind==ElementKind.Html)}).ToArray(),
             Library=(data.Library??[]).Select(a=>a with {Path=Resolve(a.Path,Clip.Audio(a.Path),Clip.Html(a.Path))!}).ToArray(),
-            Tracks=data.Tracks??new([],[]),Name=data.Name??""
+            Tracks=data.Tracks==null?new([],[]):data.Tracks with{Locked=[]},Name=data.Name??"",Output=data.Output is {Valid:true}?data.Output:null
         };
         ValidateComposition(movie);
         return movie;

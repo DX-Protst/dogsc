@@ -49,7 +49,7 @@ public partial class MainWindow
         Bench.SizeChanged+=(_,_)=>ArrangeTabs();
         Loaded+=(_,_)=>{AdaptChrome();ArrangeTabs();};
         SetupMonitor();SetupSourceViewer();SetupCanvasInput();
-        SetupTrackButtons();
+        SetupTrackButtons();RefreshShortcutHints();
         UpdateTabs();
         UpdatePlayButton();
     }
@@ -73,6 +73,7 @@ public partial class MainWindow
         MaximizeSymbol.Kind=max?"duplicate":"shape";
         FrameRoot.Margin=new Thickness(max&&!previewOnly?7:0);
         Filename.MaxWidth=Math.Clamp(ActualWidth-770,86,385);
+        if(ProjectRename.IsVisible)ResizeProjectField();
         ExportHint.Visibility=Visible(ActualWidth>985);
         SceneName.Visibility=Visible(ActualWidth>915);
         FolderButton.Visibility=Visible(ActualWidth>878);
@@ -235,7 +236,10 @@ public partial class MainWindow
     private void RenameMovie(object sender,RoutedEventArgs e)
     {
         if(movie==null)return;
-        Prompt(RenameButton,"重命名项目",ProjectName,name=>Apply(movie with{Name=name},position,"已更新项目名称。"));
+        ProjectPicker.Visibility=RenameButton.Visibility=Visibility.Collapsed;
+        ProjectRename.Visibility=Visibility.Visible;
+        ProjectRename.Text=ProjectName;ResizeProjectField();
+        ProjectRename.Focus();ProjectRename.SelectAll();
     }
     private void RevealMovie(object sender,RoutedEventArgs e)
     {
@@ -253,9 +257,13 @@ public partial class MainWindow
             new("保存",()=>SaveProject(this,new()),"download","Ctrl + S",Enabled:movie!=null),
             new("另存为…",()=>SaveProjectAs(this,new()),"duplicate","Ctrl + Shift + S",Enabled:movie!=null),
             new("导入录屏项目…",ImportProject,"folderAdd","Ctrl + Alt + I",Enabled:movie!=null),
+            new("打开导出文件夹",OpenExportFolder,"folder",Enabled:movie!=null),
+            new("导出选区",ExportSelection,"arrowUpRight",BindingText(EditCommand.ExportSelection),Enabled:SelectionScope!=null),
+            new("删除当前项目…",()=>TrashProject(this,new()),"trash",Enabled:projectPath!=null),
             new("打开示例项目",OpenExample,"film"),
             new("返回欢迎页",()=>{Pause();Home();},"dogSmall"),
         };
+        if(HasDrafts)rows.Add(new("恢复未保存的剪辑…",()=>RecoveryMenu(ProjectPicker),"clock"));
         if(Prefs.Recents.Any(File.Exists))
         {
             rows.Add(new("",()=>{}));
@@ -263,14 +271,6 @@ public partial class MainWindow
                 rows.Add(new(Path.GetFileNameWithoutExtension(path),()=>OpenFromShell(path),"projects",Selected:path==projectPath));
         }
         Options((FrameworkElement)sender,rows,304,title:"项目");
-    }
-    private void OutputPrefs(object sender,RoutedEventArgs e)
-    {
-        if(movie==null)return;
-        Pause();
-        var dialog=new OutputDialog(movie,export){Owner=this,Title="导出偏好"};
-        if(dialog.ShowDialog()!=true)return;
-        export=Prefs.DefaultExport=dialog.Options;Prefs.Save();Notify("已保存导出偏好。");
     }
     private void CaptionMenu(object sender,RoutedEventArgs e)
     {

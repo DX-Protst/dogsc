@@ -24,7 +24,11 @@ internal sealed record Layout(double Zoom = 1.6, bool Camera = true, Corner Came
     public HintLook Hints {get;init;}=new();
 }
 internal sealed record ExportOptions(FormatKind Format = FormatKind.H264, EncoderKind Encoder = EncoderKind.Automatic,
-    int MaxHeight = 0, int FrameRate = 0, int Quality = 18);
+    int MaxHeight = 0, int FrameRate = 0, int Quality = 18)
+{
+    [JsonIgnore] public bool Valid=>Format is FormatKind.H264 or FormatKind.Hevc&&Enum.IsDefined(Encoder)&&
+        MaxHeight is 0 or 1080 or 1440 or 2160&&FrameRate is 0 or 30 or 60&&Quality is 14 or 18 or 23;
+}
 
 /// <summary>All timings stored in a cut are in *source* seconds. Retiming, reordering and
 /// ripple deletes thereby affect every attached caption, click, marker and camera together.</summary>
@@ -80,6 +84,7 @@ internal readonly record struct SpanTime(double Start, double End)
 
 internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
 {
+    public ExportOptions? Output {get;init;}
     public const int MaxScenes = 2000;
     public static Movie From(Footage source) => new([Scene.Full(source)], new(), new());
     public double Length => Scenes.Sum(s => s.Length);

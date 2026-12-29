@@ -28,11 +28,12 @@ public partial class MainWindow
             await LoadVideoAsync(file);
             if(movie!=null)return;
         }
-        if(Prefs.SeenIntro && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))ShowRecorder();
+        if(Prefs.SeenIntro && !HasDrafts && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))ShowRecorder();
         else Home();
     }
     internal void Home(bool replay=false)
     {
+        EndLesson(false);
         bar?.Retreat();
         if(home==null)
         {
@@ -50,6 +51,7 @@ public partial class MainWindow
     }
     internal void ShowRecorder()
     {
+        EndLesson(false);
         if(selecting)return;
         if(review!=null){review.Activate();return;}
         if(studio!=null){studio.Activate();return;}
@@ -104,14 +106,20 @@ public partial class MainWindow
         }
         if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
         Activate();
+        OfferLesson();
     }
     private async Task LeaveEditorAsync()
     {
         if(!Idle)return;
         Pause();
         if(Dirty && !await ConfirmReplaceAsync())return;
-        if(Dirty && saved!=null){movie=saved;undo.Clear();redo.Clear();RefreshMovie(position,true);}
-        Hide();
+        if(Dirty)
+        {
+            ClearDraft();movie=saved;undo.Clear();redo.Clear();
+            if(movie!=null)RefreshMovie(position,true);
+            else {ClosePlayers();projectPath=null;ResetStudio();RefreshState();}
+        }
+        EndLesson(false);Hide();
         if(returnToRecorder)ShowRecorder();else Home();
     }
     internal void Quit()
@@ -121,6 +129,7 @@ public partial class MainWindow
     }
     private void ShutdownShell()
     {
+        EndLesson(false);
         exiting=true;
         bar?.Finish();bar=null;
         home?.Finish();home=null;
@@ -140,12 +149,13 @@ public partial class MainWindow
     internal void Settings(Window owner,int page=0)
     {
         if(!Idle)return;
+        EndLesson(false);
         Pause();
         var prefs=new SettingsWindow(this,page){Owner=owner};
         if(owner==this && IsVisible)Workspace.Opacity=.64;
         try{prefs.ShowDialog();}
         finally{Workspace.Opacity=1;Prefs.Save();bar?.RefreshFace();}
-        LoadModel();ApplyTheme();
+        LoadModel();ApplyTheme();RefreshShortcutHints();
         if(prefs.Replay)Home(true);
     }
     internal void SelectAndRecord()
