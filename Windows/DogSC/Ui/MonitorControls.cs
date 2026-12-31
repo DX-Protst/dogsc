@@ -62,6 +62,7 @@ public partial class MainWindow
         level=StudioKit.Slider(0,1,1,v=>
         {
             listenVolume=v;
+            if(assetPlaying&&Interactive)sourcePlayer.Volume=v;
             if(effectSession!=null&&Interactive)effectPlayer.Volume=v*effectLevel;
             speaker.Content=new Symbol(v<=0?"speakerOff":"speaker",17,"Muted");
             if(movie!=null)SyncAux(false);

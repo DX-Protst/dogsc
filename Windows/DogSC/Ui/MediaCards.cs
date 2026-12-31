@@ -37,6 +37,7 @@ public partial class MainWindow
             caption.Children.Add(name);label.Content=caption;
         }
         else label.Content=name;
+        DragSourceName(label,a);
         label.ToolTip=a.File;label.Padding=new(0);label.Height=25;
         var add=Sky.Icon("plus","添加到时间线",()=>_=PlaceGroupAsync(Chosen(a),a.Sound||a.Type==5?position:movie!.Length,
             a.Sound?Lane.Audio:a.Type==5?Lane.Overlay:Lane.Picture),15,21).Tone("Mark");
@@ -84,7 +85,7 @@ public partial class MainWindow
         card.PreviewMouseRightButtonDown+=(_,e)=>{if(editFile!=null)return;e.Handled=true;AssetCommands(card,a);};
         card.MouseEnter+=(_,_)=>{favorite.Visibility=Visibility.Visible;hoverAsset=a;name.Tone("Accent");add.Tone("Accent");Animate(true);};
         card.MouseLeave+=(_,_)=>{favorite.Visibility=Visible(star);if(hoverAsset==a)hoverAsset=null;name.Tone("Body");add.Tone("Mark");Animate(false);};
-        area.Play+=()=>{MarkAsset(a,ModifierKeys.None);AuditionAsset(a,area,false);};
+        area.Play+=()=>{MarkAsset(a,ModifierKeys.None);AuditionAsset(a,area,false,a.Sound?a.Playhead:null);};
         area.Scrub+=(t,x)=>ScrubAsset(a,area,t,x);
         area.Changed+=()=>SyncAsset(a);
         area.Loaded+=async (_,_)=>{await LoadAsset(a);area.InvalidateVisual();if(a.Sound&&area.IsLoaded)Rail.SetWave(a.File,a.Wave,a.Duration);};
@@ -118,7 +119,8 @@ public partial class MainWindow
     {
         foreach(var strip in strips)if(strip.Source==asset)strip.InvalidateVisual();
         if(audition!=asset)return;
-        auditionStrip?.InvalidateVisual();sourceTrim?.InvalidateVisual();
+        auditionStrip?.InvalidateVisual();sourceTrim?.InvalidateVisual();largeWave?.InvalidateVisual();
+        if(assetPlaying)listenUntil=asset.Playhead<asset.Start||asset.Playhead>=asset.End?asset.Duration:asset.End;
         if(!asset.Stills)sourcePlayer.Position=TimeSpan.FromSeconds(asset.Playhead);
     }
     internal async Task PlaceGroupAsync(Asset[] group,double time,Lane lane)

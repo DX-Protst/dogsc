@@ -15,6 +15,10 @@ internal static class VideoAudioTests
             "-c:v","libx264","-c:a","aac",video);
         await FF("-f","lavfi","-i","sine=f=710:r=48000:d=4",system);
         await FF("-f","lavfi","-i","sine=f=1210:r=48000:d=4",mic);
+        var asset=new Asset(mic,"麦克风",4){Duration=4,Start=1,End=2.8,Playhead=1.5};
+        Check(MainWindow.AuditionSpan(asset,.4,false)==(.4,4d)&&MainWindow.AuditionSpan(asset,3.2,false)==(3.2,4d)
+            &&MainWindow.AuditionSpan(asset,1.05,false)==(1.05,2.8)&&MainWindow.AuditionSpan(asset,null,false)==(1.5,2.8)
+            &&asset.Start==1&&asset.End==2.8,"audition outside the selection keeps both trim handles");
         var tools=MediaTools.Find();
         var clip=await tools.ProbeAsync(video);
         var recording=Movie.From(new(clip,[],system,mic)) with{Sound=new(SystemVolume:.31,MicVolume:.85,MicDelay:.24)};
@@ -91,6 +95,11 @@ internal static class VideoAudioTests
         Click(Named<Button>(editor.Details,"分离音频"));
         Check(editor.Document!.Items.Length==2,"split via inspector");
         if(preview!=null)SaveLayout(editor.Details,Path.Combine(preview,"sound-separated.png"),2);
+        Click(Named<Button>(editor.Details,"音量"));
+        editor.UpdateLayout();
+        Check(!Children<CheckBox>(editor.Details).Any(),"fold levels independently");
+        Click(Named<Button>(editor.Details,"音量"));
+        Check(Named<CheckBox>(editor.Details,"有人说话时自动压低").IsEnabled,"expand levels");
         Click(Named<Button>(editor.Details,"重新关联到原视频"));
         Check(editor.Document.Items.Length==0&&editor.Document.Scenes[0].Edit.VideoSound==null,"reconnect via inspector");
         Click(editor.UndoButton);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -160,7 +161,7 @@ internal sealed class AssetStrip:FrameworkElement
         ReleaseMouseCapture();
         if(trim==TrimMode.Move)
         {
-            if(!Playing)data.Playhead=Math.Clamp(down.X/ActualWidth,0,1)*data.Duration;
+            if(data.Sound||!Playing)data.Playhead=Math.Clamp(down.X/ActualWidth,0,1)*data.Duration;
             Play?.Invoke();
         }
         trim=null;e.Handled=true;InvalidateVisual();
@@ -171,7 +172,22 @@ public partial class MainWindow
 {
     private readonly DispatcherTimer assetTimer=new(){Interval=TimeSpan.FromMilliseconds(42)};
     private Asset? hoverAsset,audition;
-    private AssetStrip? auditionStrip,sourceTrim;
+    private AssetStrip? auditionStrip,sourceTrim,largeWave;
+    private double listenUntil;
+    private Button? monitorPlay;
+    private static void DragSourceName(ButtonBase name,Asset asset)
+    {
+        Point? start=null;
+        name.PreviewMouseLeftButtonDown+=(_,e)=>start=e.GetPosition(name);
+        name.PreviewMouseLeftButtonUp+=(_,_)=>start=null;
+        name.PreviewMouseMove+=(_,e)=>
+        {
+            if(start==null||e.LeftButton!=MouseButtonState.Pressed||asset.Unavailable||
+                (start.Value-e.GetPosition(name)).Length<SystemParameters.MinimumHorizontalDragDistance)return;
+            start=null;e.Handled=true;name.ReleaseMouseCapture();
+            DragDrop.DoDragDrop(name,new DataObject(typeof(Asset),asset),DragDropEffects.Copy);
+        };
+    }
     private bool assetPlaying;
     private readonly MediaPlayer sourcePlayer=new(){ScrubbingEnabled=true};
     private Border? assetMonitor;
@@ -186,29 +202,43 @@ public partial class MainWindow
         {
             if(audition==null)return;
             audition.Playhead=sourcePlayer.Position.TotalSeconds;
-            auditionStrip?.InvalidateVisual();sourceTrim?.InvalidateVisual();
-            if(audition.Playhead>=audition.End-.015)StopAudition();
+            auditionStrip?.InvalidateVisual();sourceTrim?.InvalidateVisual();largeWave?.InvalidateVisual();
+            foreach(var strip in strips)if(strip.Source==audition)strip.InvalidateVisual();
+            if(audition.Playhead>=listenUntil-.015)StopAudition();
         };
     }
     private void StopAudition()
     {
         sourcePlayer.Pause();assetTimer.Stop();assetPlaying=false;
+        if(monitorPlay!=null)monitorPlay.Content=new Symbol("play",17,"Muted");
+        if(largeWave!=null){largeWave.Playing=false;largeWave.InvalidateVisual();}
+        if(sourceTrim!=null){sourceTrim.Playing=false;sourceTrim.InvalidateVisual();}
         if(auditionStrip!=null){auditionStrip.Playing=false;auditionStrip.InvalidateVisual();auditionStrip.PlayChanged?.Invoke(false);}
     }
     private void CloseAssetPreview()
     {
-        StopAudition();sourcePlayer.Close();audition=null;auditionStrip=null;sourceTrim=null;
+        StopAudition();sourcePlayer.Close();audition=null;auditionStrip=null;sourceTrim=largeWave=null;monitorPlay=null;
         if(assetMonitor!=null){StageGrid.Children.Remove(assetMonitor);assetMonitor=null;}
     }
-    private void AuditionAsset(Asset a,AssetStrip area,bool large)
+    internal static (double From,double To) AuditionSpan(Asset a,double? waveClick,bool resumeOutside)
+    {
+        bool selected=a.Start>0||a.End<a.Duration;
+        double at=Math.Clamp(waveClick??a.Playhead,0,a.Duration);
+        if(selected&&(waveClick!=null||resumeOutside)&&(at<a.Start||at>=a.End)&&at<a.Duration-.015)
+            return (at,a.Duration);
+        if(at<a.Start||at>=a.End-.015)at=a.Start;
+        return (at,a.End);
+    }
+    private void AuditionAsset(Asset a,AssetStrip area,bool large,double? waveClick=null)
     {
         if(a.Unavailable||a.Duration<=0)return;
         Pause();StopEffect();
-        if(audition==a&&assetPlaying&&!large){StopAudition();return;}
+        if(audition==a&&assetPlaying&&!large&&waveClick==null){StopAudition();return;}
         bool newFile=audition!=a;
         if(newFile)CloseAssetPreview();
-        audition=a;auditionStrip=area;
-        if(a.Playhead>=a.End-.015||a.Playhead<a.Start)a.Playhead=a.Start;
+        audition=a;
+        if(area!=sourceTrim&&area!=largeWave)auditionStrip=area;
+        (a.Playhead,listenUntil)=AuditionSpan(a,waveClick,!newFile&&listenUntil>a.End);
         if(large||a.Stills||!a.Sound)
         {
             if(assetMonitor==null)
@@ -217,9 +247,9 @@ public partial class MainWindow
                 var header=Sky.Pair(Sky.Label(a.Title,14,"Ink",true),Sky.Icon("close","关闭素材预览",CloseAssetPreview,16,29));
                 DockPanel.SetDock(header,Dock.Top);box.Children.Add(header);
                 var trim=sourceTrim=new AssetStrip(a){Height=a.Sound?76:52};
-                trim.Play+=()=>AuditionAsset(a,trim,false);
+                trim.Play+=()=>AuditionAsset(a,trim,false,a.Sound?a.Playhead:null);
                 trim.Changed+=()=>SyncAsset(a);
-                var play=Sky.Icon("play","播放 / 暂停",()=>AuditionAsset(a,trim,false));
+                var play=monitorPlay=Sky.Icon("play","播放 / 暂停",()=>AuditionAsset(a,trim,false));
                 var bottom=Sky.Column(trim,Sky.Row(play,Sky.Button("入点  I",()=>SourceEdge(false),"Tool"),
                     Sky.Button("出点  O",()=>SourceEdge(true),"Tool"),Sky.Button("＋ 添加",()=>PlaceAsset(a,position,
                     a.Sound?Lane.Audio:Lane.Picture),"Soft")).Space(0,6));
@@ -233,8 +263,9 @@ public partial class MainWindow
                 if(a.Stills)box.Children.Add(new Image{Source=a.Poster,Stretch=Stretch.Uniform});
                 else if(a.Sound)
                 {
-                    var expanded=new AssetStrip(a){Margin=new Thickness(4,10,4,10)};
-                    expanded.Play+=()=>AuditionAsset(a,expanded,false);box.Children.Add(expanded);
+                    var expanded=largeWave=new AssetStrip(a){Margin=new Thickness(4,10,4,10)};
+                    expanded.Play+=()=>AuditionAsset(a,expanded,false,a.Playhead);
+                    expanded.Changed+=()=>SyncAsset(a);box.Children.Add(expanded);
                 }
                 else
                 {
@@ -248,8 +279,12 @@ public partial class MainWindow
         if(!a.Stills)
         {
             if(newFile)sourcePlayer.Open(new Uri(a.File));
-            sourcePlayer.Volume=listenVolume;sourcePlayer.Position=TimeSpan.FromSeconds(a.Playhead);
-            assetPlaying=area.Playing=true;area.PlayChanged?.Invoke(true);
+            sourcePlayer.Volume=Interactive?listenVolume:0;sourcePlayer.Position=TimeSpan.FromSeconds(a.Playhead);
+            assetPlaying=true;
+            if(auditionStrip!=null){auditionStrip.Playing=true;auditionStrip.PlayChanged?.Invoke(true);}
+            if(largeWave!=null)largeWave.Playing=true;
+            if(sourceTrim!=null)sourceTrim.Playing=true;
+            if(monitorPlay!=null)monitorPlay.Content=new Symbol("pause",17,"Muted");
             sourcePlayer.Play();assetTimer.Start();
         }
     }
