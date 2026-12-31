@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace DogSC.Windows;
@@ -25,11 +24,8 @@ internal sealed class CaptionSpeech
         levels.Add((float)(20*Math.Log10(Math.Max(1e-6,Math.Sqrt(sum/count)/32768))));
         count=0;sum=0;
     }
-    internal SpanTime[] Silence(CancellationToken ct)
-    {
-        Flush();
-        return Groups(levels.ToArray(),ct);
-    }
+    internal float[] Finish(){Flush();return levels.ToArray();}
+    internal SpanTime[] Silence(CancellationToken ct)=>Groups(Finish(),ct);
     private static float Quantile(float[] sorted,double fraction)=>sorted[(int)((sorted.Length-1)*fraction)];
     private static (float floor,float peak) Noise(float[] values)
     {
@@ -131,38 +127,31 @@ internal sealed partial class MediaTools
         if(cues.Length==0)throw new InvalidOperationException("请先添加字幕。");
         var speech=SpeechSource(movie,microphoneOnly);
         if(!speech.HasAudio)throw new InvalidOperationException("没有可以对齐的语音轨道。");
+        var analyzer=new CaptionSpeech();
+        await SpeechPcmAsync(speech,analyzer,null,progress,ct).ConfigureAwait(false);
+        return CaptionSpeech.Settle(cues,analyzer.Silence(ct));
+    }
+
+    private async Task SpeechPcmAsync(Movie speech,CaptionSpeech analyzer,Stream? copy,
+        IProgress<RenderProgress>? progress,CancellationToken ct)
+    {
         var options=new ExportOptions(FormatKind.Audio);
         var plan=RenderPlan.Create(speech,options);
-        var analyzer=new CaptionSpeech();
-        var buffer=new byte[192000];
         foreach(var part in plan.Parts)
         {
             ct.ThrowIfCancellationRequested();
             var graph=new RenderGraph(speech,plan,part,Path.GetTempPath(),ct);
-            string[] args=graph.Build(options,new(EncoderKind.Software,FormatKind.Audio),false,"pipe:1",speechSamples:true);
-            var info=new ProcessStartInfo(FFmpeg){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-            foreach(var arg in args)info.ArgumentList.Add(arg);
-            using var process=Process.Start(info)!;
-            using var registration=ct.Register(()=>
-            {
-                try{if(!process.HasExited)process.Kill(true);}
-                catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
-            });
-            var error=process.StandardError.ReadToEndAsync();
+            var args=graph.Build(options,new(EncoderKind.Software,FormatKind.Audio),false,"pipe:1",speechSamples:true);
             long read=0;
-            while(true)
+            await ReadPcmAsync(args,data=>
             {
-                int n=await process.StandardOutput.BaseStream.ReadAtLeastAsync(buffer,buffer.Length,false,ct).ConfigureAwait(false);
-                if(n==0)break;
-                analyzer.Measure(buffer.AsSpan(0,n));
-                read+=n;
-                progress?.Report(new(.97*(part.Offset+read/192000d)/plan.Duration,"分析语音停顿"));
-            }
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
-            string detail=await error.ConfigureAwait(false);
-            ct.ThrowIfCancellationRequested();
-            if(process.ExitCode!=0||read!=part.Samples*4)throw new InvalidDataException("读取语音帧失败。"+detail.Trim());
+                analyzer.Measure(data.Span);
+                read+=data.Length;
+                progress?.Report(new((copy==null ? .97 : .1)*(part.Offset+read/192000d)/plan.Duration,
+                    copy==null?"分析语音停顿":"准备语音轨道"));
+                return copy?.WriteAsync(data,ct)??ValueTask.CompletedTask;
+            },ct).ConfigureAwait(false);
+            if(read!=part.Samples*4)throw new InvalidDataException("读取语音帧失败。");
         }
-        return CaptionSpeech.Settle(cues,analyzer.Silence(ct));
     }
 }

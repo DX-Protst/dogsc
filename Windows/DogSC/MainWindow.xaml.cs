@@ -181,7 +181,7 @@ public partial class MainWindow : Window
         if (notice!=null) {using var sr=new StreamReader(notice); licenses=sr.ReadToEnd();}
         using var fontNotice=typeof(App).Assembly.GetManifestResourceStream("DogSC.FontNotice");
         if(fontNotice!=null){using var sr=new StreamReader(fontNotice);licenses=sr.ReadToEnd()+"\n\n"+licenses;}
-        foreach(string resource in new[]{"DogSC.WebViewLicense","DogSC.WebViewNotice"})
+        foreach(string resource in new[]{"DogSC.WebViewLicense","DogSC.WebViewNotice","DogSC.RuntimeNotice"})
         {
             using var data=typeof(App).Assembly.GetManifestResourceStream(resource);
             if(data!=null){using var sr=new StreamReader(data);licenses+="\n\n"+sr.ReadToEnd();}

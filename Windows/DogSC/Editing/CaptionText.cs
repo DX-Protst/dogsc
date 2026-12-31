@@ -19,6 +19,9 @@ internal static class CaptionText
     private static readonly Regex FillerEdges=new(@"^[啊呃嗯哦噢唉诶欸]+|[啊呃嗯哦噢唉诶欸]+$");
     private static readonly Regex Spaces=new(@"\s+");
 
+    internal static string Display(string text)=>
+        Spaces.Replace(EndPunctuation.Replace(Commas.Replace(text," ")," ")," ").Trim();
+
     internal static string Clean(string text)
     {
         var s=EndPunctuation.Replace(Commas.Replace(text," ")," ");

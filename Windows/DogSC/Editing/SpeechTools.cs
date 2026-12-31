@@ -36,6 +36,16 @@ internal sealed partial class MediaTools
     public async Task<Subtitle[]> RecognizeAsync(Movie movie, string model, string language, bool bilingual,
         bool microphoneOnly, IProgress<RenderProgress>? progress, CancellationToken ct)
     {
+        var (text,translated)=await TranscribeAsync(movie,model,language,bilingual,microphoneOnly,progress,ct).ConfigureAwait(false);
+        if(text.Words.Length==0)return [];
+        var captions=new SpeechCaptions(text,movie).Automatic();
+        return translated.Length==0?captions:MatchTranslation(captions,translated);
+    }
+
+    internal async Task<(Transcript text,Subtitle[] translation)> TranscribeAsync(Movie movie,string model,string language,
+        bool bilingual,bool microphoneOnly,IProgress<RenderProgress>? progress,CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
         if (!File.Exists(model)) throw new FileNotFoundException("请选择 whisper.cpp 的多语言 ggml 模型。");
         if (language is not ("zh" or "en" or "ja" or "auto")) throw new ArgumentException("不支持的语言。");
         var speech = SpeechSource(movie,microphoneOnly);
@@ -43,9 +53,27 @@ internal sealed partial class MediaTools
         var scratch = Directory.CreateTempSubdirectory("dogsc-speech-");
         try
         {
-            string path = Path.Combine(scratch.FullName,"speech.m4a");
+            string path=Path.Combine(scratch.FullName,"speech.s16");
+            var analyzer=new CaptionSpeech();
             progress?.Report(new(.01,"准备语音轨道"));
-            await RenderAsync(speech,new(FormatKind.Audio),path,null,ct).ConfigureAwait(false);
+            await RunAsync(FFmpeg,["-v","error","-nostdin","-n","-f","s16le","-ar","48000","-ac","2","-i","pipe:0",
+                "-ar","16000","-ac","1","-c:a","pcm_s16le","-f","s16le",path],_=>{},ct,
+                feed:(pipe,token)=>SpeechPcmAsync(speech,analyzer,pipe,progress,token)).ConfigureAwait(false);
+            var levels=analyzer.Finish();
+            double duration=movie.Length;
+            bool dual=bilingual&&language!="en";
+            try
+            {
+                return await Task.Run(()=>SpeechNative.RunAsync(path,model,language,duration,dual,levels,progress,ct),ct)
+                    .ConfigureAwait(false);
+            }
+            catch(Exception e) when(e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException
+                or PlatformNotSupportedException or UnauthorizedAccessException or TypeInitializationException
+                or System.IO.FileLoadException || e.GetType().Name=="LibraryLoadException")
+            {
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(new(.1,"逐词引擎无法加载，改用本机分句识别"));
+            }
             string linked = Path.Combine(scratch.FullName,"model.bin");
             if (!CreateHardLinkW(linked,Path.GetFullPath(model),0))
             {
@@ -53,8 +81,6 @@ internal sealed partial class MediaTools
                 await using var copy = new FileStream(linked,FileMode.CreateNew,FileAccess.Write);
                 await input.CopyToAsync(copy,ct).ConfigureAwait(false);
             }
-            double duration = movie.Length;
-            bool dual = bilingual && language != "en";
             async Task<Subtitle[]> Pass(bool translate)
             {
                 string file = translate ? "translated.srt" : "captions.srt";
@@ -64,7 +90,7 @@ internal sealed partial class MediaTools
                 progress?.Report(new(start,label));
                 string filter = $"apad=pad_dur=0.4,whisper=model=model.bin:language={language}:queue=18:use_gpu=false:" +
                     $"destination={file}:format=srt:translate={(translate ? 1 : 0)}:max_len={(translate || language == "en" ? 50 : 26)}";
-                await RunAsync(FFmpeg,["-nostdin","-v","error","-i","speech.m4a","-vn",
+                await RunAsync(FFmpeg,["-nostdin","-v","error","-f","s16le","-ar","16000","-ac","1","-i","speech.s16","-vn",
                     "-af",filter,"-progress","pipe:1","-f","null","-"],line =>
                 {
                     if (line.StartsWith("out_time_us=") && long.TryParse(line.AsSpan(12),out long us))
@@ -78,31 +104,31 @@ internal sealed partial class MediaTools
             }
 
             var captions = await Pass(false).ConfigureAwait(false);
-            if (captions.Length == 0 || !dual) return captions;
-            return MatchTranslation(captions,await Pass(true).ConfigureAwait(false));
+            var fallback=Transcript.FromCues(captions,levels,ct);
+            return (fallback,dual&&captions.Length!=0?await Pass(true).ConfigureAwait(false):[]);
         }
         finally { ClearScratch(scratch); }
     }
 
     internal static Subtitle[] MatchTranslation(Subtitle[] original, Subtitle[] translation)
     {
-        int first = 0;
-        var output = new List<Subtitle>();
-        foreach (var cue in original)
+        if(original.Length==0||translation.Length==0)return original;
+        // Keep translated tokens in order and assign each exactly once to the closest source line.
+        // Translation often groups several spoken sentences into a single recognizer segment.
+        var groups=original.Select(_=>new List<Subtitle>()).ToArray();
+        int current=0;
+        foreach(var word in translation)
         {
-            while (first < translation.Length && translation[first].End <= cue.Start) first++;
-            var matches = new List<string>();
-            for (int j=first; j<translation.Length && translation[j].Start<cue.End; j++)
-            {
-                double overlap = Math.Min(cue.End,translation[j].End)-Math.Max(cue.Start,translation[j].Start);
-                double shortest = Math.Min(cue.End-cue.Start,translation[j].End-translation[j].Start);
-                if (overlap <= 0 || overlap < .15*shortest) continue;
-                matches.Add(translation[j].Text);
-            }
-            string line = string.Join(' ',matches);
-            output.Add(line.Length == 0 || line == cue.Text ? cue : cue with {Text = $"{cue.Text}\n{line}"});
+            double mid=(word.Start+word.End)/2;
+            while(current+1<original.Length&&mid>=(original[current].End+original[current+1].Start)/2)current++;
+            if(word.End<original[current].Start-1||word.Start>original[current].End+1)continue;
+            groups[current].Add(word);
         }
-        return output.ToArray();
+        return original.Select((cue,i)=>
+        {
+            string line=Transcript.Join(groups[i]);
+            return line.Length==0||line==cue.Text?cue:cue with{Text=CaptionText.Join(cue.Text,line)};
+        }).ToArray();
     }
 
     public async Task<Suggestion[]> FindSilenceAsync(Movie movie, double pause, int db, bool microphoneOnly,

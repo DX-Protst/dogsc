@@ -24,6 +24,7 @@ internal static class Program
             Soundtrack.Root=Path.Combine(temp.FullName,"music");
             RenderStorage.Root=Path.Combine(temp.FullName,"cache");
             Conversations.Root=Path.Combine(temp.FullName,"assistant");
+            SpeechNative.Root=Path.Combine(AppContext.BaseDirectory,"speech-runtime");
             MotionDocument.DataFolder=Path.Combine(temp.FullName,"motion");
             try
             {
@@ -50,6 +51,9 @@ internal static class Program
                     await CaptureTests.CheckHardware(temp.FullName);
                 }
                 }
+                if(args.Contains("--ui-only")&&Array.IndexOf(args,"--speech") is int speech&&speech>=0)
+                    await SpeechTests.WordsAsync(temp.FullName,args[speech+1],
+                        speech+2<args.Length&&!args[speech+2].StartsWith("--")?args[speech+2]:null);
                 if(!args.Contains("--ui-only")||args.Contains("--mix"))
                 {
                     await MotionAndAudioTests.Mix(temp.FullName);

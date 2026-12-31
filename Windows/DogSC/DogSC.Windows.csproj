@@ -16,6 +16,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <!-- Only the Windows x64 CPU runtimes are needed. Pick the supported instruction set on first use. -->
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Whisper.net.Runtime.NoAvx" Version="1.9.1" ExcludeAssets="all" PrivateAssets="all" />
+    <EmbeddedResource Include="$(NuGetPackageRoot)whisper.net.runtime/1.9.1/build/win-x64/*.dll" LogicalName="DogSC.Whisper.cpu.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(NuGetPackageRoot)whisper.net.runtime.noavx/1.9.1/build/win-x64/*.dll" LogicalName="DogSC.Whisper.noavx.%(Filename)%(Extension)" />
     <Resource Include="DogSC.ico" />
     <EmbeddedResource Include="Soundtrack/*.m4a" LogicalName="DogSC.Music.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Composition/Motion.js" LogicalName="DogSC.Motion.js" />
@@ -28,6 +34,7 @@
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <EmbeddedResource Include="../../LICENSE" LogicalName="DogSC.LICENSE" />
     <EmbeddedResource Include="../THIRD-PARTY-NOTICES.txt" LogicalName="DogSC.NOTICES" />
+    <EmbeddedResource Include="$(NuGetPackageRoot)system.text.json/10.0.2/THIRD-PARTY-NOTICES.TXT" LogicalName="DogSC.RuntimeNotice" />
     <InternalsVisibleTo Include="Checks" />
   </ItemGroup>
 </Project>
