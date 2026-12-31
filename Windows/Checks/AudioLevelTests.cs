@@ -1,11 +1,15 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using static DogSC.Windows.UiChecks;
 using static DogSC.Windows.Fixtures;
 
 namespace DogSC.Windows;
 
 internal static class AudioLevelTests
 {
-    internal static async Task Run(string root)
+    internal static async Task Run(string root,string? preview=null)
     {
         var meter=new Loudness();
         float[] silence=new float[48000*4];
@@ -77,6 +81,45 @@ internal static class AudioLevelTests
         Check(loaded.Sound==final.Sound&&loaded.Items[0].Audio.Duck==.7,"loudness controls round trip");
         var mixed=await Render(loaded,"mastered-voice");
         Check(mixed.meter.Lufs is >-16.4 and <-15.6,"master with voice calibration and ducking");
+        await Controls(silent,mix,preview);
         Console.WriteLine($"PASS loudness {profile.Lufs:F2} → {boosted.meter.Lufs:F2} LUFS, programme {mastered.meter.Lufs:F2}, selection {section.meter.Lufs:F2}, ratio {ratio:F2}, duck {Relative(1.88):P1}");
+    }
+    private static async Task Controls(string silent,Movie film,string? preview)
+    {
+        var editor=await OpenEditor();
+        await editor.LoadVideoAsync(silent);
+        editor.Apply(film with{Sound=new(){Fx=new(Motion:true,Click:true,Typing:true)}},1.94,"");
+        editor.Inspect(Pane.Sound);
+        await Task.Delay(170);
+        if(preview!=null)SaveLayout(editor.Details,Path.Combine(preview,"sound-controls.png"),2);
+        // Synthetic Click does not toggle a WPF checkbox. Change the value explicitly.
+        var master=Named<CheckBox>(editor.Details,"统一导出响度");master.IsChecked=true;Click(master);
+        Check(editor.Document!.Sound.MatchLoudness&&!editor.Document.Sound.Adaptive,"independent export loudness switch");
+        var choice=Named<Button>(editor.Details,"打字声音色");
+        Click(choice);
+        var menu=editor.OwnedWindows.OfType<FlyCard>().Single(w=>w.IsVisible);
+        await Task.Delay(170);
+        var waves=Children<EffectWave>(menu).ToArray();
+        Check(waves.Length==4&&waves.All(w=>w.Peaks.Max()>.01)&&!waves[0].Peaks.SequenceEqual(waves[1].Peaks),"real feedback peaks");
+        var play=Named<Button>(menu,"试听复古打字机");
+        var row=(Border)((DockPanel)play.Parent).Parent;
+        void Hover(bool start)=>row.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,0)
+            {RoutedEvent=start?Mouse.MouseEnterEvent:Mouse.MouseLeaveEvent});
+        Hover(true);
+        await Task.Delay(75);
+        Check(waves[3].Progress==0,"180ms hover delay");
+        await WaitFor(()=>waves[3].Progress>.16,"hover sample");
+        Check(editor.Document.Sound.Fx.KeyStyle==1&&editor.AssistantTime==1.94,"preview never picks sound or seeks");
+        if(preview!=null)SaveLayout(menu,Path.Combine(preview,"sound-menu.png"),2);
+        Hover(false);
+        Check(waves[3].Progress==0,"stop feedback on mouse leave");
+        Click(play);
+        await WaitFor(()=>waves[3].Progress>0,"replay");
+        editor.Seek(1.66);
+        Check(waves[3].Progress==0,"cancel on seek");
+        Click(Named<Button>(menu,"复古打字机"));
+        Check(!menu.IsVisible&&editor.Document.Sound.Fx.KeyStyle==3&&editor.AssistantTime==1.66,"pick by name");
+        editor.Close();
+        Console.WriteLine("PASS independent loudness switch, PCM peaks, hover, replay, cancellation, timbre and playhead");
     }
 }

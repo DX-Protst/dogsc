@@ -53,7 +53,9 @@ internal static class Program
                 if(!args.Contains("--ui-only")||args.Contains("--mix"))
                 {
                     await MotionAndAudioTests.Mix(temp.FullName);
-                    await AudioLevelTests.Run(temp.FullName);
+                    int mix=Array.IndexOf(args,"--mix");
+                    await AudioLevelTests.Run(temp.FullName,mix>=0&&mix+1<args.Length&&!args[mix+1].StartsWith("--")
+                        ?Directory.CreateDirectory(args[mix+1]).FullName:null);
                 }
                 if(Array.IndexOf(args,"--html") is int html&&html>=0)
                     await MotionAndAudioTests.Html(temp.FullName,html+1<args.Length?args[html+1]:null);

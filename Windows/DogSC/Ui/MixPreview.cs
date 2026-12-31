@@ -38,7 +38,7 @@ public partial class MainWindow
     private void CloseSound()
     {
         ClearMonitor();
-        effectPlayer.Close();
+        StopEffect();
         foreach(var item in trackPlayers.Values)item.Close();
         trackPlayers.Clear();wavesPending.Clear();
     }

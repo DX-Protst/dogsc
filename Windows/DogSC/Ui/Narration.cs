@@ -53,7 +53,7 @@ public partial class MainWindow
     {
         if(movie==null||!Idle||!Interactive)return;
         if(!ready){Notify("正在准备画面，请稍后再试。");return;}
-        Pause();CloseAssetPreview();effectPlayer.Close();
+        Pause();CloseAssetPreview();StopEffect();
         voiceStart=position;voiceRate=viewRate;viewRate=1;voicePeaks.Clear();
         VoiceLabel.Text="准备麦克风";VoiceTime.Text=Stamp(0);VoiceControls(true);
         string? path=null;

@@ -11,7 +11,7 @@ internal static class Suites
     {
         "core"=>model==null?[]:["--model",Path.GetFullPath(model)],
         "window"=>["--window"],
-        "desktop" or "session" or "mix" or "export"=>["--ui-only","--"+suite],
+        "desktop" or "session" or "export"=>["--ui-only","--"+suite],
         _ when Known.Contains(suite)=>["--ui-only","--"+suite,artifacts],
         _=>throw new InvalidOperationException("未知回归套件 "+suite)
     };

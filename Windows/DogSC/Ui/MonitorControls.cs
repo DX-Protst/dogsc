@@ -61,7 +61,9 @@ public partial class MainWindow
         },17,27);
         level=StudioKit.Slider(0,1,1,v=>
         {
-            listenVolume=v;speaker.Content=new Symbol(v<=0?"speakerOff":"speaker",17,"Muted");
+            listenVolume=v;
+            if(effectSession!=null&&Interactive)effectPlayer.Volume=v*effectLevel;
+            speaker.Content=new Symbol(v<=0?"speakerOff":"speaker",17,"Muted");
             if(movie!=null)SyncAux(false);
         });
         level.Width=78;level.ToolTip="监听音量，不影响导出";

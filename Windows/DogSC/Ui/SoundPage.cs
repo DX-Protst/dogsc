@@ -7,8 +7,6 @@ namespace DogSC.Windows;
 
 public partial class MainWindow
 {
-    private readonly MediaPlayer effectPlayer=new();
-    private string? effectPath;
     private bool favoriteMusic;
     private void MusicShelf()
     {
@@ -110,19 +108,20 @@ public partial class MainWindow
         if(movie==null)return;
         var mix=movie.Sound;var fx=mix.Fx;
         void Change(Func<SoundFx,SoundFx> f,string? key=null)=>AdjustSound(a=>a with {Fx=f(a.Fx)},key);
-        void Channel(int channel,string label,bool on,int value,string[] names,double gain,double reset,Action<bool> enabled,Action<int> choice,Action<double> level)
+        void Channel(int channel,string label,bool on,int value,double gain,double reset,Action<bool> enabled,Action<int> choice,Action<double> level)
         {
-            var picker=new ComboBox{ItemsSource=names,SelectedIndex=value,Width=99,Height=28,FontSize=12};
-            picker.SelectionChanged+=(_,_)=>{if(picker.IsLoaded&&picker.SelectedIndex>=0)choice(picker.SelectedIndex);};
-            var play=Sky.Icon("play","试听"+label,()=>SampleEffect(channel,picker.SelectedIndex),12,24).Tone("Accent").Paint("Wash");
-            Append(Sky.Pair(Sky.Label(label,12,"Body",true),Sky.Row(picker,play.Space(5,0,6),Sky.Toggle(on,enabled,label))));
+            var picker=EffectChoice(channel,label,value,choice);
+            var play=Sky.Icon("play","试听"+label,()=>SampleEffect(channel,value),12,22).Tone("Accent").Paint("Wash");
+            Append(Sky.Pair(Sky.Label(label,13,"Body",true),Sky.Row(picker,play.Space(5,0,9),Sky.Toggle(on,enabled,label)),34));
             if(on)Percent("音量",gain,reset,level);
+            if(on&&channel==2&&!movie.Scenes.Any(s=>s.Edit.HintBlocks.Any(k=>k.Kind==HintKind.Typing)))
+                Help("当前剪辑没有打字记录。下次录制前可打开「记录键盘提示」。");
         }
-        Channel(0,"运镜音效",fx.Motion,fx.MoveStyle,["原版运镜","低频推进"],fx.MoveLevel,.55,
+        Channel(0,"运镜音效",fx.Motion,fx.MoveStyle,fx.MoveLevel,.55,
             v=>Change(f=>f with{Motion=v}),i=>Change(f=>f with{MoveStyle=i}),v=>Change(f=>f with{MoveLevel=v},"fxMotion"));
-        Channel(1,"鼠标点击声",fx.Click,fx.ClickStyle,["静音微动","清脆微动","触控板"],fx.ClickLevel,.4,
+        Channel(1,"鼠标点击声",fx.Click,fx.ClickStyle,fx.ClickLevel,.4,
             v=>Change(f=>f with{Click=v}),i=>Change(f=>f with{ClickStyle=i}),v=>Change(f=>f with{ClickLevel=v},"fxClick"));
-        Channel(2,"打字声",fx.Typing,fx.KeyStyle,["毛毡键盘","胡桃木","轻薄键盘","复古打字机"],fx.KeyLevel,.45,
+        Channel(2,"打字声",fx.Typing,fx.KeyStyle,fx.KeyLevel,.45,
             v=>Change(f=>f with{Typing=v}),i=>Change(f=>f with{KeyStyle=i}),v=>Change(f=>f with{KeyLevel=v},"fxKey"));
         Rule();
         Check("声音响度自适应",mix.Adaptive,SetAdaptive,"提升偏轻的录音并保护混音峰值。");
@@ -145,21 +144,5 @@ public partial class MainWindow
     internal void SetAdaptive(bool value)
     {
         Prefs.Adaptive=value;Prefs.Save();AdjustSound(a=>a with{Adaptive=value});
-    }
-    private void SampleEffect(int channel,int style)
-    {
-        if(movie==null||style<0)return;
-        try
-        {
-            var fx=movie.Sound.Fx;
-            double level=channel switch{0=>fx.MoveLevel,1=>fx.ClickLevel,_=>fx.KeyLevel};
-            previewFolder??=Directory.CreateTempSubdirectory("dogsc-preview-");
-            effectPlayer.Close();
-            if(effectPath!=null)TakeFiles.TryDelete(effectPath);
-            effectPath=Path.Combine(previewFolder.FullName,Guid.NewGuid().ToString("N")+".wav");
-            Feedback.Demo(channel,style,level,effectPath);
-            effectPlayer.Volume=listenVolume;effectPlayer.Open(new Uri(effectPath));effectPlayer.Play();
-        }
-        catch(Exception ex){Problem(ex);}
     }
 }

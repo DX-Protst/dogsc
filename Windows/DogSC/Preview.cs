@@ -143,7 +143,7 @@ public partial class MainWindow
 
     private void StartPlayback()
     {
-        frameRequest?.Cancel();StopSkim();CloseAssetPreview();
+        frameRequest?.Cancel();StopEffect();StopSkim();CloseAssetPreview();
         preparation.Interrupt();
         playing=true;
         HoldPreviews();Previews.Validate();
@@ -188,7 +188,7 @@ public partial class MainWindow
     internal void Seek(double time,bool refresh=false)
     {
         if(movie==null)return;
-        StopSkim();
+        StopEffect();StopSkim();
         if(audition!=null)CloseAssetPreview();
         position=Math.Clamp(time,0,movie.Length);
         var old=cursor.Index;

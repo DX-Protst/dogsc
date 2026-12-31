@@ -203,7 +203,7 @@ public partial class MainWindow
     private void AuditionAsset(Asset a,AssetStrip area,bool large)
     {
         if(a.Unavailable||a.Duration<=0)return;
-        Pause();
+        Pause();StopEffect();
         if(audition==a&&assetPlaying&&!large){StopAudition();return;}
         bool newFile=audition!=a;
         if(newFile)CloseAssetPreview();
