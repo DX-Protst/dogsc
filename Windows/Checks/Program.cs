@@ -67,6 +67,8 @@ internal static class Program
                     await OpticsTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[optics+1]).FullName);
                 if (Array.IndexOf(args,"--prerender") is int prerender&&prerender>=0)
                     await PreviewRangeTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[prerender+1]).FullName);
+                if (Array.IndexOf(args,"--assistant") is int assistant&&assistant>=0)
+                    await AssistantTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[assistant+1]).FullName);
                 if (Array.IndexOf(args, "--editing") is int editing && editing >= 0&&!args.Contains("--preview"))
                 {
                     var editor=await UiChecks.OpenEditor();

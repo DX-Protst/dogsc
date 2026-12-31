@@ -12,6 +12,12 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if(e.Args is ["--mcp",var endpoint])
+        {
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            Shutdown(await AssistantBridge.Relay(endpoint));
+            return;
+        }
         if(e.Args is ["--export" or "--example",..])
         {
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
