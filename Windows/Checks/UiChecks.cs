@@ -31,7 +31,7 @@ internal static class UiChecks
         target.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
 
-    private static async Task WaitFor(Func<bool> test,string message)
+    internal static async Task WaitFor(Func<bool> test,string message)
     {
         for(int i=0;i<400;i++)
         {
@@ -325,10 +325,18 @@ internal static class UiChecks
         home.Finish();
         var island=editor.Island;
         Away(island);
+        void Dimensions(double w,double h,string label)
+        {
+            // A native top-level window occupies an integer number of physical pixels.
+            var dpi=VisualTreeHelper.GetDpi(island);
+            double x=island.Face.ActualWidth,y=island.Face.ActualHeight;
+            Check(Math.Abs(x-w)*dpi.DpiScaleX<=.501&&Math.Abs(y-h)*dpi.DpiScaleY<=.501,
+                $"{label} size {x}×{y} at {dpi.DpiScaleX}×");
+        }
         for(int i=0;i<5;i++)
         {
             island.UpdateLayout();
-            Check(island.Face.ActualWidth==358 && island.Face.ActualHeight==56,"setup size");
+            Dimensions(358,56,"setup");
             SaveLayout(island,Path.Combine(output,$"capture-{i}.png"),2);
             island.Roll(1);
         }
@@ -342,11 +350,11 @@ internal static class UiChecks
         island.ShowLive(false);
         island.Display(TimeSpan.FromSeconds(10),null,false,false);
         island.UpdateLayout();
-        Check(island.Face.ActualWidth==300&&island.Face.ActualHeight==48,"live size");
+        Dimensions(300,48,"live");
         SaveLayout(island,Path.Combine(output,"live.png"),2);
         Click(island.TimerButton);
         island.UpdateLayout();
-        Check(island.Face.ActualWidth==162&&island.Face.ActualHeight==40,"mini size");
+        Dimensions(162,40,"mini");
         SaveLayout(island,Path.Combine(output,"mini.png"),2);
         Click(island.TimerButton);
         island.Hide();

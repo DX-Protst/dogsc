@@ -100,10 +100,10 @@ internal sealed partial class MediaTools
     {
         using var data=new MemoryStream(width*height*4);
         var part=new RenderPart(movie.Scenes[pos.Index],pos.Index,1,60,(long)Math.Round(pos.Offset*60));
-        await ComposeAsync(data,movie,new(width,height,part.Fps,[part],1),part,ct,pos.Local,preview).ConfigureAwait(false);
+        await ComposeAsync(data,movie,new(width,height,part.Fps,[part],1),part,ct,pos.Local,preview,pos.Offset).ConfigureAwait(false);
         return data.GetBuffer();
     }
-    internal async Task ComposeAsync(Stream pipe,Movie movie,RenderPlan plan,RenderPart part,CancellationToken ct,double seek=0,Optics? preview=null)
+    internal async Task ComposeAsync(Stream pipe,Movie movie,RenderPlan plan,RenderPart part,CancellationToken ct,double seek=0,Optics? preview=null,double? origin=null)
     {
         var scene=part.Scene;
         var clip=scene.Source.Video;
@@ -114,7 +114,7 @@ internal sealed partial class MediaTools
         using var surface=output.Surface();
         bool frozen=cut.FreezeAt!=null;
         double begin=cut.FreezeAt??Math.Min(cut.In+seek*cut.Speed,Math.Max(cut.In,clip.Duration-1d/clip.Fps));
-        double absolute=part.Offset+seek;
+        double absolute=(origin??part.Offset)+seek;
         using var main=clip.IsPicture?null:new VideoReader(FFmpeg,clip,begin,cut.Speed,part.Fps,
             frozen?1:part.Frames,ct,true);
         string? cameraFile=view.Camera?view.Overlay??scene.Source.Camera:null;
@@ -136,7 +136,7 @@ internal sealed partial class MediaTools
             {
                 ct.ThrowIfCancellationRequested();
                 double local=seek+i/(double)part.Fps;
-                double time=part.Offset+local;
+                double time=(origin??part.Offset)+local;
                 if(main!=null&&(!frozen||i==0))await main.ReadAsync(ct).ConfigureAwait(false);
                 if(camera!=null&&i>=camFirst&&(!holdCamera||i==camFirst))await camera.ReadAsync(ct).ConfigureAwait(false);
                 foreach(var layer in overlays)

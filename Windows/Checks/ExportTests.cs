@@ -36,6 +36,7 @@ internal static class ExportTests
         Check(plan.Parts[0].FirstFrame==68&&plan.FrameCount==172&&plan.Parts[0].Index==1,"selection keeps project clock");
         var only=At("slice.mp4");
         using var prepared=new ExportCache();
+        prepared.Connect(project);
         var delivery=new Delivery(movie,options,trim,only);
         delivery.Begin(prepared,false);
         await delivery.Completion;
@@ -51,6 +52,20 @@ internal static class ExportTests
         var want=await FF("-i",all,"-an","-vf","select='eq(n,68)+eq(n,135)+eq(n,238)'","-fps_mode","passthrough","-pix_fmt","rgb24","-f","rawvideo","pipe:1");
         var got=await FF("-i",only,"-an","-vf","select='eq(n,0)+eq(n,67)+eq(n,170)'","-fps_mode","passthrough","-pix_fmt","rgb24","-f","rawvideo","pipe:1");
         Check(got.Length==320*180*3*3&&got.SequenceEqual(want),"selected output preview pixel parity");
+        using var persisted=new ExportCache();
+        persisted.Connect(project);
+        await persisted.PrepareAsync(reopened,options,tools,true);
+        Check(persisted.PreparedFor(reopened,options)&&persisted.Bytes==prepared.Bytes,"reopen persistent export cache");
+        RenderStorage.ClearOthers(project);
+        Check(RenderStorage.Usage(project) is {Current:>0,Other:0},"cache cleanup keeps current project");
+        using var other=new ExportCache();
+        other.Connect(At("other.dogscwin"));
+        await other.PrepareAsync(movie,options,tools,true);
+        Check(!other.PreparedFor(movie,options),"isolate projects");
+        persisted.Reset();
+        var edited=reopened with {Sound=reopened.Sound with{Mute=true}};
+        await persisted.PrepareAsync(edited,options,tools,true);
+        Check(!persisted.PreparedFor(edited,options),"mix invalidates prepared export");
         File.SetLastWriteTimeUtc(tone,File.GetLastWriteTimeUtc(tone).AddSeconds(-5));
         Check(!prepared.PreparedFor(movie,options),"cache stale media");
         var stopFile=At("cancel.mp4");

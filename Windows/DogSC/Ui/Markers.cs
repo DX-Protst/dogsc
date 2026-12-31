@@ -62,6 +62,13 @@ public partial class MainWindow
         {
             var mark=movie.Markers().ElementAt(index).Marker;
             Entry("跳转到标记","bookmark",()=>{list?.Close();JumpMark(index);});
+            if(mark.Duration>0)
+            {
+                var actions=PreviewActions([new(mark.Time,mark.End)],"预渲染标记范围");
+                if(actions.Length>0)menu.Items.Add(new Separator());
+                foreach(var action in actions)Entry(action.Title,action.Icon,()=>{list?.Close();action.Handler();});
+                if(actions.Length>0)menu.Items.Add(new Separator());
+            }
             if(list==null)
             {
                 if(mark.Duration==0)Entry("展开为范围","expand",()=>ChangeMark(index,Rail.ExpandedMark(mark.Time)));

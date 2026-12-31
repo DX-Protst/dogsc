@@ -48,7 +48,8 @@ internal sealed class Preferences
     public EncoderKind Encoder {get;set;}
     public string Folder {get;set;}="";
     public string ExportFolder {get;set;}="";
-    public bool PrepareExport {get;set;}
+    public bool PrepareExport {get;set;}=true;
+    public int CacheLimitGB {get;set;}
     public bool Teleprompter {get;set;}
     public double PromptSpeed {get;set;}=36;
     public double PromptSize {get;set;}=28;
@@ -83,6 +84,7 @@ internal sealed class Preferences
                 if(p.MaxHeight is not (1080 or 2160))p.MaxHeight=0;
                 if(p.CameraResolution is not (720 or 1080 or 2160))p.CameraResolution=0;
                 p.Quality=Math.Clamp(p.Quality,12,32);
+                if(p.CacheLimitGB is <0 or >65536)p.CacheLimitGB=0;
                 p.BeautyStrength=Math.Clamp(p.BeautyStrength,0,1);
                 p.KeysForEdit??=[];
                 foreach(var name in p.KeysForEdit.Keys.ToArray())

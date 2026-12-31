@@ -1,13 +1,17 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
 namespace DogSC.Windows;
 
-/// <summary>Prepared exports live only for the current editing session. Reuse requires the same
+/// <summary>Saved projects can reuse checked exports across restarts. Reuse requires the same
 /// project graph, output profile and local file timestamps. We never read a cache chosen by a project.</summary>
 internal sealed class ExportCache : IDisposable
 {
     private readonly object gate=new();
-    private sealed record SourceStamp(string Path,long Length,long Ticks);
-    private sealed record Snapshot(Movie Movie,ExportOptions Options,SourceStamp[] Stamps);
+    private sealed record Snapshot(Movie Movie,ExportOptions Options,RenderStorage.Stamp[] Stamps);
     private sealed record Prepared(string Path,Snapshot Identity,RenderResult Result);
+    private sealed record Seal(long Length,string Digest,RenderResult Result);
+    private string? project;
     private CancellationTokenSource? worker;
     private Prepared? ready;
     private Task running=Task.CompletedTask;
@@ -21,8 +25,51 @@ internal sealed class ExportCache : IDisposable
     public double Progress {get{lock(gate)return fraction;}}
     public bool Active {get{lock(gate)return worker!=null;}}
     public long Bytes {get{lock(gate)return ready!=null&&File.Exists(ready.Path)?new FileInfo(ready.Path).Length:0;}}
-    private static SourceStamp[] ReadFiles(Movie film)=>film.Files.Distinct(StringComparer.OrdinalIgnoreCase)
-        .Select(path=>new FileInfo(path)).Select(f=>new SourceStamp(f.FullName,f.Length,f.LastWriteTimeUtc.Ticks)).ToArray();
+    private static RenderStorage.Stamp[] ReadFiles(Movie film)=>RenderStorage.Sources(film,true);
+    internal void Connect(string? file)
+    {
+        lock(gate)
+        {
+            if(file==project)return;
+            Reset();project=file;
+        }
+    }
+    private static async Task<string> Digest(string file,CancellationToken ct)
+    {
+        await using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,131072,true);
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream,ct).ConfigureAwait(false));
+    }
+    private static async Task<Prepared?> RestoreAsync(string file,Snapshot entry,CancellationToken ct)
+    {
+        try
+        {
+            string profile=Path.ChangeExtension(file,".profile");
+            if(!File.Exists(file)||!File.Exists(profile)||new FileInfo(profile).Length>4096)return null;
+            var seal=JsonSerializer.Deserialize<Seal>(await File.ReadAllTextAsync(profile,ct).ConfigureAwait(false));
+            if(seal==null||seal.Length!=new FileInfo(file).Length||await Digest(file,ct).ConfigureAwait(false)!=seal.Digest)return null;
+            return new(file,entry,seal.Result);
+        }
+        catch(Exception e)when(e is IOException or UnauthorizedAccessException or JsonException){return null;}
+    }
+    private static async Task<Prepared> StoreAsync(string file,string prepared,Snapshot entry,RenderResult result,CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var seal=new Seal(new FileInfo(prepared).Length,await Digest(prepared,ct).ConfigureAwait(false),result);
+        var stage=file+Guid.NewGuid().ToString("N")+".partial";
+        var meta=stage+".partial";
+        try
+        {
+            RenderStorage.Reserve(seal.Length+4096);
+            await File.WriteAllTextAsync(meta,JsonSerializer.Serialize(seal),ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            File.Move(prepared,stage);
+            ct.ThrowIfCancellationRequested();
+            File.Move(stage,file,true);
+            File.Move(meta,Path.ChangeExtension(file,".profile"),true);
+            return new(file,entry,result);
+        }
+        finally{TakeFiles.TryDelete(stage);TakeFiles.TryDelete(meta);}
+    }
     private static bool Match(Snapshot? slot,Movie film,ExportOptions options)=>slot!=null&&slot.Options==options&&
         (ReferenceEquals(slot.Movie,film)||slot.Movie==film with{Name=slot.Movie.Name,Output=slot.Movie.Output});
     private static bool Fresh(Snapshot snapshot)
@@ -55,11 +102,11 @@ internal sealed class ExportCache : IDisposable
             }
         }
     }
-    public Task PrepareAsync(Movie film,ExportOptions options,MediaTools tools)
+    public Task PrepareAsync(Movie film,ExportOptions options,MediaTools tools,bool lookupOnly=false)
     {
         lock(gate)
         {
-            if(disposed||film.Length<10||options.Format==FormatKind.Audio||film.HasHtml)
+            if(disposed||film.Length<10||options.Format==FormatKind.Audio||film.HasHtml||lookupOnly&&!RenderStorage.Present(project))
                 return Task.CompletedTask;
             if(worker!=null)
             {
@@ -69,6 +116,7 @@ internal sealed class ExportCache : IDisposable
             if(PreparedFor(film,options)||Match(failed,film,options))return Task.CompletedTask;
             Reset();
             var entry=new Snapshot(film,options,ReadFiles(film));
+            var owner=project;
             current=entry;
             var stop=worker=new CancellationTokenSource();
             var path=Path.Combine(folder,Guid.NewGuid().ToString("N")+".mp4");
@@ -77,29 +125,44 @@ internal sealed class ExportCache : IDisposable
             {
                 try
                 {
+                    string? persistent=owner==null?null:Path.Combine(RenderStorage.Home(owner),
+                        RenderStorage.Revision(film,entry.Stamps,options)+".delivery");
+                    if(persistent!=null&&await RestoreAsync(persistent,entry,stop.Token).ConfigureAwait(false) is {} match)
+                    {
+                        lock(gate)
+                        {
+                            if(!stop.IsCancellationRequested&&!disposed&&Fresh(entry))
+                            {ready=match;fraction=1;}
+                        }
+                        return;
+                    }
+                    if(lookupOnly)return;
                     Directory.CreateDirectory(folder);
                     var space=new DriveInfo(Path.GetPathRoot(folder)!);
                     var size=EstimateBytes(RenderPlan.Create(film,options),options,film.HasAudio);
                     if(space.AvailableFreeSpace<Math.Max(536870912L,3*size))throw new IOException("缓存空间不足。");
+                    if(persistent!=null&&size>RenderStorage.Limit)throw new IOException("已超出预渲染缓存上限。");
                     var progress=new Progress<RenderProgress>(step=>{lock(gate)if(worker==stop)fraction=step.Fraction;});
                     var result=await tools.RenderAsync(film,options,path,progress,stop.Token).ConfigureAwait(false);
+                    stop.Token.ThrowIfCancellationRequested();
+                    if(!Fresh(entry))return;
+                    var prepared=persistent==null?new Prepared(path,entry,result):
+                        await StoreAsync(persistent,path,entry,result,stop.Token).ConfigureAwait(false);
                     lock(gate)
                     {
                         if(!stop.IsCancellationRequested&&!disposed&&Fresh(entry))
-                        {ready=new(path,entry,result);fraction=1;}
+                        {ready=prepared;fraction=1;}
                     }
                 }
                 catch(OperationCanceledException){}
-                catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex);lock(gate)failed=entry;}
+                catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex);lock(gate)if(!lookupOnly&&!stop.IsCancellationRequested)failed=entry;}
                 finally
                 {
                     lock(gate)
                     {
                         worker=null;current=null;stop.Dispose();
-                        if(ready==null)
-                        {
-                            fraction=0;TakeFiles.TryDelete(path);files.Remove(path);
-                        }
+                        if(ready==null)fraction=0;
+                        if(ready?.Path!=path){TakeFiles.TryDelete(path);files.Remove(path);}
                         if(disposed)RemoveFolder();
                     }
                 }

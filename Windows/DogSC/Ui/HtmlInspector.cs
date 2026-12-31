@@ -160,7 +160,8 @@ public partial class MainWindow
             {
                 if(on&&MessageBox.Show(this,"仅对你信任的 HTML 使用。此文件中的脚本将在独立的 WebView2 页面运行，以实现逐帧动效。允许此文件在本次启动期间运行？",
                     "DogSC",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes){RebuildInspector();return;}
-                MotionDocument.Allow(doc,on);htmlItem=null;ClearComposite();ClearMonitor();RebuildInspector();UpdateHead();
+                MotionDocument.Allow(doc,on);htmlItem=null;Previews.Attach(movie!,projectPath,true);
+                ClearComposite();ClearMonitor();RebuildInspector();UpdateHead();
             },"CSS 动画无需开启。脚本只用于可信模板的参数和时间定位。");
         }
         TimingControls();

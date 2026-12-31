@@ -210,6 +210,7 @@
                                     </TextBlock>
                                 </Border>
                                 <Image x:Name="Composed" Stretch="Fill" IsHitTestVisible="False" Visibility="Collapsed"/>
+                                <Image x:Name="CachedPanel" Stretch="Fill" IsHitTestVisible="False" Visibility="Collapsed"/>
                                 <Canvas x:Name="Adorners" Background="Transparent"/>
                                 <Border x:Name="LoadingFrame" Background="#D3131C31" Visibility="Collapsed" IsHitTestVisible="False">
                                     <TextBlock x:Name="LoadingMessage" Text="正在加载画面…" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="30"/>

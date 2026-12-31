@@ -20,6 +20,7 @@ internal static class Program
             int exitCode = 1;
             var temp = Directory.CreateTempSubdirectory("dogsc-win-check-");
             Soundtrack.Root=Path.Combine(temp.FullName,"music");
+            RenderStorage.Root=Path.Combine(temp.FullName,"cache");
             MotionDocument.DataFolder=Path.Combine(temp.FullName,"motion");
             try
             {
@@ -64,7 +65,9 @@ internal static class Program
                     await CameraTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[lens+1]).FullName);
                 if (Array.IndexOf(args,"--optics") is int optics&&optics>=0)
                     await OpticsTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[optics+1]).FullName);
-                if (Array.IndexOf(args, "--editing") is int editing && editing >= 0)
+                if (Array.IndexOf(args,"--prerender") is int prerender&&prerender>=0)
+                    await PreviewRangeTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[prerender+1]).FullName);
+                if (Array.IndexOf(args, "--editing") is int editing && editing >= 0&&!args.Contains("--preview"))
                 {
                     var editor=await UiChecks.OpenEditor();
                     await BatchTests.RunAsync(editor,temp.FullName,Directory.CreateDirectory(args[editing+1]).FullName);

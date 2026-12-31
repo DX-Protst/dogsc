@@ -121,8 +121,9 @@ internal sealed partial class SettingsWindow : Window
                 }));
                 if(!string.IsNullOrEmpty(P.ExportFolder))
                     Add(Sky.Button("恢复为项目所在目录",()=>{P.ExportFolder="";Page(2);},"Tool"));
-                Option("后台预渲染",P.PrepareExport,host.ChangePreparation,"接通电源时为至少 10 秒的项目生成临时成片。播放、录制和编辑时暂停准备。");
-                Add(Sky.LinkRow("清理本次预渲染",host.PreparedSize,"trash",()=>{host.ClearPrepared();Page(2);}));
+                Section("导出缓存");
+                Option("后台预渲染",P.PrepareExport,host.ChangePreparation,"关闭项目后保留，删除项目时清理");
+                Add(CacheSettings());
                 Section("新项目的导出设置");
                 var heights=new[]{0,1080,1440,2160};
                 var qualities=new[]{23,18,14};

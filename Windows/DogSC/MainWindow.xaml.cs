@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         SetupRecorder();
         SetupPanels();
         SetupStudio();
-        SetupTimeline();SetupDelivery();
+        SetupTimeline();SetupDelivery();SetupPreviews();
         updating=false;
         RefreshState();
         timer.Tick += Tick;
@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         Loaded += LoadedWindow;
         Closed += (_, _) =>
         {
-            toastDelay.Stop();exportTimer.Stop();preparation.Dispose();ClearDraft();draft?.Dispose();
+            toastDelay.Stop();exportTimer.Stop();preparation.Dispose();Previews.Dispose();ClearDraft();draft?.Dispose();
             lifetime.Cancel();
             timer.Stop();
             ReleaseShortcut();
@@ -102,6 +102,7 @@ public partial class MainWindow : Window
     {
         if(state!=Phase.Idle)preparation.Interrupt();
         phase=state;
+        HoldPreviews();
         bool idle=state==Phase.Idle, live=state is Phase.Recording or Phase.Paused;
         Header.IsEnabled=Workspace.IsEnabled=idle;
         Curtain.Visibility=Visible(!idle);

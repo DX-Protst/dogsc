@@ -59,6 +59,11 @@ public partial class MainWindow
         if(movie==null)return;
         if(reset)preparation.Reset();
         else preparation.Interrupt();
+        Previews.Attach(movie,projectPath);
+        preparation.Connect(projectPath);
+        if(reset&&projectPath!=null&&RenderStorage.Present(projectPath))
+            try{_=preparation.PrepareAsync(movie,CurrentOutput,Tools,true);}
+            catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex);}
         nextPreparation=Environment.TickCount64+5800;
         updating=true;
         try

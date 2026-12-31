@@ -46,6 +46,7 @@ public partial class MainWindow
 
     private void ClosePlayers()
     {
+        Previews.Reset();HidePrepared();
         StopSkim();CloseAssetPreview();ClearComposite();CloseSound();
         ready=pipReady=pipPlaying=playing=false;
         activePath=pipPath=null;
@@ -145,6 +146,12 @@ public partial class MainWindow
         frameRequest?.Cancel();StopSkim();CloseAssetPreview();
         preparation.Interrupt();
         playing=true;
+        HoldPreviews();Previews.Validate();
+        if(Previews.Ready.Length>0)
+        {
+            timer.Interval=TimeSpan.FromMilliseconds(15);
+            Previews.Frame(position);
+        }
         UpdatePlayButton();
         virtualStart=MediaClock.Now-cursor.Local/viewRate;
         if(ready){if(!VirtualFrame)Player.Play();SyncAux(true);}
@@ -154,6 +161,9 @@ public partial class MainWindow
     {
         auditionEnd=null;
         playing=false;
+        HoldPreviews();Previews.DropFrames();
+        timer.Interval=TimeSpan.FromMilliseconds(25);
+        if(CachedPanel.Source!=null){HidePrepared();PaintComposition();DrawSelection();}
         if(ready)Player.Pause();
         if(pipPlaying)Pip.Pause();
         pipPlaying=false;
@@ -374,7 +384,8 @@ public partial class MainWindow
             CaptionLine.Text=text;
             CaptionBox.Visibility=Visible(text.Length>0&&!compose);
         }
-        PaintComposition();DrawSelection();
+        if(!ShowPrepared())PaintComposition();
+        DrawSelection();
         if(!playing&&layered!=null)QueuePausedPreview();
     }
 

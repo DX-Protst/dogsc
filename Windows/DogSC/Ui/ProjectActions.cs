@@ -118,12 +118,14 @@ public partial class MainWindow
             try{dialog.ShowDialog();}finally{Workspace.Opacity=1;}
             if(!dialog.Accepted)return;
             await preparation.PauseAsync();
+            Previews.Cancel();await Previews.Completion;
             if(current!=movie||!Idle||target!=RecordingTrash.Target(file,current,Prefs))return;
             ClosePlayers();
             SendToTrash(target);
             if(File.Exists(file))throw new IOException("项目未移到回收站。");
             Prefs.Recordings.Remove(file);Prefs.Recents.RemoveAll(f=>file.Equals(f,StringComparison.OrdinalIgnoreCase));
             Prefs.Save();preparation.Reset();ClearDraft();
+            try{RenderStorage.Clear(file);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex);}
             projectPath=null;movie=saved=null;undo.Clear();redo.Clear();position=0;
             ResetStudio();RefreshState();Hide();Home();
         }

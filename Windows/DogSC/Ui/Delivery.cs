@@ -51,10 +51,15 @@ public partial class MainWindow
     private readonly DispatcherTimer exportTimer=new(){Interval=TimeSpan.FromSeconds(1.1)};
     private long nextPreparation;
     private Delivery? delivery;
-    internal string PreparedSize=>ExportCache.Size(preparation.Bytes);
+    internal string? CurrentProjectFile=>projectPath;
     internal string ExportDirectory=>Directory.Exists(Prefs.ExportFolder)?Prefs.ExportFolder:
         Path.GetDirectoryName(projectPath??movie?.Scenes[0].Source.Video.Path)??folder;
-    internal void ClearPrepared(){preparation.Reset();nextPreparation=Environment.TickCount64+30_000;}
+    internal void CacheChanged()
+    {
+        nextPreparation=Environment.TickCount64+30_000;
+        Previews.Validate();
+        if(movie!=null&&!preparation.PreparedFor(movie,CurrentOutput))preparation.Reset();
+    }
     internal void ChangePreparation(bool enabled)
     {
         Prefs.PrepareExport=enabled;
@@ -63,10 +68,11 @@ public partial class MainWindow
     }
     private void SetupDelivery()
     {
+        RenderStorage.LimitGB=Prefs.CacheLimitGB;
         exportTimer.Tick+=(_,_)=>
         {
             if(!Prefs.PrepareExport||movie==null||delivery?.Running==true||!IsVisible)return;
-            if(playing||!Idle||Rail.IsMouseCaptured||Forms.SystemInformation.PowerStatus.PowerLineStatus==Forms.PowerLineStatus.Offline)
+            if(playing||!Idle||Previews.Busy||Rail.IsMouseCaptured||Forms.SystemInformation.PowerStatus.PowerLineStatus==Forms.PowerLineStatus.Offline)
             {preparation.Interrupt();nextPreparation=Environment.TickCount64+6000;return;}
             if(Environment.TickCount64<nextPreparation||preparation.Active)return;
             nextPreparation=Environment.TickCount64+18000;
@@ -115,8 +121,9 @@ public partial class MainWindow
                 else if(job.Error is OperationCanceledException)Notify("已停止导出。");
                 else if(job.Error!=null)Notify("导出失败    "+job.Error.Message);
                 if(delivery==job)delivery=null;
+                HoldPreviews();
             };
-            job.Begin(preparation,replace);
+            job.Begin(preparation,replace);HoldPreviews();
             dialog.Connect(job);
         };
         Workspace.Opacity=.65;

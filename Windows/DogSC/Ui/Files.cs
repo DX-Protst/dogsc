@@ -143,6 +143,8 @@ public partial class MainWindow
         {
             await ProjectFile.SaveAsync(movie,dest,token);
             projectPath=dest;saved=movie;Prefs.Remember(dest);ok=true;
+            Previews.Attach(movie,projectPath);
+            preparation.Connect(projectPath);
             ClearDraft();RefreshState();
             Notify($"工程已保存    {dest}",dest);
         },false);

@@ -294,7 +294,7 @@ public sealed partial class TimelineView:FrameworkElement
         }
         g.Pop();
         g.PushClip(new RectangleGeometry(new(Left,0,ActualWidth-Left,Bottom)));
-        DrawMarkers(g);DrawSpanBars(g);
+        DrawMarkers(g);DrawSpanBars(g);DrawPreviewStrip(g);
         if(Range is {} range)
         {
             double x=X(range.Start),w=X(range.End)-x;

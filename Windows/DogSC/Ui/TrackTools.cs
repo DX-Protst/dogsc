@@ -224,7 +224,10 @@ public partial class MainWindow
     private void TrackContext(Pick target,double time)
     {
         if(movie==null)return;
-        if(!batch.Contains(target))PickObject(target,time);
+        var spans=SelectedTimes(target,time);
+        bool hasRange=Rail.Range is {} range&&time>=range.Start&&time<=range.End;
+        bool deferred=!batch.Contains(target)&&(playing||hasRange);
+        if(!deferred&&!batch.Contains(target))PickObject(target,time);
         var rows=new List<OptionRow>();
         if(target.Kind==SelectKind.Scene)
         {
@@ -256,6 +259,18 @@ public partial class MainWindow
         foreach(var row in rows)
         {
             var button=new MenuItem{Header=row.Title,InputGestureText=row.Hint,Icon=new Symbol(row.Icon,16,"Body"),IsEnabled=row.Enabled};
+            button.Click+=(_,_)=>
+            {
+                if(deferred)PickObject(target,time);
+                row.Handler();
+            };
+            context.Items.Add(button);
+        }
+        var preview=PreviewActions(spans,hasRange||spans.Length>1?"预渲染所选范围":"预渲染此片段");
+        if(preview.Length>0)context.Items.Add(new Separator());
+        foreach(var row in preview)
+        {
+            var button=new MenuItem{Header=row.Title,Icon=new Symbol(row.Icon,16,"Body")};
             button.Click+=(_,_)=>row.Handler();context.Items.Add(button);
         }
         context.PlacementTarget=Rail;context.IsOpen=true;

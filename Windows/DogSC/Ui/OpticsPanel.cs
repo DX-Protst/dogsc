@@ -26,7 +26,7 @@ public partial class MainWindow
         previewEffects=temporary??(compareScreen?Optics.Off:null);
         if(movie!=null&&ready)
         {
-            PaintComposition();
+            if(!ShowPrepared())PaintComposition();
             QueuePausedPreview();
         }
     }
