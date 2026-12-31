@@ -10,7 +10,7 @@ namespace DogSC.Windows;
 
 public partial class MainWindow
 {
-    private static readonly string[] AnimationNames=["无","淡入","上浮","下落","推进","弹出","打字","模糊","旋转"];
+    private static readonly string[] AnimationNames=["无","淡入","上浮","下落","推进","弹出","打字","模糊","旋转","从左","从上","从右","从下"];
     private static readonly Lazy<string[]> LetterFamilies=new(()=>new[]{"Microsoft YaHei UI","Segoe UI","SimSun","KaiTi","Consolas"}
         .Concat(Fonts.SystemFontFamilies.Select(f=>f.Source).OrderBy(f=>f)).Distinct().ToArray());
     private static string FamilyLabel(string name)=>name switch

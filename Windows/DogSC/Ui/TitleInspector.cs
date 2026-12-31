@@ -30,7 +30,7 @@ public partial class MainWindow
         var bounds=TitlePlate.Fit(title,new UnitRect(.5-w/2,.4,w,.2),CanvasAspect);
         return new(ElementKind.Title,a,last,bounds)
         {
-            Title=title,Transition=new(Animation.Fade,Animation.Fade,Math.Min(.21,(last-a)/4),Math.Min(.16,(last-a)/4)),
+            Title=title,Transition=new(Animation.Fade,Animation.Fade,Math.Min(.21,(last-a)/4),Math.Min(.16,(last-a)/4),AutoExit:true),
             Width=0,Radius=0,Shadow=.34
         };
     }

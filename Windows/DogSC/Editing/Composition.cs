@@ -8,7 +8,7 @@ internal enum FrameFit { Fit,Fill,Stretch }
 internal enum Shape { Frame, Rounded, Circle, Squircle }
 internal enum Lane { Keys,Title,Overlay,Caption,Effect,Picture,Zoom,Tilt,Camera,Audio,Music,Narration }
 internal enum ElementKind { Title,Image,Video,Html,Spotlight,Blur,Block,Arrow,Box,Zoom,Tilt,Audio,Music,Narration,ScreenEffect }
-internal enum Animation { None,Fade,Rise,Drop,Push,Pop,Type,Blur,Spin }
+internal enum Animation { None,Fade,Rise,Drop,Push,Pop,Type,Blur,Spin,SlideLeft,SlideUp,SlideRight,SlideDown }
 internal enum Timing { Spring,Ease,Linear,Slow,Quick,Custom }
 internal enum Heading { Bold,Spaced,Chapter,Serif }
 internal enum LensMode { Follow,Fixed,Push,Pull,Hold }
@@ -84,7 +84,7 @@ internal sealed record Lens(LensMode Mode=LensMode.Fixed,double Amount=1.65,doub
 internal sealed record AudioStyle(double Gain=1,double FadeIn=0,double FadeOut=0,bool Loop=false,
     double Pan=0,bool Voice=false,double Duck=0);
 internal sealed record Transition(Animation In=Animation.None,Animation Out=Animation.None,double Enter=.42,double Exit=.32,
-    Timing Curve=Timing.Ease);
+    Timing Curve=Timing.Ease,bool AutoExit=false);
 
 /// <summary>Project-time graphics and audio. Bounds use the canvas with a top-left origin.
 /// SourceIn is an offset into an imported asset and advances when the head is trimmed.</summary>
@@ -106,6 +106,7 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     public bool Muted {get;init;}
     public double Shadow {get;init;}=.24;
     public double BackgroundBlur {get;init;}
+    public bool BlurCamera {get;init;}
     public bool HideScreen {get;init;}
     public bool HideCamera {get;init;}
     public bool LockAspect {get;init;}=true;
@@ -126,6 +127,7 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     };
     [JsonIgnore] public bool AudioOnly=>Kind is ElementKind.Audio or ElementKind.Music or ElementKind.Narration;
     [JsonIgnore] public bool IsLens=>Kind is ElementKind.Zoom or ElementKind.Tilt;
+    [JsonIgnore] public bool Sticker=>Kind is ElementKind.Title or ElementKind.Image;
     [JsonIgnore] public bool EditableBox=>!IsLens&&!AudioOnly&&Kind!=ElementKind.ScreenEffect;
     [JsonIgnore] public double Length=>End-Start;
     [JsonIgnore] public string Label=>Name.Length>0?Name:Kind switch

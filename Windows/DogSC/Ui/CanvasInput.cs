@@ -19,7 +19,7 @@ public partial class MainWindow
     private CancellationTokenSource? skimming;
     private Image? skimView;
     private double lastSkim=-1;
-    private enum BoxTarget { None,Item,Camera,Crop,Frame,HtmlNode,Spatial }
+    private enum BoxTarget { None,Item,Camera,Crop,Frame,HtmlNode,Spatial,Turn }
     private BoxTarget dragging;
     private Rect previewCrop;
     private void SetupCanvasInput()
@@ -81,17 +81,19 @@ public partial class MainWindow
         var r=pane==Pane.Crop?previewCrop:new Rect(0,0,previewWidth,previewHeight);
         return new(r.X+b.X*r.Width,r.Y+b.Y*r.Height,b.W*r.Width,b.H*r.Height);
     }
-    private static Point[] Handles(Rect r)=>[r.TopLeft,r.TopRight,r.BottomRight,r.BottomLeft];
     private int HitGrip(Point p)
     {
         if(ActiveBounds() is not {} b)return -1;
-        var handles=Handles(PixelBounds(b));
+        var frame=FrameAt(b);
+        if(IsArtwork&&(p-frame.Turn).Length<10)return 4;
+        var handles=frame.Corners();
         for(int i=0;i<4;i++)if((p-handles[i]).Length<10)return i;
         return -1;
     }
     private void DrawSelection()
     {
-        if(Adorners==null)return;
+        if(Adorners==null||quickTools?.IsMouseCaptureWithin==true)return;
+        quickTools=null;
         Adorners.Children.Clear();
         if(movie==null||previewWidth<1||previewHeight<1||playing||previewOnly)return;
         double w=previewWidth,h=previewHeight;
@@ -126,9 +128,7 @@ public partial class MainWindow
         DrawSpatial();
         if(ActiveBounds() is not {} box)return;
         var r=PixelBounds(box);
-        Place(new Border{Width=r.Width,Height=r.Height,BorderThickness=new(1.7),BorderBrush=Sky.Ink("Accent")},r.X,r.Y);
-        foreach(var pt in Handles(r))
-            Place(new Ellipse{Width=10,Height=10,StrokeThickness=1.5,Fill=Brushes.White,Stroke=Sky.Ink("Accent")},pt.X-5,pt.Y-5);
+        DrawArtwork(r);
         if(Selected?.Kind==ElementKind.Html)DrawHtmlNode(r);
         if(framingCamera&&pane==Pane.Camera)
             Place(new Border{Background=Sky.Ink("Accent"),Padding=new Thickness(7,3,7,3),CornerRadius=new(4),
@@ -144,15 +144,22 @@ public partial class MainWindow
         int handle=HitGrip(pixel);
         var p=Normalized(pixel);
         var item=movie.Items.Select((it,i)=>(it,i)).Where(pair=>pair.it.EditableBox&&pair.it.Active(position)
-            &&movie.Tracks.Visible(pair.it.Lane)&&pair.it.Bounds.Contains(p.X,p.Y)).OrderBy(pair=>pair.it.Layer).LastOrDefault();
+            &&movie.Tracks.Visible(pair.it.Lane)&&new ArtworkFrame(PixelBounds(pair.it.Bounds),pair.it.Rotation).Contains(pixel))
+            .OrderBy(pair=>pair.it.Layer).LastOrDefault();
         BoxTarget target;
         if(pane==Pane.Tilt&&StartSpatial(pixel,e.ClickCount)){e.Handled=true;return;}
-        if(pane==Pane.Crop)
+        if(handle==4&&IsArtwork)
+        {
+            if(!CanChange())return;
+            if(e.ClickCount==2){AdjustElement(a=>a with{Rotation=0});e.Handled=true;return;}
+            target=BoxTarget.Turn;
+        }
+        else if(pane==Pane.Crop)
         {
             target=BoxTarget.Crop;
             if(handle<0&&ActiveBounds()?.Contains(p.X,p.Y)!=true)return;
         }
-        else if((handle>=0&&pane==Pane.Camera)||CameraBounds()?.Contains(p.X,p.Y)==true)
+        else if((handle>=0&&pane==Pane.Camera)||handle<0&&CameraBounds()?.Contains(p.X,p.Y)==true)
         {
             if(!movie.Tracks.CanEdit(Lane.Camera))return;
             if(pane!=Pane.Camera)PickObject(new(SelectKind.Camera,cursor.Index));
@@ -199,6 +206,7 @@ public partial class MainWindow
         }
         dragging=target;grip=handle;
         dragBounds=ActiveBounds()??new UnitRect(ViewAtHead.Decor.X-.5,ViewAtHead.Decor.Y-.5,1,1);
+        originalFrame=FrameAt(dragBounds);
         dragOrigin=p;
         Adorners.CaptureMouse();e.Handled=true;
     }
@@ -219,8 +227,8 @@ public partial class MainWindow
                 return;
             }
             int corner=HitGrip(pixel);
-            Adorners.Cursor=corner>=0?corner%2==0?Cursors.SizeNWSE:Cursors.SizeNESW:
-                ActiveBounds()?.Contains(p.X,p.Y)==true?Cursors.SizeAll:pane==Pane.Motion?Cursors.Cross:Cursors.Arrow;
+            Adorners.Cursor=corner==4?Cursors.Hand:corner>=0?corner%2==0?Cursors.SizeNWSE:Cursors.SizeNESW:
+                ActiveBounds() is {} area&&FrameAt(area).Contains(pixel)?Cursors.SizeAll:pane==Pane.Motion?Cursors.Cross:Cursors.Arrow;
             return;
         }
         if(dragging==BoxTarget.Spatial)
@@ -230,6 +238,13 @@ public partial class MainWindow
             return;
         }
         var d=p-dragOrigin;
+        if(dragging==BoxTarget.Turn)
+        {
+            double angle=originalFrame.Angle(new(dragOrigin.X*previewWidth,dragOrigin.Y*previewHeight),pixel,
+                Keyboard.Modifiers.HasFlag(ModifierKeys.Shift),Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
+            AdjustElement(a=>a with{Rotation=angle},"rotateArtwork");
+            return;
+        }
         if(dragging==BoxTarget.Camera&&Math.Sqrt(Math.Pow(d.X*previewWidth,2)+Math.Pow(d.Y*previewHeight,2))<3)return;
         var box=dragBounds;
         if(dragging==BoxTarget.HtmlNode){DragHtmlNode(d);return;}
@@ -254,6 +269,11 @@ public partial class MainWindow
             bool crop=dragging==BoxTarget.Crop;
             box=box with {X=crop?Math.Clamp(x,0,Math.Max(0,1-box.W)):Math.Clamp(x,-box.W+.02,.98),
                 Y=crop?Math.Clamp(y,0,Math.Max(0,1-box.H)):Math.Clamp(y,-box.H+.02,.98)};
+        }
+        else if(dragging==BoxTarget.Item&&IsArtwork)
+        {
+            var r=originalFrame.Resize(grip,new(d.X*previewWidth,d.Y*previewHeight),Selected!.LockAspect,new(previewWidth,previewHeight));
+            box=new(r.Left/previewWidth,r.Top/previewHeight,r.Width/previewWidth,r.Height/previewHeight);
         }
         else
         {

@@ -4,7 +4,7 @@ namespace DogSC.Windows;
 
 internal sealed partial class FrameComposer
 {
-    private void Layer(SKSurface surface,Element element,double time,Func<Element,SKImage?>? getFrame)
+    private void Layer(SKSurface surface,Element element,double time,Func<Element,SKImage?>? getFrame,StickerTrack.Frame? sticker=null)
     {
         var c=surface.Canvas;
         var box=Box(element.Bounds);
@@ -24,12 +24,13 @@ internal sealed partial class FrameComposer
         var tr=element.Transition;
         var enter=tr.Enter>0?Math.Clamp((time-element.Start)/tr.Enter,0,1):1;
         var exit=tr.Exit>0?Math.Clamp((element.End-time)/tr.Exit,0,1):1;
-        var effect=enter<exit?tr.In:tr.Out;
-        var q=SceneCamera.Ease(Math.Min(enter,exit),tr.Curve);
-        double sigma=element.Kind==ElementKind.Blur?element.Strength*45:element.BackgroundBlur*35;
+        var effect=sticker?.Preset??(enter<exit?tr.In:tr.Out);
+        var q=sticker?.Progress??SceneCamera.Ease(Math.Min(enter,exit),tr.Curve);
+        double sigma=element.Kind==ElementKind.Blur?element.Strength*45:0;
         using var original=sigma>0?surface.Snapshot():null;
         c.Save();
-        double opacity=element.Opacity*Animated(c,effect,q,box,exit<enter);
+        var alpha=Animated(c,effect,q,box,sticker?.Exiting??exit<enter,sticker!=null);
+        double opacity=element.Opacity*(effect==Animation.Type?1:sticker?.Visible??alpha);
         if(opacity<=0){c.Restore();return;}
         c.RotateDegrees((float)element.Rotation,box.MidX,box.MidY);
         using var layer=Paint(SKColors.White.WithAlpha(Alpha(opacity)));

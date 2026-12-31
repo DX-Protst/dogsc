@@ -9,6 +9,7 @@ internal sealed partial class FrameComposer : IDisposable
     private readonly Scene scene;
     private readonly Layout view;
     private readonly Element[] elements;
+    private readonly StickerTrack stickers;
     private readonly Dictionary<PointerRole,SKImage> cursors=[];
     private readonly Dictionary<string,SKImage> pictures=new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string,bool,bool),SKTypeface> faces=[];
@@ -29,7 +30,10 @@ internal sealed partial class FrameComposer : IDisposable
     {
         scene=movie.Scenes[index];view=movie.DisplayAt(index);
         offset=movie.Start(index);
-        elements=movie.ActiveElements(offset,offset+scene.Length).Where(x=>!x.AudioOnly&&!x.IsLens).ToArray();
+        stickers=StickerTrack.For(movie);
+        elements=movie.Items.Where(x=>!x.AudioOnly&&!x.IsLens&&!x.Hidden&&movie.Tracks.Visible(x.Lane)&&
+            (x.Sticker?stickers.Overlaps(x,offset,offset+scene.Length):x.Start<offset+scene.Length&&x.End>offset))
+            .OrderBy(x=>x.Layer).ToArray();
         pictureVisible=movie.Tracks.Visible(Lane.Picture);
         if(pictureVisible&&movie.PrimaryMotion(index) is {} motion)elements=[motion,..elements];
         Motion=new(movie,index);
@@ -48,7 +52,8 @@ internal sealed partial class FrameComposer : IDisposable
             (v.Hints.Visible&&scene.Edit.HintBlocks.Length!=0)||v.Decor!=new Decoration()||
             v.Pip!=new CameraStyle()||v.Opening.Enabled||v.Caption!=new CaptionStyle()||scene.Edit.Captions.Any(c=>c.Appearance!=null)||
             v.Aspect>0||v.Pointer!=new PointerLook()||movie.Tracks.Hidden.Length!=0||CameraPlan.For(movie).NeedsSceneCamera(index)||
-            movie.ActiveElements(start,start+scene.Length).Any(e=>!e.AudioOnly);
+            movie.ActiveElements(start,start+scene.Length).Any(e=>!e.AudioOnly)||
+            movie.Items.Any(e=>e.Sticker&&StickerTrack.For(movie).Overlaps(e,start,start+scene.Length));
     }
 
     public void Dispose()
@@ -106,7 +111,9 @@ internal sealed partial class FrameComposer : IDisposable
         if(scene.Source.Video.IsPicture&&image==null)image=Photo(scene.Source.Video.Path);
         var pose=Motion.At(local,Width,Height);
         curvature=0;Background(c,image,time);
-        if(pictureVisible&&image!=null&&!elements.Any(e=>e.HideScreen&&e.Active(time)))
+        var treatment=stickers.Backdrop(elements,time);
+        using var underlay=treatment.Screen is >0 and <1?surface.Snapshot():null;
+        if(pictureVisible&&image!=null&&treatment.Screen<1)
         {
             var optics=Motion.Appearance(local,MonitorEffects);
             var glass=optics.Surface;
@@ -135,10 +142,38 @@ internal sealed partial class FrameComposer : IDisposable
             }
             else Expose(c,image,pose,local);
             if(optics.Depth>0||optics.Vignette>0)Depth(surface,pose,optics,focus);
+            if(treatment.Blur>0)
+            {
+                using var from=surface.Snapshot();
+                var sigma=(float)treatment.Blur*60*unit;
+                using var blur=SKImageFilter.CreateBlur(sigma,sigma,SKShaderTileMode.Clamp);
+                using var paint=new SKPaint{ImageFilter=blur};
+                c.DrawImage(from,0,0,paint);
+            }
+            if(underlay!=null)
+            {
+                using var replace=Paint(SKColors.White.WithAlpha(Alpha(treatment.Screen)));
+                c.DrawImage(underlay,0,0,replace);
+            }
         }
         foreach(var e in elements)
-            if(e.Kind!=ElementKind.ScreenEffect&&e.Active(time))Layer(surface,e,time,getFrame);
-        if(camera!=null&&view.Camera&&!elements.Any(e=>e.HideCamera&&e.Active(time)))Camera(c,camera,pose);
+        {
+            if(e.Sticker)
+            {
+                if(stickers.At(e,time) is {} frame)Layer(surface,e,time,getFrame,frame);
+            }
+            else if(e.Kind!=ElementKind.ScreenEffect&&e.Active(time))Layer(surface,e,time,getFrame);
+        }
+        if(camera!=null&&view.Camera&&treatment.Camera<1)
+        {
+            bool filtered=treatment.Camera>0||treatment.CameraBlur>0;
+            var sigma=(float)treatment.CameraBlur*60*unit;
+            using var blur=sigma>0?SKImageFilter.CreateBlur(sigma,sigma):null;
+            using var paint=filtered?new SKPaint{ImageFilter=blur,Color=SKColors.White.WithAlpha(Alpha(1-treatment.Camera))}:null;
+            if(filtered)c.SaveLayer(paint);
+            Camera(c,camera,pose);
+            if(filtered)c.Restore();
+        }
         double instant=scene.Edit.ToSource(local);
         if(view.Hints.Visible&&scene.Edit.HintBlocks.Length>0)Hints(c,instant);
         if(view.Opening.Enabled&&time<view.Opening.Duration)

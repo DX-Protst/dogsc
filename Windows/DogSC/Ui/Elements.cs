@@ -102,14 +102,6 @@ public partial class MainWindow
             if(item.Sound)Percent("音量",item.Audio.Gain,1,x=>AdjustElement(e=>e with{Audio=e.Audio with{Gain=x}},"layerGain"),0,2);
             Value("片段速度",item.Speed,.25,4,1,x=>AdjustElement(e=>e with{Speed=x},"layerSpeed"),"×",2,.05);
         }
-        Rule();TitleLine("位置与大小");
-        var b=item.Bounds;
-        Percent("水平",b.CenterX,.5,x=>AdjustElement(e=>e with{Bounds=e.Bounds.CenterAt(x,e.Bounds.CenterY)},"layerX"));
-        Percent("垂直",b.CenterY,.5,x=>AdjustElement(e=>e with{Bounds=e.Bounds.CenterAt(e.Bounds.CenterX,x)},"layerY"));
-        Percent("宽度",b.W,.38,x=>ResizeItem(x,true),.01,2);
-        Percent("高度",b.H,.25,x=>ResizeItem(x,false),.01,2);
-        Check("锁定宽高比",item.LockAspect,on=>AdjustElement(e=>e with{LockAspect=on}));
-        Value("旋转",item.Rotation,-180,180,0,x=>AdjustElement(a=>a with{Rotation=x},"layerAngle"),"°");
         Percent("不透明度",item.Opacity,1,x=>AdjustElement(a=>a with{Opacity=x},"layerOpacity"));
         if(item.Kind!=ElementKind.Title)
         {
@@ -125,22 +117,40 @@ public partial class MainWindow
         }
         if(item.Lane is Lane.Overlay or Lane.Title)
         {
-            Check("隐藏主画面",item.HideScreen,on=>AdjustElement(e=>e with{HideScreen=on}));
+            Rule();TitleLine("背景");
+            if(!item.HideScreen)
+            {
+                Value("虚化",item.BackgroundBlur*60,0,60,0,x=>AdjustElement(e=>e with{BackgroundBlur=x/60},"layerBlur"));
+                if(item.BackgroundBlur>0)Check("同时虚化摄像头",item.BlurCamera,on=>AdjustElement(e=>e with{BlurCamera=on}));
+            }
+            Check("隐藏录屏",item.HideScreen,on=>AdjustElement(e=>e with{HideScreen=on}));
             Check("隐藏摄像头",item.HideCamera,on=>AdjustElement(e=>e with{HideCamera=on}));
-            Percent("背景模糊",item.BackgroundBlur,0,x=>AdjustElement(e=>e with{BackgroundBlur=x},"layerBlur"));
         }
+        Rule();TitleLine("位置与尺寸");
+        var b=item.Bounds;
+        Append(PositionPad("位置",b.CenterX,b.CenterY,(x,y,key)=>AdjustElement(e=>e with{Bounds=e.Bounds.CenterAt(x,y)},key),
+            item.Sticker?.15:0));
+        Percent(item.Sticker?"大小":"宽度",b.W,.38,x=>ResizeItem(x,true),.02,2);
+        if(!item.Sticker||!item.LockAspect)Percent("高度",b.H,.25,x=>ResizeItem(x,false),.01,2);
+        if(!item.Sticker)Check("锁定宽高比",item.LockAspect,on=>AdjustElement(e=>e with{LockAspect=on}));
+        Value("旋转",item.Rotation,-180,180,0,x=>AdjustElement(a=>a with{Rotation=x},"layerAngle"),"°");
         Rule();TitleLine("图层顺序");
         Append(Tiles(4,new[]{("layerTop","置顶",2),("layerUp","上移",1),("layerDown","下移",-1),("layerBottom","置底",-2)}
             .Select(v=>Sky.Icon(v.Item1,v.Item2,()=>ChangeOrder(v.Item3),18,36))));
         Rule();TitleLine("动画");
         var tr=item.Transition;
-        EnumChoice("入场",AnimationNames,(int)tr.In,i=>AdjustElement(e=>e with {Transition=tr with {In=(Animation)i}}));
-        Value("持续",tr.Enter,0,4,.45,x=>AdjustElement(e=>e with{Transition=e.Transition with{Enter=x}},"layerIn"),"s",2);
-        EnumChoice("出场",AnimationNames,(int)tr.Out,i=>AdjustElement(e=>e with {Transition=tr with {Out=(Animation)i}}));
-        Value("持续",tr.Exit,0,4,.3,x=>AdjustElement(e=>e with{Transition=e.Transition with{Exit=x}},"layerOut"),"s",2);
-        EnumChoice("曲线",["弹簧","缓动","线性","缓慢","迅速"],(int)tr.Curve,i=>AdjustElement(e=>e with {Transition=tr with{Curve=(Timing)i}}));
+        if(item.Sticker)StickerControls(item);
+        else
+        {
+            EnumChoice("入场",AnimationNames,(int)tr.In,i=>AdjustElement(e=>e with {Transition=tr with {In=(Animation)i,AutoExit=false}}));
+            Value("持续",tr.Enter,0,4,.45,x=>AdjustElement(e=>e with{Transition=e.Transition with{Enter=x}},"layerIn"),"s",2);
+            EnumChoice("出场",AnimationNames,(int)tr.Out,i=>AdjustElement(e=>e with {Transition=tr with {Out=(Animation)i,AutoExit=false}}));
+            Value("持续",tr.Exit,0,4,.3,x=>AdjustElement(e=>e with{Transition=e.Transition with{Exit=x}},"layerOut"),"s",2);
+            EnumChoice("曲线",["弹簧","缓动","线性","缓慢","迅速"],(int)tr.Curve,i=>AdjustElement(e=>e with {Transition=tr with{Curve=(Timing)i}}));
+        }
         TimingControls();
         ActionButton("play","预览动画",()=>{Pause();Seek(item.Start);auditionEnd=item.End;StartPlayback();});
+        if(item.Sticker)ActionButton("trash",item.Kind==ElementKind.Title?"删除标题":"删除贴图",()=>DeleteObject(this,new()));
     }
     private void ResizeItem(double v,bool horizontal)
     {

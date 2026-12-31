@@ -47,17 +47,22 @@ internal sealed partial class FrameComposer
             while(i<starts.Length&&char.IsWhiteSpace(paragraph[starts[i]]))i++;
         }
     }
-    private static float Animated(SKCanvas c,Animation animation,double amount,SKRect rect,bool exiting=false)
+    private float Animated(SKCanvas c,Animation animation,double amount,SKRect rect,bool exiting=false,bool sticker=false)
     {
         float p=(float)Math.Clamp(amount,0,1),v=1-p;
         float x=rect.MidX,y=rect.MidY,direction=exiting?-1:1;
+        float off=Math.Max(.85f,rect.Width/Width/2+.06f);
         switch(animation)
         {
+            case Animation.SlideLeft:c.Translate((-off*Width-x)*v,0);break;
+            case Animation.SlideRight:c.Translate(((1+off)*Width-x)*v,0);break;
+            case Animation.SlideUp:c.Translate(0,(-off*Height-y)*v);break;
+            case Animation.SlideDown:c.Translate(0,((1+off)*Height-y)*v);break;
             case Animation.Rise:c.Translate(0,v*rect.Height*.6f*direction);break;
             case Animation.Drop:c.Translate(0,-v*rect.Height*.6f*direction);break;
             case Animation.Push:c.Translate(-v*rect.Width*.7f*direction,0);break;
             case Animation.Pop:
-                float scale=1+v*v*(1.45f-1.95f*v);
+                float scale=sticker?.72f+p*.28f:1+v*v*(1.45f-1.95f*v);
                 c.Scale(scale,scale,x,y);break;
             case Animation.Spin:c.RotateDegrees(-30*v*direction,x,y);c.Scale(1-v*.7f,1-v*.7f,x,y);break;
             case Animation.None:return 1;

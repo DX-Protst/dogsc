@@ -66,7 +66,7 @@ internal static class Attributes
         var result=dest;
         if(groups.HasFlag(AttributeSet.Geometry))result=result with{Bounds=source.Bounds,Rotation=source.Rotation,Mirror=source.Mirror,LockAspect=source.LockAspect};
         if(groups.HasFlag(AttributeSet.Appearance))result=result with{Shape=source.Shape,Shadow=source.Shadow,Color=source.Color,Width=source.Width,
-            Radius=source.Radius,Opacity=source.Opacity,BackgroundBlur=source.BackgroundBlur,Strength=source.Strength};
+            Radius=source.Radius,Opacity=source.Opacity,BackgroundBlur=source.BackgroundBlur,BlurCamera=source.BlurCamera,Strength=source.Strength};
         if(groups.HasFlag(AttributeSet.Animation))result=result with {Transition=source.Transition};
         if(groups.HasFlag(AttributeSet.Text))result=result with{Title=source.Title with{Text=dest.Title.Text,Secondary=dest.Title.Secondary}};
         if(groups.HasFlag(AttributeSet.Level))result=result with {Audio=result.Audio with{Gain=source.Audio.Gain,Pan=source.Audio.Pan},Muted=source.Muted};
