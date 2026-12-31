@@ -7,7 +7,7 @@ internal sealed partial record Movie
         if(index<=0||index>=Scenes.Length||!Tracks.CanEdit(Lane.Picture))return null;
         var a=Scenes[index-1];var b=Scenes[index];var c=a.Edit;var d=b.Edit;
         if(a.Source!=b.Source||c.BookmarkSource!=d.BookmarkSource||c.Out>d.In+.00001||
-            c.Speed!=d.Speed||c.Style!=d.Style||c.Volume!=d.Volume||c.FreezeAt!=d.FreezeAt||
+            c.Speed!=d.Speed||c.Style!=d.Style||c.Volume!=d.Volume||c.VideoSound!=d.VideoSound||c.Channels!=d.Channels||c.FreezeAt!=d.FreezeAt||
             c.SuppressClicks!=d.SuppressClicks||c.DisableAutomatic!=d.DisableAutomatic||c.Motion!=d.Motion)return null;
         return Math.Max(0,(d.In-c.Out)/c.Speed);
     }

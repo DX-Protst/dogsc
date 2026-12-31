@@ -292,9 +292,9 @@ public partial class MainWindow
         var t=Math.Clamp(targetTime??(pasteAt>=0?pasteAt:position),0,movie.Length);
         if(attributes){PasteAttributes();return;}
         if(copiedBatch!=null){Change(m=>copiedBatch.Insert(m,t),t,"已粘贴所选片段。");return;}
-        if(copiedScene!=null){picked=default;Apply(movie.Insert(t,copiedScene),t,"已粘贴画面片段。");return;}
+        if(copiedScene!=null){picked=default;Apply(movie.Insert(t,new AudioCopies().Copy(copiedScene)),t,"已粘贴画面片段。");return;}
         if(t>=movie.Length-.016){Notify("请在时间线内粘贴。");return;}
-        if(copiedItem!=null)AddItem(copiedItem.Shift(t-copiedItem.Start) with {End=Math.Min(movie.Length,t+copiedItem.Length)});
+        if(copiedItem!=null)AddItem(new AudioCopies().Copy(copiedItem).Shift(t-copiedItem.Start) with {End=Math.Min(movie.Length,t+copiedItem.Length)});
         else if(copiedCaption is {} c)
             Apply(movie.WithSubtitles([..captions,c with {Start=t,End=Math.Min(movie.Length,t+c.End-c.Start)}]),t,"已粘贴字幕。");
         else if(copiedHint is {} h)

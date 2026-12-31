@@ -181,10 +181,10 @@ internal sealed partial class AssistantSession
         if(id.StartsWith('e'))
         {
             var node=movie.Items[n];
-            return new{id,clip=node with{File=node.File==null?null:Handle(node.File)}};
+            return new{id,clip=node with{File=node.File==null?null:Handle(node.File),VideoSound=node.VideoSound?.Paths(path=>Handle(path))}};
         }
         var scene=movie.Scenes[n];
-        return new{id,when.Start,when.End,scene.Edit.Speed,scene.Edit.Volume,scene.Edit.DisableAutomatic,scene.Edit.In,
+        return new{id,when.Start,when.End,scene.Edit.Speed,scene.Edit.Volume,scene.Edit.Channels,scene.Edit.DisableAutomatic,scene.Edit.In,
             scene.Edit.Out,scene.Edit.FreezeAt,clicks=scene.Clicks().Take(500),media=Handle(scene.Edit.Motion?.File??scene.Source.Video.Path)};
     }
     private object Settings(Movie film)

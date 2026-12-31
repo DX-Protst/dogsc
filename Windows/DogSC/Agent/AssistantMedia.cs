@@ -125,7 +125,7 @@ internal sealed partial class AssistantSession
         UnitRect box=new(args.Number("x",.5-width/2,-2,2),args.Number("y",.5-height/2,-2,2),width,height);
         var kind=html?ElementKind.Html:clip!.IsPicture?ElementKind.Image:ElementKind.Video;
         var overlay=new Element(kind,at,Math.Min(film.Length,at+duration),box)
-            {File=file,Name=label,Opacity=args.Number("opacity",1,0,1),Sound=clip?.HasAudio==true&&gain>0,Audio=sound};
+            {File=file,Name=label,Opacity=args.Number("opacity",1,0,1),HasSourceAudio=clip?.HasAudio==true,Sound=clip?.HasAudio==true&&gain>0,Audio=sound};
         return AssistantEdits.Install(AddFile(film,file),overlay,html?"已添加 HTML 动效":"已添加叠加素材");
     }
 }

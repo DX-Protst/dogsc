@@ -7,6 +7,8 @@ internal enum Corner { BottomRight, BottomLeft, TopRight, TopLeft }
 internal sealed record Mix(double SystemVolume = 1, double MicVolume = 1, string? ExtraAudio = null,
     double ExtraVolume = .4, double ExtraStart = 0, bool Mute = false, double MicDelay = 0)
 {
+    public bool SystemMute {get;init;}
+    public bool MicMute {get;init;}
     public bool Adaptive {get;init;}
     public bool MatchLoudness {get;init;}
     public SoundFx Fx {get;init;}=new();
@@ -40,6 +42,8 @@ internal sealed record Cut(double In, double Out, double Speed, double Volume, C
     Subtitle[] Captions, Marker[] Markers, bool SuppressClicks = false)
 {
     public Guid BookmarkSource {get;init;}=Guid.NewGuid();
+    public VideoSound? VideoSound {get;init;}
+    public PictureMix Channels {get;init;}=new();
     public Element? Motion {get;init;}
     public bool DisableAutomatic {get;init;}
     public double? FreezeAt {get;init;}
@@ -95,14 +99,14 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
     public const int MaxScenes = 2000;
     public static Movie From(Footage source) => new([Scene.Full(source)], new(), new());
     public double Length => Scenes.Sum(s => s.Length);
-    public bool HasAudio => Sound.ExtraAudio != null || SoundItems.Any() || Scenes.Any(s => s.Edit.FreezeAt==null&&s.Source.HasSound)
+    public bool HasAudio => Sound.ExtraAudio != null || SoundItems.Any() || Scenes.Any(s => s.Edit.VideoSound==null&&s.Edit.FreezeAt==null&&s.Source.HasSound)
         || (Sound.Fx.Enabled && Feedback.Score(this).Length!=0);
     public bool HasCamera => View.Overlay != null || Scenes.Any(s => s.Source.Camera != null);
     public IEnumerable<string> Files => Scenes.Select(s => s.Source).Concat(Sources.Select(s=>s.Source)).Distinct().SelectMany(m => m.Files())
         .Concat(new[] { View.Overlay, Sound.ExtraAudio,View.Decor.Picture }.OfType<string>())
         .Concat(Scenes.Select(s=>s.Edit.Style?.Decor.Picture).OfType<string>())
         .Concat(Scenes.Select(s=>s.Edit.Motion?.File).OfType<string>())
-        .Concat(Items.Select(e=>e.File).OfType<string>()).Concat(Library.Select(a=>a.Path)).Distinct(StringComparer.OrdinalIgnoreCase);
+        .Concat(LinkedFiles).Concat(Items.Select(e=>e.File).OfType<string>()).Concat(Library.Select(a=>a.Path)).Distinct(StringComparer.OrdinalIgnoreCase);
 
     public double Start(int index) => Scenes.Take(index).Sum(s => s.Length);
     public PlayPosition Locate(double time)
@@ -164,7 +168,7 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
         return WithScenes(moved.ToArray());
     }
 
-    public Movie Duplicate(int index) => Insert(Start(index)+Scenes[index].Length,Scenes[index]);
+    public Movie Duplicate(int index) => Insert(Start(index)+Scenes[index].Length,new AudioCopies().Copy(Scenes[index]));
 
     // Input ranges are in the original output clock. Merge overlaps first to avoid applying ripple twice.
     public Movie Remove(IEnumerable<SpanTime> ranges)

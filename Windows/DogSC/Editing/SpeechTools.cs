@@ -16,13 +16,18 @@ internal sealed partial class MediaTools
 
     // Keep analysis independent of an optional music/voice-over track. If available, isolate the
     // microphone for speech recognition. Calls below process only local files and never start devices.
-    private static Movie SpeechSource(Movie movie, bool microphoneOnly)
+    internal static Movie SpeechSource(Movie movie, bool microphoneOnly)
     {
         var scenes = movie.Scenes.Select(s =>
-            microphoneOnly && s.Source.Microphone != null && movie.Sound.MicVolume>0
+            microphoneOnly && s.Source.Microphone != null && s.Edit.Channels.Level(movie.Sound,true)>0
                 ? s with {Source = s.Source with {SystemAudio = null}}
-                : s).ToArray();
-        var narration=movie.Items.Where(e=>e.Kind==ElementKind.Narration||e.Audio.Voice)
+                : s).Select(s=>s.Edit.VideoSound is {Detached:null}?s with{Edit=s.Edit with{VideoSound=null,Volume=0}}:s).ToArray();
+        // Linked and free tracks share the same program clock. Flatten them once for speech
+        // analysis, so a detached microphone is neither skipped nor mixed twice.
+        var sounds=movie.SoundItems;
+        var mics=sounds.Where(e=>e.Origin is {Microphone:true}&&e.Audio.Gain>0).Select(e=>e.Origin!.Group).ToHashSet();
+        var narration=sounds.Where(e=>e.Kind==ElementKind.Narration||e.Audio.Voice||
+                e.Origin is {Recording:true} origin&&(!microphoneOnly||!mics.Contains(origin.Group)))
             .Select(e=>e with{Audio=e.Audio with{Duck=0}}).ToArray();
         return movie with {Scenes=scenes,Items=narration,
             Sound=movie.Sound with {ExtraAudio=null,Mute=false,Fx=new(),Adaptive=false,MatchLoudness=false}};

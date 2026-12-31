@@ -43,14 +43,32 @@ internal static partial class ProjectFile
             !Text(movie.Name,512)||movie.Library.Any(a=>string.IsNullOrEmpty(a.Path)||!Text(a.Label,1024)
             ||a.Start is <0 or >86400||a.End>86400||a.End<a.Start))
             throw new InvalidDataException("工程轨道或素材库参数无效。");
+        static void ValidateVideoSound(VideoSound? link)
+        {
+            if(link==null)return;
+            if(link.Detached==Guid.Empty||link.Parts==null||link.Parts.Length>10000||
+                link.Detached==null&&link.Parts.Length==0||
+                link.Parts.Any(p=>p==null||string.IsNullOrWhiteSpace(p.Path)||p.Path.Length>32767||
+                    p.Origin==null||!p.Origin.Valid||link.Detached is {} group&&p.Origin.Group!=group||
+                    Math.Abs(p.Start)>86400*32d||p.Length<=0||p.Length>86400*2000d||p.SourceIn is <0 or >86400||
+                    p.Speed is <.0625 or >16||p.Kind is not (ElementKind.Audio or ElementKind.Music or ElementKind.Narration)||
+                    p.Name==null||p.Name.Length>1024||p.Audio==null||p.Audio.Gain is <0 or >4||!Unit(p.Audio.Duck)||
+                    p.Audio.FadeIn is <0 or >345600||p.Audio.FadeOut is <0 or >345600||Math.Abs(p.Audio.Pan)>1))
+                throw new InvalidDataException("视频关联的声音轨道无效。");
+        }
         foreach(var scene in movie.Scenes)
         {
+            if(scene.Edit.Channels is not {Valid:true})throw new InvalidDataException("片段音量无效。");
+            ValidateVideoSound(scene.Edit.VideoSound);
             if(scene.Edit.Style!=null)ValidateOptions(scene.Edit.Style.Apply(movie.View),movie.Sound);
             foreach(var appearance in scene.Edit.Captions.Select(c=>c.Appearance).OfType<SubtitleAppearance>().Distinct())
                 ValidateOptions(appearance.Apply(movie.View),movie.Sound);
         }
         foreach(var e in movie.Items.Concat(movie.Scenes.Select(s=>s.Edit.Motion).OfType<Element>()))
         {
+            if(e.Origin!=null&&(!e.AudioOnly||!e.Origin.Valid)||e.VideoSound!=null&&e.Kind!=ElementKind.Video)
+                throw new InvalidDataException("视频声音关联无效。");
+            ValidateVideoSound(e.VideoSound);
             var t=e.Title;var l=e.Lens;var a=e.Audio;var f=e.Transition;
             if(e.Html==null||e.Html.Fields==null||e.Html.Nodes==null||e.Html.Fields.Length>256||e.Html.Nodes.Length>512||
                 e.Html.Fields.Any(p=>p==null||!Text(p.Key,200)||!Text(p.Value,8192))||

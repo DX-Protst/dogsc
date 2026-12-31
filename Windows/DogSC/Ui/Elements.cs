@@ -98,8 +98,13 @@ public partial class MainWindow
         else if(item.Kind==ElementKind.Html){HtmlControls(item);return;}
         else if(item.Kind==ElementKind.Video)
         {
-            Check("播放原声",item.Sound,v=>AdjustElement(a=>a with{Sound=v}));
-            if(item.Sound)Percent("音量",item.Audio.Gain,1,x=>AdjustElement(e=>e with{Audio=e.Audio with{Gain=x}},"layerGain"),0,2);
+            if(item.VideoSound?.Detached!=null)Help("声音已分离到音频轨");
+            else
+            {
+                Check("播放原声",item.Sound,v=>AdjustElement(a=>a with{Sound=v,HasSourceAudio=a.HasSourceAudio||a.Sound}));
+                if(item.Sound)Percent("音量",item.Audio.Gain,1,x=>AdjustElement(e=>e with{Audio=e.Audio with{Gain=x}},"layerGain"),0,2);
+            }
+            AudioLink(picked);
             Value("片段速度",item.Speed,.25,4,1,x=>AdjustElement(e=>e with{Speed=x},"layerSpeed"),"×",2,.05);
         }
         Percent("不透明度",item.Opacity,1,x=>AdjustElement(a=>a with{Opacity=x},"layerOpacity"));

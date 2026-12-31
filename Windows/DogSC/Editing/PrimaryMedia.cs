@@ -66,6 +66,17 @@ internal sealed partial record Movie
         if(!copy&&Scenes.Length==1)throw new InvalidOperationException("请至少保留一段主轨画面。");
         if(!Tracks.CanEdit(Lane.Overlay)||!copy&&!Tracks.CanEdit(Lane.Picture))
             throw new InvalidOperationException("请先解锁需要编辑的轨道。");
+        var attached=cut.VideoSound;
+        bool hasAudio=cut.FreezeAt==null&&cut.Motion==null&&(scene.Source.HasSound||attached!=null);
+        if(hasAudio&&attached==null&&(scene.Source.HasSeparateAudio||cut.Channels!=new PictureMix()))
+        {
+            // Carry both recording channels over the track transfer. The source video may
+            // contain a pre-mixed preview which cannot reproduce per-channel overrides.
+            var detached=(this with{Tracks=new([],[])}).Separate(new(SelectKind.Scene,index)).Film;
+            var parts=detached.Scenes[index].Edit.VideoSound!.Parts;
+            if(parts.Length>0)attached=new(null,parts);
+        }
+        if(copy&&attached?.Detached!=null)attached=new(Guid.NewGuid(),[]);
         var result=copy?this:Delete(index);
         double start=Math.Clamp(copy?Start(index):at,0,Math.Max(0,result.Length-scene.Length));
         double end=Math.Min(start+scene.Length,result.Length);
@@ -80,8 +91,8 @@ internal sealed partial record Movie
         return result.Add(e with
         {
             Layer=layer??result.NextArtworkLayer(start,end),Start=start,End=end,SourceIn=cut.FreezeAt??cut.In,
-            Speed=cut.Speed,StillAt=cut.FreezeAt,Sound=!copy&&cut.FreezeAt==null&&clip.HasAudio&&cut.Motion==null,
-            Audio=e.Audio with {Gain=cut.Volume}
+            Speed=cut.Speed,StillAt=cut.FreezeAt,Sound=!copy&&hasAudio,HasSourceAudio=hasAudio,VideoSound=attached,
+            Audio=e.Audio with {Gain=attached!=null&&cut.VideoSound==null?1:cut.Volume}
         });
     }
     internal int NextArtworkLayer(double start,double end)
@@ -109,7 +120,8 @@ internal sealed partial record Movie
         if(end<=start+.0001)throw new InvalidOperationException("区间已到素材末尾。");
         if(!source.Video.IsPicture&&item.StillAt==null)cut=cut.Slice(start,end);
         cut=cut with {In=start,Out=end,Speed=item.Speed,FreezeAt=item.StillAt,
-            Volume=item.Sound&&!item.Muted?Math.Min(2,item.Audio.Gain):0};
+            Volume=item.Sound&&!item.Muted?Math.Min(2,item.Audio.Gain):0,VideoSound=item.VideoSound,
+            Channels=item.VideoSound is {Detached:null}?PictureMix.Unity:new()};
         return result.Insert(at,original with {Edit=cut});
     }
     internal static IEnumerable<Element> InsertItems(IEnumerable<Element> items,double time,double delta)

@@ -54,8 +54,10 @@ internal static class Program
                 {
                     await MotionAndAudioTests.Mix(temp.FullName);
                     int mix=Array.IndexOf(args,"--mix");
-                    await AudioLevelTests.Run(temp.FullName,mix>=0&&mix+1<args.Length&&!args[mix+1].StartsWith("--")
-                        ?Directory.CreateDirectory(args[mix+1]).FullName:null);
+                    var audioUi=mix>=0&&mix+1<args.Length&&!args[mix+1].StartsWith("--")
+                        ?Directory.CreateDirectory(args[mix+1]).FullName:null;
+                    await AudioLevelTests.Run(temp.FullName,audioUi);
+                    await VideoAudioTests.Run(temp.FullName,audioUi);
                 }
                 if(Array.IndexOf(args,"--html") is int html&&html>=0)
                     await MotionAndAudioTests.Html(temp.FullName,html+1<args.Length?args[html+1]:null);

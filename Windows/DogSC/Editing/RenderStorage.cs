@@ -31,8 +31,8 @@ internal static class RenderStorage
         bool sound=output!=null;
         var sources=film.Scenes.Select(s=>s.Source).Distinct().ToArray();
         var clips=film.Scenes.Select(s=>new{Index=Array.IndexOf(sources,s.Source),Cut=s.Edit with
-            {Markers=[],BookmarkSource=default,PresetId=null,Volume=sound?s.Edit.Volume:1}});
-        var items=film.Items.Where(e=>sound||!e.AudioOnly).Select(e=>sound?e:e with{Sound=false,Muted=false,Audio=new()});
+            {Markers=[],BookmarkSource=default,PresetId=null,Channels=sound?s.Edit.Channels:new(),VideoSound=sound?s.Edit.VideoSound:null,Volume=sound?s.Edit.Volume:1}});
+        var items=film.Items.Where(e=>sound||!e.AudioOnly).Select(e=>sound?e:e with{Sound=false,Muted=false,Audio=new(),VideoSound=null});
         return Code(new{Build=typeof(Movie).Module.ModuleVersionId,stamps,sources,clips,items,film.View,
             Tracks=film.Tracks.Hidden.Where(l=>sound||l is not (Lane.Music or Lane.Audio or Lane.Narration)).Order(),
             Mix=sound?film.Sound:null,output});

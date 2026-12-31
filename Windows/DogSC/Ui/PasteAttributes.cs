@@ -59,6 +59,7 @@ internal static class Attributes
             CameraCorner=copied.CameraCorner,CameraWidth=copied.CameraWidth};
         if(groups.HasFlag(AttributeSet.Motion))v=v with{Zoom=copied.Zoom};
         return target with {Edit=target.Edit with {Volume=groups.HasFlag(AttributeSet.Level)?source.Edit.Volume:target.Edit.Volume,
+            Channels=groups.HasFlag(AttributeSet.Level)?source.Edit.Channels:target.Edit.Channels,
             Style=prior==v?target.Edit.Style:SceneStyle.From(v)}};
     }
     internal static Element Apply(Element dest,Element source,AttributeSet groups)

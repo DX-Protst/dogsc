@@ -112,6 +112,9 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     public bool LockAspect {get;init;}=true;
     public bool Mirror {get;init;}
     public bool Sound {get;init;}
+    public bool HasSourceAudio {get;init;}
+    public VideoSound? VideoSound {get;init;}
+    public AudioOrigin? Origin {get;init;}
     public Shape Shape {get;init;}
     public Lens Lens {get;init;}=new();
     public Optics? Effects {get;init;}
@@ -180,8 +183,6 @@ internal sealed partial record Movie
     }
     public IEnumerable<Element> ActiveElements(double from,double to)=>Items.Where(e=>!e.Hidden&&Tracks.Visible(e.Lane)
         &&e.Start<to&&e.End>from).OrderBy(e=>e.Layer);
-    public IEnumerable<Element> SoundItems=>Items.Where(e=>!e.Muted&&!e.Hidden&&e.File!=null&&(e.AudioOnly||e.Sound)
-        &&e.Start<Length&&Tracks.Visible(e.Lane));
     public Movie Add(Element e)=>this with {Items=[..Items,e]};
     public Movie Set(int i,Element e)
     {

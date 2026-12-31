@@ -251,11 +251,11 @@ public partial class MainWindow
         var view=movie.DisplayAt(cursor.Index);
         bool run=ready && playing;
         bool muted=SyncMonitor(run,force)||mix.Mute||voiceBusy;
-        double volume=muted||VirtualFrame?0:edit.Volume*listenVolume;
-        Player.IsMuted=!ready || source.HasSeparateAudio || muted || VirtualFrame;
-        Player.Volume=Math.Clamp(volume*mix.SystemVolume,0,1);
-        sysPreview.Sync(source.SystemAudio,cursor.Source,edit.Speed*viewRate,volume*mix.SystemVolume,run,force);
-        micPreview.Sync(source.Microphone,cursor.Source-mix.MicDelay,edit.Speed*viewRate,volume*mix.MicVolume,run,force);
+        double volume=muted||VirtualFrame||edit.VideoSound!=null?0:edit.Volume*listenVolume;
+        Player.IsMuted=!ready || edit.VideoSound!=null || source.HasSeparateAudio || muted || VirtualFrame;
+        Player.Volume=Math.Clamp(volume*edit.Channels.Level(mix,false),0,1);
+        sysPreview.Sync(source.SystemAudio,cursor.Source,edit.Speed*viewRate,volume*edit.Channels.Level(mix,false),run,force);
+        micPreview.Sync(source.Microphone,cursor.Source-mix.MicDelay,edit.Speed*viewRate,volume*edit.Channels.Level(mix,true),run,force);
         extraPreview.Sync(mix.ExtraAudio,position-mix.ExtraStart,viewRate,muted?0:mix.ExtraVolume*listenVolume,run,force);
         string? file=view.Camera ? view.Overlay??source.Camera:null;
         if(file!=pipPath)

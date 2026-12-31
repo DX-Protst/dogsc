@@ -36,11 +36,12 @@ internal sealed record EditBundle(Scene[] Scenes,Element[] Elements,Subtitle[] C
     internal Movie Insert(Movie film,double at)
     {
         at=Math.Clamp(at,0,film.Length);
-        var target=Scenes.Length>0?film.Insert(at,Scenes):film;
+        var copies=new AudioCopies();
+        var target=Scenes.Length>0?film.Insert(at,Scenes.Select(copies.Copy).ToArray()):film;
         double delta=at-Start;
         foreach(var item in Elements)
         {
-            var changed=item.Shift(delta);
+            var changed=copies.Copy(item).Shift(delta);
             if(changed.Start>=target.Length-.001)continue;
             if(changed.End>target.Length)changed=changed with{End=target.Length};
             if(changed.Lane is Lane.Title or Lane.Overlay)

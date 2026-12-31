@@ -45,7 +45,7 @@ internal sealed class TimelinePreview:IDisposable
         {
             var before=first.Scenes[i];var now=second.Scenes[i];
             if(before==now)continue;
-            if(before.Source!=now.Source||before.Edit!=now.Edit with{Volume=before.Edit.Volume,Markers=before.Edit.Markers})return false;
+            if(before.Source!=now.Source||before.Edit!=now.Edit with{Volume=before.Edit.Volume,Channels=before.Edit.Channels,VideoSound=before.Edit.VideoSound,Markers=before.Edit.Markers})return false;
         }
         return first.Items.Where(e=>!e.AudioOnly).SequenceEqual(second.Items.Where(e=>!e.AudioOnly));
     }

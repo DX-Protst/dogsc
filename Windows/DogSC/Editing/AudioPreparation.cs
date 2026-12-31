@@ -101,13 +101,13 @@ internal sealed partial class MediaTools
         foreach(var part in plan.Parts)
         {
             var scene=part.Scene;
-            if(scene.Edit.FreezeAt!=null||scene.Edit.Volume==0)continue;
+            if(scene.Edit.VideoSound!=null||scene.Edit.FreezeAt!=null||scene.Edit.Volume==0)continue;
             var src=scene.Source;
             if(src.Microphone!=null)
             {
-                if(movie.Sound.MicVolume>0)yield return src.Microphone;
+                if(scene.Edit.Channels.Level(movie.Sound,true)>0)yield return src.Microphone;
             }
-            else if(movie.Sound.SystemVolume>0)
+            else if(scene.Edit.Channels.Level(movie.Sound,false)>0)
             {
                 if(src.SystemAudio!=null)yield return src.SystemAudio;
                 else if(src.Video.HasAudio)yield return src.Video.Path;

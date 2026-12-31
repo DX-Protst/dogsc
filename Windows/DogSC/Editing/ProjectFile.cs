@@ -36,6 +36,7 @@ internal static partial class ProjectFile
         ValidateComposition(movie);
         Cut RelativeCut(Cut cut)=>cut with
         {
+            VideoSound=cut.VideoSound?.Paths(p=>Relative(p)!),
             Style=cut.Style is {} style?style with {Decor=style.Decor with {Picture=Relative(style.Decor.Picture)}}:null,
             Motion=cut.Motion is {} item?item with {File=Relative(item.File)}:null
         };
@@ -48,7 +49,7 @@ internal static partial class ProjectFile
             if(item.Kind==ElementKind.Title&&item.Title.Fitted&&item.Title.Plate is {} plate)
                 titles.TryAdd(plate.Id,plate.Bytes);
             else if(item.Title.ArtworkId!=null)item=item with{Title=item.Title.Editable};
-            return item with {File=Relative(item.File)};
+            return item with {File=Relative(item.File),VideoSound=item.VideoSound?.Paths(p=>Relative(p)!)};
         }
         var manifest = new Manifest(1, sources.Select(source => new Media(Relative(source.Video.Path)!,
                 source.Clicks, Relative(source.SystemAudio), Relative(source.Microphone), Relative(source.Camera),
@@ -152,6 +153,12 @@ internal static partial class ProjectFile
             }
             return file;
         }
+        string AudioFile(string path)
+        {
+            string value=Resolve(path,Clip.Audio(path))!;
+            if(Clip.Picture(value))throw new InvalidDataException("图片不能作为视频的声音轨道。");
+            return value;
+        }
         var assets = new List<Footage>();
         foreach (var src in data.Sources)
         {
@@ -170,7 +177,7 @@ internal static partial class ProjectFile
             if (segment?.Edit == null || segment.Media < 0 || segment.Media >= assets.Count)
                 throw new InvalidDataException("片段缺少素材。");
             var media = assets[segment.Media];
-            var cut = segment.Edit;
+            var cut = segment.Edit with{VideoSound=segment.Edit.VideoSound?.Paths(AudioFile)};
             if(cut.Motion is {} motion)
             {
                 if(motion.Kind!=ElementKind.Html||!SolidFrame.IsBlack(media.Video.Path))
@@ -209,7 +216,9 @@ internal static partial class ProjectFile
                 Decor=data.View.Decor with {Picture=Resolve(data.View.Decor.Picture)}},
             data.Sound with {ExtraAudio = Resolve(data.Sound.ExtraAudio, true)})
         {
-            Items=(data.Items??[]).Select(e=>e with {File=Resolve(e.File,e.AudioOnly,e.Kind==ElementKind.Html)}).ToArray(),
+            Items=(data.Items??[]).Select(e=>e with
+                {File=e.Origin!=null&&e.File!=null?AudioFile(e.File):Resolve(e.File,e.AudioOnly,e.Kind==ElementKind.Html),
+                    VideoSound=e.VideoSound?.Paths(AudioFile)}).ToArray(),
             Library=(data.Library??[]).Select(a=>a with {Path=Resolve(a.Path,Clip.Audio(a.Path),Clip.Html(a.Path))!}).ToArray(),
             Tracks=data.Tracks==null?new([],[]):data.Tracks with{Locked=[]},Name=data.Name??"",Output=data.Output is {Valid:true}?data.Output:null,
             Bookmarks=data.Bookmarks??[],Folders=data.Folders??[],LastEffects=data.LastEffects??new(),

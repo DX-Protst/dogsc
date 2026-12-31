@@ -200,7 +200,7 @@ public partial class MainWindow
         else
         {
             Value("片段速度",Current.Edit.Speed,.25,4,1,v=>SetSpeed(v,"speed"),"×",2,.05);
-            if(Current.Source.HasSound)Percent("片段音量",Current.Edit.Volume,1,v=>AdjustCut(c=>c with{Volume=v},"volume"),0,2);
+            PictureSound();
         }
         Append(Tiles(4,[
             Sky.Button("前移",()=>MoveScene(new Button{Tag="-1"},new()),"Tool"),

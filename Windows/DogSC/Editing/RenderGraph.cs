@@ -50,7 +50,7 @@ internal sealed class RenderGraph
             filters.Add("[0:v:0]format=yuv420p[video]");
             inputCount++;
         }
-        if ((video&&!Composed) || (!scene.Source.HasSeparateAudio && scene.Source.Video.HasAudio && audio&&cut.FreezeAt==null
+        if ((video&&!Composed) || (cut.VideoSound==null&&!scene.Source.HasSeparateAudio && scene.Source.Video.HasAudio && audio&&cut.FreezeAt==null
             &&(preparation==null||preparation.For(scene.Source.Video.Path)==scene.Source.Video.Path)))
             sourceInput = Input(scene.Source.Video.Path,cut.In,cut.Out-cut.In);
         if (video&&!Composed) BuildVideo();
@@ -165,10 +165,10 @@ internal sealed class RenderGraph
         }
 
         var src = scene.Source;
-        if (cut.FreezeAt==null&&src.SystemAudio != null) Add(src.SystemAudio,cut.In,cut.Speed,mix.SystemVolume*cut.Volume,normalize:src.Microphone==null);
-        if (cut.FreezeAt==null&&src.Microphone != null) Add(src.Microphone,cut.In-mix.MicDelay,cut.Speed,mix.MicVolume*cut.Volume,normalize:true);
-        if (cut.FreezeAt==null&&!src.HasSeparateAudio && src.Video.HasAudio)
-            Add(src.Video.Path,cut.In,cut.Speed,mix.SystemVolume*cut.Volume,sourceInput,true);
+        if (cut.VideoSound==null&&cut.FreezeAt==null&&src.SystemAudio != null) Add(src.SystemAudio,cut.In,cut.Speed,cut.Channels.Level(mix,false)*cut.Volume,normalize:src.Microphone==null);
+        if (cut.VideoSound==null&&cut.FreezeAt==null&&src.Microphone != null) Add(src.Microphone,cut.In-mix.MicDelay,cut.Speed,cut.Channels.Level(mix,true)*cut.Volume,normalize:true);
+        if (cut.VideoSound==null&&cut.FreezeAt==null&&!src.HasSeparateAudio && src.Video.HasAudio)
+            Add(src.Video.Path,cut.In,cut.Speed,cut.Channels.Level(mix,false)*cut.Volume,sourceInput,true);
         if (mix.ExtraAudio != null) Add(mix.ExtraAudio,part.Offset-mix.ExtraStart,1,mix.ExtraVolume);
         foreach(var item in movie.SoundItems)
         {
@@ -185,8 +185,8 @@ internal sealed class RenderGraph
             if(style.Loop&&seek>0)chain+=$",atrim=start_sample={Math.Round(seek*48000)}";
             chain+=",asetpts=N/SR/TB";
             double speed=item.Speed;
-            if(speed>2){chain+=",atempo=2";speed/=2;}
-            if(speed<.5){chain+=",atempo=0.5";speed*=2;}
+            while(speed>2){chain+=",atempo=2";speed/=2;}
+            while(speed<.5){chain+=",atempo=0.5";speed*=2;}
             if(speed!=1)chain+=",atempo="+Number(speed);
             chain+=$",atrim=end_sample={Math.Round((end-start)*48000)},asetpts=N/SR/TB";
             if(style.Pan!=0)chain+=$",pan=stereo|c0={Number(Math.Min(1,1-style.Pan))}*c0|c1={Number(Math.Min(1,1+style.Pan))}*c1";

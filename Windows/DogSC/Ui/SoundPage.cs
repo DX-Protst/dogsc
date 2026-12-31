@@ -79,7 +79,9 @@ public partial class MainWindow
     private void AudioElementPage(Element item)
     {
         InspectorTitle.Text="音乐与音效";
-        TitleLine(item.Label);Rule();
+        TitleLine(item.Label);
+        if(item.Origin!=null)AudioLink(picked);
+        Rule();
         TitleLine("类型");
         ElementKind[] kinds=[ElementKind.Music,ElementKind.Narration,ElementKind.Audio];
         Append(Sky.Segments(["音乐","旁白","音效"],Array.IndexOf(kinds,item.Kind),i=>
@@ -117,6 +119,20 @@ public partial class MainWindow
             if(on&&channel==2&&!movie.Scenes.Any(s=>s.Edit.HintBlocks.Any(k=>k.Kind==HintKind.Typing)))
                 Help("当前剪辑没有打字记录。下次录制前可打开「记录键盘提示」。");
         }
+        var hasSystem=movie.Scenes.Any(s=>s.Source.SystemAudio!=null||s.Source.Video.HasAudio&&!s.Source.HasSeparateAudio);
+        var hasMic=movie.Scenes.Any(s=>s.Source.Microphone!=null);
+        if(hasSystem)
+        {
+            Percent(hasMic?"系统声音":"原声",mix.SystemVolume,1,v=>AdjustSound(a=>a with {SystemVolume=v},"sysVolume"),0,2);
+            Check(hasMic?"系统声音静音":"原声静音",mix.SystemMute,v=>AdjustSound(a=>a with{SystemMute=v}));
+        }
+        if(hasMic)
+        {
+            Percent("麦克风",mix.MicVolume,1,v=>AdjustSound(a=>a with {MicVolume=v},"micVolume"),0,2);
+            Check("麦克风静音",mix.MicMute,v=>AdjustSound(a=>a with{MicMute=v}));
+            Value("麦克风延时",mix.MicDelay*1000,-5000,5000,0,v=>AdjustSound(a=>a with {MicDelay=v/1000},"delay"),"ms",0,10,80);
+        }
+        if(hasSystem||hasMic)Rule();
         Channel(0,"运镜音效",fx.Motion,fx.MoveStyle,fx.MoveLevel,.55,
             v=>Change(f=>f with{Motion=v}),i=>Change(f=>f with{MoveStyle=i}),v=>Change(f=>f with{MoveLevel=v},"fxMotion"));
         Channel(1,"鼠标点击声",fx.Click,fx.ClickStyle,fx.ClickLevel,.4,
@@ -127,13 +143,6 @@ public partial class MainWindow
         Check("声音响度自适应",mix.Adaptive,SetAdaptive,"提升偏轻的录音并保护混音峰值。");
         Check("统一导出响度",mix.MatchLoudness,b=>AdjustSound(s=>s with{MatchLoudness=b}),"按导出范围的最终混音统一调整，目标约 −16 LUFS。");
         Check("全片静音",mix.Mute,v=>AdjustSound(a=>a with {Mute=v}));
-        if(movie.Scenes.Any(s=>s.Source.SystemAudio!=null||s.Source.Video.HasAudio&&!s.Source.HasSeparateAudio))
-            Percent("原声",mix.SystemVolume,1,v=>AdjustSound(a=>a with {SystemVolume=v},"sysVolume"),0,2);
-        if(movie.Scenes.Any(s=>s.Source.Microphone!=null))
-        {
-            Percent("麦克风",mix.MicVolume,1,v=>AdjustSound(a=>a with {MicVolume=v},"micVolume"),0,2);
-            Value("麦克风延时",mix.MicDelay*1000,-5000,5000,0,v=>AdjustSound(a=>a with {MicDelay=v/1000},"delay"),"ms",0,10,80);
-        }
         if(mix.ExtraAudio!=null)
         {
             Percent("附加音轨",mix.ExtraVolume,.4,v=>AdjustSound(a=>a with {ExtraVolume=v},"extraGain"),0,2);

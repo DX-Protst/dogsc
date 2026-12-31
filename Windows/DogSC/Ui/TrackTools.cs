@@ -248,6 +248,7 @@ public partial class MainWindow
         if(target.Kind==SelectKind.Element&&movie.Items[target.Index].Lane==Lane.Overlay)
             rows.Add(new("移到主轨",()=>_ = LowerLayerAsync(target.Index,movie.Items[target.Index].Start),"film",
                 Enabled:movie.Tracks.CanEdit(Lane.Overlay)&&movie.Tracks.CanEdit(Lane.Picture)));
+        if(SoundAction(target) is {} association)rows.Add(association);
         if(target.Kind!=SelectKind.None)
         {
             rows.AddRange([new("分割",SplitSelected,"scissors",BindingText(EditCommand.Split)),new("复制",CopyObject,"duplicate",BindingText(EditCommand.Copy)),

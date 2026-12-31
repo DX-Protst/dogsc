@@ -23,7 +23,7 @@ public partial class MainWindow
             var s=a.Scenes[i];var t=b.Scenes[i];
             if(s.Source!=t.Source)return false;
             var x=s.Edit;var y=t.Edit;
-            if(x.In!=y.In||x.Out!=y.Out||x.Speed!=y.Speed||x.Volume!=y.Volume||x.FreezeAt!=y.FreezeAt||
+            if(x.In!=y.In||x.Out!=y.Out||x.Speed!=y.Speed||x.Volume!=y.Volume||x.Channels!=y.Channels||x.VideoSound!=y.VideoSound||x.FreezeAt!=y.FreezeAt||
                 (fx&&(x.Added!=y.Added||x.HintBlocks!=y.HintBlocks||x.SuppressClicks!=y.SuppressClicks||
                 x.Style?.Zoom!=y.Style?.Zoom||x.Style?.ContinuousMotion!=y.Style?.ContinuousMotion||x.Style?.Decor.Crop!=y.Style?.Decor.Crop||x.DisableAutomatic!=y.DisableAutomatic)))return false;
         }
@@ -62,7 +62,7 @@ public partial class MainWindow
         if(mixFor!=null&&SameMix(mixFor,film))return;
         ClearMonitor();
         if(film.Sound.Mute||!(film.Sound.Adaptive||film.Sound.Fx.Enabled||film.SoundItems.Any()||
-            film.Sound.MicVolume>1||film.Sound.SystemVolume>1||film.Scenes.Any(s=>s.Edit.Volume>1||s.Edit.Speed!=1)))return;
+            film.Sound.MicVolume>1||film.Sound.SystemVolume>1||film.Scenes.Any(s=>s.Edit.Volume>1||s.Edit.Speed!=1||s.Edit.Channels.MicGain>1||s.Edit.Channels.SystemGain>1)))return;
         mixFor=film;
         using var cts=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);mixRender=cts;
         string? temp=null;
@@ -92,13 +92,13 @@ public partial class MainWindow
         bool use=monitorFile!=null&&finalMonitor.Ready;
         finalMonitor.Sync(monitorFile,position,viewRate,listen,run&&use,force||use!=monitorActive);
         monitorActive=use;
+        var sounds=movie.SoundItems;
         if(!use)
         {
-            for(int i=0;i<movie.Items.Length;i++)
+            for(int i=0;i<sounds.Length;i++)
             {
-                var e=movie.Items[i];
-                if(e.Muted||e.Hidden||e.File==null||(!e.AudioOnly&&!e.Sound)||!movie.Tracks.Visible(e.Lane)
-                    ||e.Start>position+.3||e.End<=position)continue;
+                var e=sounds[i];
+                if(e.Start>position+.3||e.End<=position)continue;
                 if(!trackPlayers.TryGetValue(i,out var player))
                 {
                     trackPlayers[i]=player=new AuxAudio();
@@ -115,11 +115,10 @@ public partial class MainWindow
         }
         foreach(var i in trackPlayers.Keys.ToArray())
         {
-            if(!use&&i<movie.Items.Length)
+            if(!use&&i<sounds.Length)
             {
-                var e=movie.Items[i];
-                if(!e.Muted&&!e.Hidden&&e.File!=null&&(e.AudioOnly||e.Sound)&&movie.Tracks.Visible(e.Lane)
-                    &&e.Start<=position+.3&&e.End>position)continue;
+                var e=sounds[i];
+                if(e.Start<=position+.3&&e.End>position)continue;
             }
             trackPlayers[i].Close();trackPlayers.Remove(i);
         }

@@ -266,7 +266,7 @@ public partial class MainWindow
             var box=a.Type==5?UnitRect.Full:new UnitRect(.5-w/2,.5-h/2,w,h);
             var e=new Element(kind,time,Math.Min(movie.Length,time+a.Length),box){File=a.File,SourceIn=a.Start,Name=a.Title,
                 Width=0,Radius=a.Type==5?0:18,Shadow=a.Type==5?0:.24,Layer=lane==Lane.Overlay?movie.NextArtworkLayer(time,time+a.Length):0,
-                Audio=AudioStyle.Defaults(kind,Math.Min(movie.Length-time,a.Length)),Sound=a.Video?.HasAudio==true,Transition=kind==ElementKind.Image?
+                Audio=AudioStyle.Defaults(kind,Math.Min(movie.Length-time,a.Length)),Sound=a.Video?.HasAudio==true,HasSourceAudio=a.Video?.HasAudio==true,Transition=kind==ElementKind.Image?
                     new(Animation.Pop,Animation.Pop,.45,.3,AutoExit:true):lane==Lane.Overlay&&a.Type!=5?new(Animation.Pop,Animation.Fade):new()};
             AddItem(e);
         }

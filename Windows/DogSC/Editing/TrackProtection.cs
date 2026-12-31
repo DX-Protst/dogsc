@@ -27,7 +27,7 @@ internal static class TrackProtection
         for(int i=0;i<film.Scenes.Length;i++)
         {
             var scene=film.Scenes[i];var cut=scene.Edit;var view=film.StyleAt(i);
-            yield return (scene.Source,cut.In,cut.Out,cut.Speed,cut.FreezeAt,cut.Volume,cut.Motion,
+            yield return (scene.Source,cut.In,cut.Out,cut.Speed,cut.FreezeAt,cut.Volume,cut.Motion,cut.VideoSound,cut.Channels,
                 view.Decor,view.Inset,view.Background,view.Pointer,view.ClickRings);
         }
     }
