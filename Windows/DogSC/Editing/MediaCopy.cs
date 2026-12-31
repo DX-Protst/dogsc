@@ -34,9 +34,9 @@ internal static class MediaCopy
         Scene Remap(Scene scene)
         {
             var next=FootageOf(scene.Source);
-            var cut=scene.Edit;
+            var cut=scene.Edit with{VideoSound=scene.Edit.VideoSound?.Paths(map)};
             if(cut.Style is {} style)cut=cut with{Style=style with{Decor=Surface(style.Decor)}};
-            if(cut.Motion is {} motion)cut=cut with{Motion=motion with{File=FileOf(motion.File)}};
+            if(cut.Motion is {} motion)cut=cut with{Motion=motion with{File=FileOf(motion.File),AttachedSound=FileOf(motion.AttachedSound)}};
             return new(next,cut);
         }
         return original with
@@ -46,7 +46,8 @@ internal static class MediaCopy
             View=original.View with{Overlay=FileOf(original.View.Overlay),Decor=Surface(original.View.Decor)},
             Sound=original.Sound with{ExtraAudio=FileOf(original.Sound.ExtraAudio)},
             Library=original.Library.Select(a=>a with{Path=map(a.Path)}).ToArray(),
-            Items=original.Items.Select(e=>e with{File=FileOf(e.File)}).ToArray()
+            Items=original.Items.Select(e=>e with{File=FileOf(e.File),AttachedSound=FileOf(e.AttachedSound),
+                VideoSound=e.VideoSound?.Paths(map)}).ToArray()
         };
     }
     internal static async Task<Movie> CollectAsync(Movie original,string root,CancellationToken token,

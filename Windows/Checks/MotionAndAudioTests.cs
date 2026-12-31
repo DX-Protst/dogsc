@@ -193,6 +193,10 @@ internal static class MotionAndAudioTests
         var restored=await ProjectFile.OpenAsync(other,tools);
         Check(restored.SoundItems.Length==1&&restored.SoundItems.Single().File==wave&&restored.Files.Contains(wave),
             "external effect overrides embedded score without duplication");
+        string copies=Path.Combine(root,"动效移交");
+        var packaged=await MediaCopy.CollectAsync(restored,copies,default);
+        Check(packaged.SoundItems.Single().File!.StartsWith(copies+Path.DirectorySeparatorChar)&&
+            File.Exists(packaged.SoundItems.Single().File)&&!packaged.Files.Contains(wave),"collect attached sound with template");
         await File.WriteAllTextAsync(Path.Combine(root,"坏采样.html"),score);
         try{await MotionDocument.ReadAsync(Path.Combine(root,"坏采样.html"),default);throw new Exception("invalid sample accepted");}
         catch(InvalidDataException){}

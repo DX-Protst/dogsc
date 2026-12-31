@@ -87,6 +87,13 @@ internal static class VideoAudioTests
         Check(Math.Abs(shown.Start-.8)<1e-6&&Math.Abs(shown.SourceIn-1.25)<1e-6&&shown.Speed==1.5,"overlay source clock");
         var transfer=original.Split(2).TransferToOverlay(0,0,false);
         Check(transfer.SoundItems.Length==2&&transfer.SoundItems.Any(e=>e.File==mic&&e.Start==.24),"transfer independent recording channels");
+        foreach(var source in new[]{linked,transfer})
+        {
+            string destination=Path.Combine(root,"独立声音副本");
+            var gathered=await MediaCopy.CollectAsync(source,destination,default);
+            Check(gathered.LinkedFiles.Any()&&gathered.LinkedFiles.All(file=>File.Exists(file)&&
+                file.StartsWith(destination+Path.DirectorySeparatorChar)),"linked sound inside collected folder");
+        }
         var editor=await OpenEditor();
         await editor.LoadVideoAsync(video);
         editor.Apply(original,.82,"");
