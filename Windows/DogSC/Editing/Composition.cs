@@ -50,12 +50,14 @@ internal sealed record Opening(bool Enabled=false,string Title="DogSC",string Su
 
 /// <summary>Style properties that can be detached from the project for one main clip.</summary>
 internal sealed record SceneStyle(Decoration Decor,PointerLook Pointer,double Inset,string Background,bool ClickRings,
-    CameraStyle Pip,bool Camera,double CameraWidth,Corner CameraCorner,bool Mirror,double Zoom)
+    CameraStyle Pip,bool Camera,double CameraWidth,Corner CameraCorner,bool Mirror,double Zoom,
+    bool ContinuousMotion=false,double FollowThreshold=.22)
 {
     public static SceneStyle From(Layout view)=>new(view.Decor,view.Pointer,view.Inset,view.Background,view.ClickRings,
-        view.Pip,view.Camera,view.CameraWidth,view.CameraCorner,view.Mirror,view.Zoom);
+        view.Pip,view.Camera,view.CameraWidth,view.CameraCorner,view.Mirror,view.Zoom,view.ContinuousMotion,view.FollowThreshold);
     public Layout Apply(Layout view)=>view with {Decor=Decor,Pointer=Pointer,Inset=Inset,Background=Background,
-        ClickRings=ClickRings,Pip=Pip,Camera=Camera,CameraWidth=CameraWidth,CameraCorner=CameraCorner,Mirror=Mirror,Zoom=Zoom};
+        ClickRings=ClickRings,Pip=Pip,Camera=Camera,CameraWidth=CameraWidth,CameraCorner=CameraCorner,Mirror=Mirror,Zoom=Zoom,
+        ContinuousMotion=ContinuousMotion,FollowThreshold=FollowThreshold};
 }
 
 internal sealed record TitleStyle(Heading Template=Heading.Bold,string Text="标题文字",string Secondary="",
@@ -64,11 +66,13 @@ internal sealed record TitleStyle(Heading Template=Heading.Bold,string Text="标
     double LineHeight=1.15,double Shadow=.4,double Stroke=0,string Outline="101213",
     string Box="141B28",double BoxOpacity=0,double Radius=12,double Padding=20);
 
+internal enum Flight { None,Top,Bottom,Left,Right }
 internal sealed record Lens(LensMode Mode=LensMode.Fixed,double Amount=1.65,double X=.5,double Y=.5,
     double Pitch=0,double Yaw=0,double Roll=0,double Perspective=.74,double MotionBlur=0,
     double Depth=0,double Direction=-26,double Focus=.5,double Clear=.38,double Vignette=0,
     double EaseIn=.7,double EaseOut=.7,Timing Curve=Timing.Spring,double X1=.35,double Y1=0,
-    double X2=.16,double Y2=1,bool FromPrevious=false,double Stability=.5,bool Continuous=true,double Threshold=.22);
+    double X2=.16,double Y2=1,bool FromPrevious=false,double Stability=.5,bool Continuous=true,double Threshold=.22,
+    bool InheritMotion=false,bool DynamicTilt=false,Flight Flight=Flight.None);
 
 internal sealed record AudioStyle(double Gain=1,double FadeIn=0,double FadeOut=0,bool Loop=false,
     double Pan=0,bool Voice=false,double Duck=0);

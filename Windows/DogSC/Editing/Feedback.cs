@@ -179,11 +179,10 @@ internal static class Feedback
             }
             if(fx.Motion)
             {
-                double scale=movie.DisplayAt(index).Zoom;
-                foreach(var zoom in scene.Plan(scale).Ranges())
+                if(movie.Tracks.Visible(Lane.Zoom))foreach(var zoom in CameraPlan.For(movie).AtScene(index))
                 {
-                    Move(offset+zoom.Start,Math.Min(zoom.End-zoom.Start,.7),Math.Log(scale));
-                    Move(offset+zoom.End-zoom.Release,zoom.Release,-Math.Log(scale));
+                    Move(zoom.Start,zoom.Lens.EaseIn,Math.Log(zoom.Lens.Amount));
+                    Move(zoom.End-zoom.Lens.EaseOut,zoom.Lens.EaseOut,-Math.Log(zoom.Lens.Amount));
                 }
             }
             offset+=scene.Length;

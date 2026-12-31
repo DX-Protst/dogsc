@@ -60,6 +60,8 @@ internal static class Program
                     await PresetTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[style+1]).FullName);
                 if (Array.IndexOf(args,"--opening") is int intro&&intro>=0)
                     await OpeningTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[intro+1]).FullName);
+                if (Array.IndexOf(args,"--motion") is int lens&&lens>=0)
+                    await CameraTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[lens+1]).FullName);
                 if (Array.IndexOf(args, "--editing") is int editing && editing >= 0)
                 {
                     var editor=await UiChecks.OpenEditor();

@@ -19,7 +19,7 @@ public partial class MainWindow
     private CancellationTokenSource? skimming;
     private Image? skimView;
     private double lastSkim=-1;
-    private enum BoxTarget { None,Item,Camera,Crop,Frame,HtmlNode }
+    private enum BoxTarget { None,Item,Camera,Crop,Frame,HtmlNode,Spatial }
     private BoxTarget dragging;
     private Rect previewCrop;
     private void SetupCanvasInput()
@@ -123,6 +123,7 @@ public partial class MainWindow
         }
         if(verticalGuide)Guide(true,.5,Sky.Ink("Accent"));
         if(horizontalGuide)Guide(false,.5,Sky.Ink("Accent"));
+        DrawSpatial();
         if(ActiveBounds() is not {} box)return;
         var r=PixelBounds(box);
         Place(new Border{Width=r.Width,Height=r.Height,BorderThickness=new(1.7),BorderBrush=Sky.Ink("Accent")},r.X,r.Y);
@@ -145,6 +146,7 @@ public partial class MainWindow
         var item=movie.Items.Select((it,i)=>(it,i)).Where(pair=>pair.it.EditableBox&&pair.it.Active(position)
             &&movie.Tracks.Visible(pair.it.Lane)&&pair.it.Bounds.Contains(p.X,p.Y)).OrderBy(pair=>pair.it.Layer).LastOrDefault();
         BoxTarget target;
+        if(pane==Pane.Tilt&&StartSpatial(pixel,e.ClickCount)){e.Handled=true;return;}
         if(pane==Pane.Crop)
         {
             target=BoxTarget.Crop;
@@ -207,12 +209,28 @@ public partial class MainWindow
         var p=Normalized(pixel);
         if(!Adorners.IsMouseCaptured||dragging==BoxTarget.None)
         {
+            if(pane==Pane.Tilt&&spatialGuide!=null)
+            {
+                Adorners.Cursor=spatialGuide.Hit(pixel) switch
+                {
+                    SpatialPart.Rotate=>Cursors.Hand,SpatialPart.Resize=>Cursors.SizeNWSE,SpatialPart.Anchor=>Cursors.SizeAll,
+                    SpatialPart.Plane=>Cursors.ScrollAll,_=>Cursors.Arrow
+                };
+                return;
+            }
             int corner=HitGrip(pixel);
             Adorners.Cursor=corner>=0?corner%2==0?Cursors.SizeNWSE:Cursors.SizeNESW:
                 ActiveBounds()?.Contains(p.X,p.Y)==true?Cursors.SizeAll:pane==Pane.Motion?Cursors.Cross:Cursors.Arrow;
             return;
         }
+        if(dragging==BoxTarget.Spatial)
+        {
+            var next=spatialDrag.Update(pixel,previewWidth,previewHeight,Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
+            if(Selected?.Lens!=next)LensEdit(_=>next,"spatial");
+            return;
+        }
         var d=p-dragOrigin;
+        if(dragging==BoxTarget.Camera&&Math.Sqrt(Math.Pow(d.X*previewWidth,2)+Math.Pow(d.Y*previewHeight,2))<3)return;
         var box=dragBounds;
         if(dragging==BoxTarget.HtmlNode){DragHtmlNode(d);return;}
         if(dragging==BoxTarget.Camera&&framingCamera)

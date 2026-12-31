@@ -44,7 +44,7 @@ internal static class Looks
 {
     public static Layout Default()=>new(Inset:100d/1080,Background:"0F0F0F",CaptionSize:.03,ClickRings:true)
     {
-        Decor=new(Backdrop.Grid,"555555",Angle:0,Intensity:.67,Radius:24,Shadow:.28),
+        Decor=new(Backdrop.Grid,"555555",Angle:0,Intensity:.67,Radius:24,Shadow:.28),ContinuousMotion=true,
         Caption=new(Margin:.05,Alpha:1),Pip=new(Shape.Circle,Shadow:.27,Border:3)
     };
 }

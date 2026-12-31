@@ -44,7 +44,7 @@ internal sealed partial class FrameComposer : IDisposable
             (v.Pointer.Visible&&scene.Source.Input?.Pointer is {Length:>0})||
             (v.Hints.Visible&&scene.Edit.HintBlocks.Length!=0)||v.Decor!=new Decoration()||
             v.Pip!=new CameraStyle()||v.Opening.Enabled||v.Caption!=new CaptionStyle()||scene.Edit.Captions.Any(c=>c.Appearance!=null)||
-            v.Aspect>0||v.Pointer!=new PointerLook()||movie.Tracks.Hidden.Length!=0||
+            v.Aspect>0||v.Pointer!=new PointerLook()||movie.Tracks.Hidden.Length!=0||CameraPlan.For(movie).NeedsSceneCamera(index)||
             movie.ActiveElements(start,start+scene.Length).Any(e=>!e.AudioOnly);
     }
 

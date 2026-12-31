@@ -174,7 +174,7 @@ public partial class MainWindow
         Rule();
         Nav("光标",!v.Pointer.Visible?"已隐藏":$"{PointerArt.Spec(v.Pointer.Style).Name} · {v.Pointer.Size:0.##} 倍","cursor",Pane.Cursor);
         if(movie!.HasCamera)Nav("摄像头",v.Camera?$"{v.CameraWidth:P0}":"已隐藏","camera",Pane.Camera);
-        int zoom=movie.Items.Count(i=>i.Kind==ElementKind.Zoom)+movie.Scenes.Select((s,i)=>s.Plan(movie.StyleAt(i).Zoom).Count).Sum();
+        int zoom=movie.Items.Count(i=>i.Kind==ElementKind.Zoom)+movie.Scenes.Select((s,i)=>Motions(movie,i).Length).Sum();
         int tilt=movie.Items.Count(i=>i.Kind==ElementKind.Tilt);
         Nav("运镜",$"缩放 {zoom} 处"+(tilt>0?$" · 3D {tilt} 处":""),"zoom",Pane.Motion);
         Rule();

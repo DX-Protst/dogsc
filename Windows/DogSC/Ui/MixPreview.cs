@@ -15,7 +15,7 @@ public partial class MainWindow
     {
         if(a.Sound!=b.Sound||a.Scenes.Length!=b.Scenes.Length||a.Tracks!=b.Tracks)return false;
         bool fx=a.Sound.Fx.Enabled;
-        if(fx&&a.View.Zoom!=b.View.Zoom)return false;
+        if(fx&&(a.View.Zoom!=b.View.Zoom||a.View.ContinuousMotion!=b.View.ContinuousMotion||a.View.Decor.Crop!=b.View.Decor.Crop))return false;
         for(int i=0;i<a.Scenes.Length;i++)
         {
             var s=a.Scenes[i];var t=b.Scenes[i];
@@ -23,7 +23,7 @@ public partial class MainWindow
             var x=s.Edit;var y=t.Edit;
             if(x.In!=y.In||x.Out!=y.Out||x.Speed!=y.Speed||x.Volume!=y.Volume||x.FreezeAt!=y.FreezeAt||
                 (fx&&(x.Added!=y.Added||x.HintBlocks!=y.HintBlocks||x.SuppressClicks!=y.SuppressClicks||
-                x.Style?.Zoom!=y.Style?.Zoom||x.DisableAutomatic!=y.DisableAutomatic)))return false;
+                x.Style?.Zoom!=y.Style?.Zoom||x.Style?.ContinuousMotion!=y.Style?.ContinuousMotion||x.Style?.Decor.Crop!=y.Style?.Decor.Crop||x.DisableAutomatic!=y.DisableAutomatic)))return false;
         }
         return a.SoundItems.SequenceEqual(b.SoundItems)&&(!fx||a.Items.Where(e=>e.IsLens).SequenceEqual(b.Items.Where(e=>e.IsLens)));
     }

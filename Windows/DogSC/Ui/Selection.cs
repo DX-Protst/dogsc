@@ -15,17 +15,7 @@ public partial class MainWindow
     private Subtitle? copiedCaption;
     private HintBlock? copiedHint;
     private double pasteAt=-1;
-    internal static Element[] Motions(Movie film,int i)
-    {
-        var scene=film.Scenes[i];
-        var view=film.StyleAt(i);
-        double at=film.Start(i);
-        return scene.Plan(view.Zoom).Ranges().Select(shot=>new Element(ElementKind.Zoom,at+shot.Start,at+shot.End,UnitRect.Full)
-        {
-            Lens=new(scene.Source.Input?.Pointer.Length>0?LensMode.Follow:LensMode.Fixed,view.Zoom,shot.X,shot.Y,
-                EaseIn:Math.Min(.7,shot.End-shot.Start-shot.Release),EaseOut:shot.Release)
-        }).ToArray();
-    }
+    internal static Element[] Motions(Movie film,int i)=>CameraPlan.For(film).AtScene(i);
     internal static Element? SelectionItem(Movie film,Pick sel)=>sel.Kind switch
     {
         SelectKind.Element=>film.Items.ElementAtOrDefault(sel.Index),
@@ -39,7 +29,7 @@ public partial class MainWindow
         var list=Motions(film,index);
         if((uint)selection.Index>=list.Length)throw new InvalidOperationException("自动运镜已改变，请再次选择。");
         selection=new(SelectKind.Element,selection.Index+film.Items.Length);
-        return film.Update(index,film.Scenes[index].Edit with {DisableAutomatic=true}) with {Items=[..film.Items,..list]};
+        return CameraPlan.For(film).Detach(index);
     }
     internal static SpanTime? TimingOf(Movie film,Pick selection)
     {
