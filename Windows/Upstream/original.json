@@ -1,0 +1,17 @@
+{
+  "repository": "laogou717/dogsc",
+  "branch": "main",
+  "tag": "v0.4.3",
+  "tagObject": "6c37496da25b9842c564641a28120752b62ce454",
+  "initialPort": "954f4b484dfb32f790b38f2afe7e20285ea7a8e8",
+  "guide": {
+    "branch": "gh-pages",
+    "sha": "3345dd2bba9b51e1c031fc47da1c49cc09b695d1"
+  },
+  "mac": {
+    "version": "0.4.3",
+    "build": "28",
+    "sha": "f57b46968b81fbf4bed287fe6e5ee68eb65639bc",
+    "tree": "b8b3f4d9711ad81f90a1b2026bbfd40588d3e116"
+  }
+}

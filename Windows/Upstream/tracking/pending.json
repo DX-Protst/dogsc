@@ -1,0 +1,1384 @@
+{
+  "baseline": {
+    "version": "0.4.3",
+    "build": "28",
+    "sha": "f57b46968b81fbf4bed287fe6e5ee68eb65639bc",
+    "tree": "b8b3f4d9711ad81f90a1b2026bbfd40588d3e116"
+  },
+  "target": {
+    "version": "0.4.4",
+    "build": "29",
+    "sha": "81b45fb3f5818812ffa73ea0c754b34aabda4469",
+    "tree": "1f39fd2352efc848efd5acfe5916a9eb4b84f34c"
+  },
+  "commits": [
+    {
+      "sha": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "summary": "Add the project library and stabilize editor startup, playback and quit",
+      "files": [
+        {
+          "status": "M",
+          "path": "README.md"
+        },
+        {
+          "status": "M",
+          "path": "Resources/Agent/DogSC-Skill.md"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-bolt.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-film.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-pico.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-sound.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-spark.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-sun.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-tiny.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/camera.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/dog.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/ideas.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/outdoors.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/visor.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/workshop.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/motifs.json"
+        },
+        {
+          "status": "M",
+          "path": "Resources/en.lproj/Localizable.strings"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCAgentProtocol/AgentBridgeEndpoint.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCAgentProtocol/AgentBridgeRoute.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCAgentProtocol/AgentToolCatalog.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/AgentBridgeServer.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/AgentChat.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/Agent/AgentProjectCommands.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/AppSettingsAIPage.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/EditorAIInspector.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppAboutSettingsView.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppIdentity.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppModel+CaptureLifecycle.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppModel+ProjectCommands.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppModel.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppUpdateController.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppUpdateUserDriver.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/DogSCApp.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/DogSCApplicationDelegate.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/UpdateDialog.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Capture/RecorderConfigurationViews.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Capture/RecorderEditorShortcut.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Capture/RecorderViews.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/DesignSystem/AppLineIcon.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/DesignSystem/AppPageMotion.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/DesignSystem/AppSettingsRows.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Canvas/EditorCanvasOverlayQuickControls.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Canvas/EditorCanvasRatioSelector.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/EditorInspectorSection.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/EditorInspectorSwipe.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/EditorSettingsOverview.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/MotionInspectorViews.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Library/EditorLibraryPanel.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Library/EditorLibraryRail.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Library/EditorRecentProjects.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackController.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackInitialFrameWaiter.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackPausedFrames.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackScrubbing.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorChromeComponents.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorMenuBridge.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorSessionContext.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorShortcuts.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorView.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Timeline/EditorTimelineLayout.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Timeline/EditorTimelineView.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/MediaEngine/PlayerSynchronization.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/MediaEngine/SharedPreviewEngine.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Onboarding/PermissionOnboardingContent.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectOpening.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectRepository.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectSessionPersistenceController.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectStore+Catalog.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectStore.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectWorkspace.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/RecordingProjectEditor.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/FolderArtwork.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryNavigation.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryProjectDrag.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibrarySelection.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibrarySheets.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryTiles.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectCreation.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectLibraryIndex.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectLibraryWindow.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectTrace.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCMCP/InstalledApplication.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCMCP/main.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/RecorderCore/ProjectMediaModel.swift"
+        },
+        {
+          "status": "M",
+          "path": "docs/design-system.md"
+        }
+      ]
+    },
+    {
+      "sha": "81b45fb3f5818812ffa73ea0c754b34aabda4469",
+      "summary": "chore(release): prepare DogSC v0.4.4 (29)",
+      "files": [
+        {
+          "status": "A",
+          "path": ".github/release-notes/v0.4.4.md"
+        },
+        {
+          "status": "M",
+          "path": "Resources/Info.plist"
+        }
+      ]
+    }
+  ],
+  "delta": [
+    {
+      "status": "A",
+      "path": ".github/release-notes/v0.4.4.md"
+    },
+    {
+      "status": "M",
+      "path": "README.md"
+    },
+    {
+      "status": "M",
+      "path": "Resources/Agent/DogSC-Skill.md"
+    },
+    {
+      "status": "M",
+      "path": "Resources/Info.plist"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Marks/badge-bolt.svg"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Marks/badge-film.svg"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Marks/badge-pico.svg"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Marks/badge-sound.svg"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Marks/badge-spark.svg"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Marks/badge-sun.svg"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Marks/badge-tiny.svg"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Stickers/camera.webp"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Stickers/dog.webp"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Stickers/ideas.webp"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Stickers/outdoors.webp"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Stickers/visor.webp"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/Stickers/workshop.webp"
+    },
+    {
+      "status": "A",
+      "path": "Resources/Support/FolderArt/motifs.json"
+    },
+    {
+      "status": "M",
+      "path": "Resources/en.lproj/Localizable.strings"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCAgentProtocol/AgentBridgeEndpoint.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCAgentProtocol/AgentBridgeRoute.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCAgentProtocol/AgentToolCatalog.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Agent/AgentBridgeServer.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Agent/AgentChat.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/Agent/AgentProjectCommands.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Agent/AppSettingsAIPage.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Agent/EditorAIInspector.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/AppAboutSettingsView.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/AppIdentity.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/AppModel+CaptureLifecycle.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/AppModel+ProjectCommands.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/AppModel.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/AppUpdateController.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/AppUpdateUserDriver.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/DogSCApp.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/DogSCApplicationDelegate.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/App/UpdateDialog.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Capture/RecorderConfigurationViews.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Capture/RecorderEditorShortcut.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Capture/RecorderViews.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/DesignSystem/AppLineIcon.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/DesignSystem/AppPageMotion.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/DesignSystem/AppSettingsRows.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Canvas/EditorCanvasOverlayQuickControls.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Canvas/EditorCanvasRatioSelector.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Inspector/EditorInspectorSection.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Inspector/EditorInspectorSwipe.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Inspector/EditorSettingsOverview.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Inspector/MotionInspectorViews.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Library/EditorLibraryPanel.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Library/EditorLibraryRail.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Library/EditorRecentProjects.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackController.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackInitialFrameWaiter.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackPausedFrames.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackScrubbing.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Shell/EditorChromeComponents.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Shell/EditorMenuBridge.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Shell/EditorSessionContext.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Shell/EditorShortcuts.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Shell/EditorView.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Timeline/EditorTimelineLayout.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Editor/Timeline/EditorTimelineView.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/MediaEngine/PlayerSynchronization.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/MediaEngine/SharedPreviewEngine.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Onboarding/PermissionOnboardingContent.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Persistence/ProjectOpening.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Persistence/ProjectRepository.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Persistence/ProjectSessionPersistenceController.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Persistence/ProjectStore+Catalog.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Persistence/ProjectStore.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Persistence/ProjectWorkspace.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCApp/Persistence/RecordingProjectEditor.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/FolderArtwork.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/LibraryNavigation.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/LibraryProjectDrag.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/LibrarySelection.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/LibrarySheets.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/LibraryTiles.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/ProjectCreation.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/ProjectLibraryIndex.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/ProjectLibraryWindow.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCApp/ProjectLibrary/ProjectTrace.swift"
+    },
+    {
+      "status": "A",
+      "path": "Sources/DogSCMCP/InstalledApplication.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/DogSCMCP/main.swift"
+    },
+    {
+      "status": "M",
+      "path": "Sources/RecorderCore/ProjectMediaModel.swift"
+    },
+    {
+      "status": "M",
+      "path": "docs/design-system.md"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "e087a32755e7-agent",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "agent",
+      "files": [
+        {
+          "status": "M",
+          "path": "Resources/Agent/DogSC-Skill.md"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCAgentProtocol/AgentBridgeEndpoint.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCAgentProtocol/AgentBridgeRoute.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCAgentProtocol/AgentToolCatalog.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/AgentBridgeServer.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/AgentChat.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/Agent/AgentProjectCommands.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/AppSettingsAIPage.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/EditorAIInspector.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCMCP/InstalledApplication.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCMCP/main.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-canvas",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "canvas",
+      "files": [
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Canvas/EditorCanvasOverlayQuickControls.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Canvas/EditorCanvasRatioSelector.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/EditorInspectorSection.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/EditorInspectorSwipe.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/EditorSettingsOverview.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/MotionInspectorViews.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-capture",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "capture",
+      "files": [
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppModel+CaptureLifecycle.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Capture/RecorderConfigurationViews.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Capture/RecorderEditorShortcut.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Capture/RecorderViews.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Onboarding/PermissionOnboardingContent.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-design",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "design",
+      "files": [
+        {
+          "status": "M",
+          "path": "Resources/en.lproj/Localizable.strings"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/DesignSystem/AppLineIcon.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/DesignSystem/AppPageMotion.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/DesignSystem/AppSettingsRows.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorChromeComponents.swift"
+        },
+        {
+          "status": "M",
+          "path": "docs/design-system.md"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-media",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "media",
+      "files": [
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-bolt.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-film.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-pico.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-sound.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-spark.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-sun.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-tiny.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/camera.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/dog.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/ideas.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/outdoors.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/visor.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/workshop.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/motifs.json"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Library/EditorLibraryPanel.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Library/EditorLibraryRail.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Library/EditorRecentProjects.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/FolderArtwork.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryNavigation.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryProjectDrag.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibrarySelection.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibrarySheets.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryTiles.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectCreation.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectLibraryIndex.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectLibraryWindow.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectTrace.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/RecorderCore/ProjectMediaModel.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-motion",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "motion",
+      "files": [
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/DesignSystem/AppPageMotion.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/MotionInspectorViews.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-overlays",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "overlays",
+      "files": [
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Canvas/EditorCanvasOverlayQuickControls.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-preview",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "preview",
+      "files": [
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackController.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackInitialFrameWaiter.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackPausedFrames.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Playback/EditorPlaybackScrubbing.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/MediaEngine/PlayerSynchronization.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/MediaEngine/SharedPreviewEngine.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-project",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "project",
+      "files": [
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-bolt.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-film.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-pico.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-sound.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-spark.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-sun.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Marks/badge-tiny.svg"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/camera.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/dog.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/ideas.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/outdoors.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/visor.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/Stickers/workshop.webp"
+        },
+        {
+          "status": "A",
+          "path": "Resources/Support/FolderArt/motifs.json"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppModel+ProjectCommands.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectOpening.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectRepository.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectSessionPersistenceController.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectStore+Catalog.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectStore.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/ProjectWorkspace.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Persistence/RecordingProjectEditor.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/FolderArtwork.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryNavigation.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryProjectDrag.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibrarySelection.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibrarySheets.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/LibraryTiles.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectCreation.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectLibraryIndex.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectLibraryWindow.swift"
+        },
+        {
+          "status": "A",
+          "path": "Sources/DogSCApp/ProjectLibrary/ProjectTrace.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/RecorderCore/ProjectMediaModel.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-release",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "release",
+      "files": [
+        {
+          "status": "M",
+          "path": "README.md"
+        },
+        {
+          "status": "M",
+          "path": "docs/design-system.md"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-render",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "render",
+      "files": [
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/MediaEngine/PlayerSynchronization.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/MediaEngine/SharedPreviewEngine.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-shell",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "shell",
+      "files": [
+        {
+          "status": "M",
+          "path": "Resources/en.lproj/Localizable.strings"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Agent/AppSettingsAIPage.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppAboutSettingsView.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppIdentity.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppModel+CaptureLifecycle.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppModel+ProjectCommands.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppModel.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppUpdateController.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/AppUpdateUserDriver.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/DogSCApp.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/DogSCApplicationDelegate.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/App/UpdateDialog.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Inspector/EditorSettingsOverview.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorChromeComponents.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorMenuBridge.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorSessionContext.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorShortcuts.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Shell/EditorView.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Onboarding/PermissionOnboardingContent.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "e087a32755e7-timeline",
+      "commit": "e087a32755e778acc847fbce23ee3e8435f84188",
+      "area": "timeline",
+      "files": [
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Timeline/EditorTimelineLayout.swift"
+        },
+        {
+          "status": "M",
+          "path": "Sources/DogSCApp/Editor/Timeline/EditorTimelineView.swift"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "81b45fb3f581-release",
+      "commit": "81b45fb3f5818812ffa73ea0c754b34aabda4469",
+      "area": "release",
+      "files": [
+        {
+          "status": "A",
+          "path": ".github/release-notes/v0.4.4.md"
+        },
+        {
+          "status": "M",
+          "path": "Resources/Info.plist"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "81b45fb3f581-shell",
+      "commit": "81b45fb3f5818812ffa73ea0c754b34aabda4469",
+      "area": "shell",
+      "files": [
+        {
+          "status": "M",
+          "path": "Resources/Info.plist"
+        }
+      ],
+      "decision": {
+        "status": "pending"
+      }
+    }
+  ],
+  "runs": [],
+  "reviewed": false
+}

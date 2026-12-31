@@ -1,6 +1,8 @@
 # DogSC for Windows
 
-[DogSC v0.4.3](https://github.com/laogou717/dogsc/tree/f57b469) 的非官方 Windows x64 移植版。录屏、剪辑、重开工程与导出均在本机完成。此分支保留上游 Swift 工程，Windows 源码在本目录。当前为未签名测试版，首次正式录制前建议用目标设备试录一小段并回听。
+[DogSC v0.4.3，构建 28](https://github.com/laogou717/dogsc/tree/f57b46968b81fbf4bed287fe6e5ee68eb65639bc) 的非官方 Windows x64 移植版。录屏、剪辑、重开工程与导出均在本机完成。此分支保留上游 Swift 工程，Windows 源码在本目录。当前为未签名测试版，首次正式录制前建议用目标设备试录一小段并回听。
+
+本轮 Mac 基准为 `f57b46968b81fbf4bed287fe6e5ee68eb65639bc`。参见[基准核实与跟进方法](Upstream/README.md)和[后续上游待办](Upstream/tracking/REPORT.md)。新版本差异独立记录。
 
 ![Windows 版打开「山野来信」示例工程](preview.png)
 
