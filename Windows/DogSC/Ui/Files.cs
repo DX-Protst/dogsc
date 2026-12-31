@@ -24,10 +24,13 @@ public partial class MainWindow
         if (!Idle || e.Data.GetData(DataFormats.FileDrop) is not string[] {Length:>0} files) return;
         if(e.Handled)return;
         var ext=Path.GetExtension(files[0]).ToLowerInvariant();
+        if(movie!=null&&(Drawer.IsMouseOver||files.Length>1)&&
+            files.All(f=>Path.GetExtension(f).Equals(ProjectFile.Extension,StringComparison.OrdinalIgnoreCase)))
+        {e.Handled=true;await ImportProjectsAsync(files);return;}
         if (files.Length==1 && ext==".srt" && movie!=null) { await LoadSrtAsync(files[0]); return; }
         if (files.Length==1 && (movie==null || ext is ".dogscwin" or ".json")) {await LoadVideoAsync(files[0]);return;}
         if(movie!=null&&(Drawer.IsMouseOver||files.Any(f=>DogSC.Windows.Clip.Audio(f)||DogSC.Windows.Clip.Html(f))))
-            await ImportIntoLibrary(files,audio:files.All(DogSC.Windows.Clip.Audio));
+            await ImportIntoLibrary(files,audio:drawer!=DrawerPage.Media&&files.All(DogSC.Windows.Clip.Audio));
         else await AppendAsync(files);
     }
 
@@ -68,7 +71,7 @@ public partial class MainWindow
             else if (path.EndsWith(".recover.json",StringComparison.OrdinalIgnoreCase))
             {
                 var take=await TakeFiles.RecoverAsync(path,Tools,ct);
-                LoadMovie(NewFilm(Movie.From(take.Media)));
+                LoadMovie(NewFilm(new Movie([Scene.Full(take.Media,take.Markers)],new(),new()).WithRecordingSources()));
                 Notify(take.Warning??"已恢复录制，请另存工程。",take.Media.Video.Path);
             }
             else
@@ -121,7 +124,7 @@ public partial class MainWindow
 
     private async void SaveProject(object sender,RoutedEventArgs e) => await SaveAsync(false);
     private async void SaveProjectAs(object sender,RoutedEventArgs e) => await SaveAsync(true);
-    private async Task<bool> SaveAsync(bool saveAs)
+    internal async Task<bool> SaveAsync(bool saveAs)
     {
         if (movie==null || !Idle) return false;
         Pause();

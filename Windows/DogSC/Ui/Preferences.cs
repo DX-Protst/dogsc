@@ -57,6 +57,9 @@ internal sealed class Preferences
     public List<string> Recents {get;set;}=[];
     public List<string> Recordings {get;set;}=[];
     public List<string> Favorites {get;set;}=[];
+    public string LibraryLocation {get;set;}="";
+    public bool MediaList {get;set;}
+    public double TileWidth {get;set;}
     public ExportOptions DefaultExport {get;set;}=new();
     public List<ScenePreset> Presets {get;set;}=[];
     public string Starred {get;set;}="";
@@ -106,6 +109,8 @@ internal sealed class Preferences
                 if(!IsLocal(p.ExportFolder))p.ExportFolder="";
                 p.Recents.RemoveAll(path=>!IsLocal(path));
                 p.Favorites.RemoveAll(path=>!IsLocal(path));
+                if(!IsLocal(p.LibraryLocation))p.LibraryLocation="";
+                p.TileWidth=p.TileWidth is >=64 and <=320?p.TileWidth:0;
                 if(!IsLocal(p.Folder))p.Folder="";
                 return p;
             }

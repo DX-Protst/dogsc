@@ -16,6 +16,16 @@ internal sealed class AssetStrip:FrameworkElement
     private double edge;
     public event Action? Play;
     public event Action? Changed;
+    public event Action<double,bool>? Scrub;
+    private ImageSource? scrub;
+    internal Asset Source=>data;
+    internal ImageSource? ScrubFrame {get=>scrub;set{scrub=value;InvalidateVisual();}}
+    protected override HitTestResult? HitTestCore(PointHitTestParameters p)
+    {
+        var pt=p.HitPoint;
+        if(pt.X>=-6&&pt.X<=ActualWidth+6&&pt.Y>=0&&pt.Y<=ActualHeight)return new PointHitTestResult(this,pt);
+        return null;
+    }
     public bool InMusicShelf;
     public Action<bool>? PlayChanged;
     internal bool Playing;
@@ -38,9 +48,9 @@ internal sealed class AssetStrip:FrameworkElement
             g.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(154,8,12,16)),null,new(3,3,run.Width+9,16),4,4);
             g.DrawText(run,new(7,4));
         }
-        if(data.Poster is {} img)
+        if((scrub??data.Poster) is {} img)
         {
-            double k=Math.Max(w/img.Width,h/img.Height);
+            double k=data.Type==5?Math.Min(w/img.Width,h/img.Height):Math.Max(w/img.Width,h/img.Height);
             g.DrawImage(img,new((w-img.Width*k)/2,(h-img.Height*k)/2,img.Width*k,img.Height*k));
         }
         else if(data.Wave.Length>0)
@@ -62,20 +72,12 @@ internal sealed class AssetStrip:FrameworkElement
         {
             double total=data.Duration,x=w*data.Start/total,y=w*data.End/total;
             bool sliced=data.Start>.001||data.End<total-.001;
-            if(!InMusicShelf)Label(total>=60?TimeSpan.FromSeconds(total).ToString(@"mm\:ss"):$"{total:0.00} s");
+            if(!InMusicShelf)Label(!data.Sound||total>=60?TimeSpan.FromSeconds(total).ToString(@"mm\:ss"):$"{total:0.00} s");
             if(sliced)
             {
                 var veil=new SolidColorBrush(Color.FromArgb(137,0,0,0));
                 g.DrawRectangle(veil,null,new(0,0,x,h));g.DrawRectangle(veil,null,new(y,0,Math.Max(0,w-y),h));
                 g.DrawRectangle(null,new Pen(Sky.Ink("Accent"),2),new(x,1,Math.Max(0,y-x),h-2));
-            }
-            if(IsMouseOver||sliced||IsMouseCaptured)
-            {
-                foreach(double px in new[]{Math.Max(0,x-3),Math.Min(w-6,y-3)})
-                {
-                    g.DrawRoundedRectangle(Sky.Ink("Accent"),null,new(px,h*.23,6,h*.54),3,3);
-                    for(int j=-1;j<=1;j++)g.DrawEllipse(Brushes.White,null,new(px+3,h/2+4*j),.8,.8);
-                }
             }
             if(data.Playhead>0)
             {
@@ -84,11 +86,28 @@ internal sealed class AssetStrip:FrameworkElement
             }
             if(IsMouseOver&&!IsMouseCaptured)
             {
-                g.DrawEllipse(new SolidColorBrush(Color.FromArgb(150,0,0,0)),null,new(w/2,h/2),12,12);
-                Symbol.Draw(g,Playing?"pause":"play",Brushes.White,new(w/2-7,h/2-7,14,14));
+                double d=Math.Round(Math.Clamp(w*.18,13,21));
+                g.DrawEllipse(new SolidColorBrush(Color.FromArgb(154,0,0,0)),new Pen(Brushes.White,1/VisualTreeHelper.GetDpi(this).DpiScaleX),
+                    new(w/2,h/2),d/2,d/2);
+                Symbol.Draw(g,Playing?"pause":"play",Brushes.White,new(w/2-d*.3,h/2-d*.3,d*.6,d*.6));
             }
         }
         g.Pop();
+        if(!data.Stills&&data.Duration>0&&!data.Unavailable)
+        {
+            bool sliced=data.Start>.001||data.End<data.Duration-.001;
+            if(IsMouseOver||sliced||IsMouseCaptured)
+            {
+                double x=w*data.Start/data.Duration,y=w*data.End/data.Duration;
+                if(sliced||IsMouseCaptured)g.DrawRoundedRectangle(null,new Pen(Sky.Ink("Accent"),1.6),new(x,0,Math.Max(.1,y-x),h),6,6);
+                foreach(double px in new[]{x-5,y-1})
+                {
+                    double size=InMusicShelf?h:Math.Min(42,Math.Max(21,h*.58));
+                    g.DrawRoundedRectangle(Sky.Ink("Accent"),null,new(px,(h-size)/2,6,size),3,3);
+                    for(int j=-1;j<=1;j++)g.DrawEllipse(Brushes.White,null,new(px+3,h/2+4*j),.8,.8);
+                }
+            }
+        }
     }
     private TrimMode Hit(double x)
     {
@@ -100,7 +119,7 @@ internal sealed class AssetStrip:FrameworkElement
         return TrimMode.Move;
     }
     protected override void OnMouseEnter(MouseEventArgs e)=>InvalidateVisual();
-    protected override void OnMouseLeave(MouseEventArgs e)=>InvalidateVisual();
+    protected override void OnMouseLeave(MouseEventArgs e){Scrub?.Invoke(0,false);InvalidateVisual();}
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         if(data.Duration<=0||data.Unavailable)return;
@@ -114,7 +133,11 @@ internal sealed class AssetStrip:FrameworkElement
     {
         var p=e.GetPosition(this);
         Cursor=Hit(p.X)==TrimMode.Move?Cursors.Hand:Cursors.SizeWE;
-        if(!IsMouseCaptured||trim==null)return;
+        if(!IsMouseCaptured||trim==null)
+        {
+            if(Hit(p.X)==TrimMode.Move&&ActualWidth>0)Scrub?.Invoke(Math.Clamp(p.X/ActualWidth,0,1)*data.Duration,true);
+            return;
+        }
         if(trim==TrimMode.Move)
         {
             if((down-p).Length>=5)
@@ -148,7 +171,7 @@ public partial class MainWindow
 {
     private readonly DispatcherTimer assetTimer=new(){Interval=TimeSpan.FromMilliseconds(42)};
     private Asset? hoverAsset,audition;
-    private AssetStrip? auditionStrip;
+    private AssetStrip? auditionStrip,sourceTrim;
     private bool assetPlaying;
     private readonly MediaPlayer sourcePlayer=new(){ScrubbingEnabled=true};
     private Border? assetMonitor;
@@ -163,8 +186,8 @@ public partial class MainWindow
         {
             if(audition==null)return;
             audition.Playhead=sourcePlayer.Position.TotalSeconds;
-            auditionStrip?.InvalidateVisual();
-            if(audition.Playhead>=audition.End-.015&&audition.Playhead<=audition.End+.15)StopAudition();
+            auditionStrip?.InvalidateVisual();sourceTrim?.InvalidateVisual();
+            if(audition.Playhead>=audition.End-.015)StopAudition();
         };
     }
     private void StopAudition()
@@ -174,7 +197,7 @@ public partial class MainWindow
     }
     private void CloseAssetPreview()
     {
-        StopAudition();sourcePlayer.Close();audition=null;auditionStrip=null;
+        StopAudition();sourcePlayer.Close();audition=null;auditionStrip=null;sourceTrim=null;
         if(assetMonitor!=null){StageGrid.Children.Remove(assetMonitor);assetMonitor=null;}
     }
     private void AuditionAsset(Asset a,AssetStrip area,bool large)
@@ -193,13 +216,19 @@ public partial class MainWindow
                 var box=new DockPanel{Margin=new(14)};
                 var header=Sky.Pair(Sky.Label(a.Title,14,"Ink",true),Sky.Icon("close","关闭素材预览",CloseAssetPreview,16,29));
                 DockPanel.SetDock(header,Dock.Top);box.Children.Add(header);
-                var trim=new AssetStrip(a){Height=a.Sound?76:52};
+                var trim=sourceTrim=new AssetStrip(a){Height=a.Sound?76:52};
                 trim.Play+=()=>AuditionAsset(a,trim,false);
-                trim.Changed+=()=>{if(!a.Stills)sourcePlayer.Position=TimeSpan.FromSeconds(a.Playhead);area.InvalidateVisual();};
+                trim.Changed+=()=>SyncAsset(a);
                 var play=Sky.Icon("play","播放 / 暂停",()=>AuditionAsset(a,trim,false));
                 var bottom=Sky.Column(trim,Sky.Row(play,Sky.Button("入点  I",()=>SourceEdge(false),"Tool"),
                     Sky.Button("出点  O",()=>SourceEdge(true),"Tool"),Sky.Button("＋ 添加",()=>PlaceAsset(a,position,
                     a.Sound?Lane.Audio:Lane.Picture),"Soft")).Space(0,6));
+                if(a.Stills)
+                {
+                    bottom.Children.Clear();
+                    bottom.Children.Add(Sky.Row(Sky.Button("插入到主轨",()=>PlaceAsset(a,position,Lane.Picture),"Tool","film"),
+                        Sky.Button("添加到叠加",()=>PlaceAsset(a,position,Lane.Overlay),"Soft","layers").Space(7)));
+                }
                 DockPanel.SetDock(bottom,Dock.Bottom);box.Children.Add(bottom);
                 if(a.Stills)box.Children.Add(new Image{Source=a.Poster,Stretch=Stretch.Uniform});
                 else if(a.Sound)
@@ -230,7 +259,6 @@ public partial class MainWindow
         if(a==null||a.Stills||a.Duration<=0)return;
         if(end)a.End=Math.Clamp(a.Playhead,Math.Min(a.Duration,a.Start+.033),a.Duration);
         else a.Start=Math.Clamp(a.Playhead,0,Math.Max(0,a.End-.033));
-        auditionStrip?.InvalidateVisual();
-        if(hoverAsset!=null)RebuildShelf();
+        SyncAsset(a);
     }
 }

@@ -93,7 +93,7 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
     public bool HasAudio => Sound.ExtraAudio != null || SoundItems.Any() || Scenes.Any(s => s.Edit.FreezeAt==null&&s.Source.HasSound)
         || (Sound.Fx.Enabled && Feedback.Score(this).Length!=0);
     public bool HasCamera => View.Overlay != null || Scenes.Any(s => s.Source.Camera != null);
-    public IEnumerable<string> Files => Scenes.Select(s => s.Source).Distinct().SelectMany(m => m.Files())
+    public IEnumerable<string> Files => Scenes.Select(s => s.Source).Concat(Sources.Select(s=>s.Source)).Distinct().SelectMany(m => m.Files())
         .Concat(new[] { View.Overlay, Sound.ExtraAudio,View.Decor.Picture }.OfType<string>())
         .Concat(Scenes.Select(s=>s.Edit.Style?.Decor.Picture).OfType<string>())
         .Concat(Scenes.Select(s=>s.Edit.Motion?.File).OfType<string>())

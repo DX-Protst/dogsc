@@ -26,8 +26,8 @@ public partial class MainWindow : Window
     private bool Dirty => movie != null && movie != saved;
     private bool Idle => phase == Phase.Idle && !updating&&!voiceBusy;
     internal Movie? Document => movie;
-    private const string Videos = "视频和图片|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif";
-    private const string OpenFiles = "视频、工程或录制恢复文件|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.dogscwin;*.recover.json|" +
+    private const string Videos = "视频和图片|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.heic;*.avif";
+    private const string OpenFiles = "视频、工程或录制恢复文件|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.tif;*.tiff;*.heic;*.avif;*.dogscwin;*.recover.json|" +
         ProjectFile.Picker + "|" + Videos + "|录制恢复记录|*.recover.json";
 
     public MainWindow()

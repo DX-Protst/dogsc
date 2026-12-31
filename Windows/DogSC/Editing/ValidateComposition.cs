@@ -35,6 +35,7 @@ internal static partial class ProjectFile
     internal static void ValidateComposition(Movie movie)
     {
         ValidateOptions(movie.View,movie.Sound);
+        movie.Media.Validate();
         if(movie.Items.Length>10000||movie.Library.Length>10000||movie.Tracks.Hidden==null||
             movie.Tracks.Locked==null||movie.Tracks.Hidden.Concat(movie.Tracks.Locked).Any(l=>!Enum.IsDefined(l))||
             !Text(movie.Name,512)||movie.Library.Any(a=>string.IsNullOrEmpty(a.Path)||!Text(a.Label,1024)

@@ -137,6 +137,10 @@ internal sealed partial class SettingsWindow : Window
             case 4:
                 Section("外观");Option("深色外观",P.Dark,on=>{if(P.Dark!=on)host.ChangeTheme();});
                 Option("减少动态效果",P.ReduceMotion,on=>{P.ReduceMotion=on;Sky.Reduce=on;});
+                Section("素材库");
+                var library=Sky.LinkRow("保存位置",new DirectoryInfo(host.LibraryPath).Name,"folder",()=>{host.ChooseLibrary(this);Page(4);});
+                library.ToolTip=host.LibraryPath;Add(library);
+                Text("收藏时会保留副本。更换位置后可切回原文件夹，已保存的文件会留在原处。");
                 Section("最近项目");
                 Text("清空最近项目列表会保留所有原片和工程文件。");
                 Add(Sky.Button("清空最近项目列表",()=>{P.Recents.Clear();P.Save();Page(4);},"Soft","clock"));

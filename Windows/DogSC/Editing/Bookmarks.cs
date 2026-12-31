@@ -24,20 +24,6 @@ internal sealed partial record Movie
         Scenes=Scenes.All(s=>s.Edit.Markers.Length==0)?Scenes:Scenes.Select(s=>s.Edit.Markers.Length==0?s:
             s with {Edit=s.Edit with {Markers=[]}}).ToArray()
     };
-    internal Movie AsImported()
-    {
-        var map=new Dictionary<Guid,Guid>();
-        Guid Key(Guid source)
-        {
-            if(!map.TryGetValue(source,out var id))map[source]=id=Guid.NewGuid();
-            return id;
-        }
-        return this with
-        {
-            Scenes=Scenes.Select(s=>s with{Edit=s.Edit with{Markers=[],BookmarkSource=Key(s.Edit.BookmarkSource)}}).ToArray(),
-            Bookmarks=AllBookmarks().Select(m=>new SourceMark(Key(m.Source),m.Mark with{Id=Guid.NewGuid()})).ToArray()
-        };
-    }
     public IEnumerable<(Marker Marker,int Index)> Markers()
     {
         var marks=AllBookmarks();

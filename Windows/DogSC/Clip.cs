@@ -6,9 +6,9 @@ internal sealed record Clip(string Path, int Width, int Height, double Duration,
 {
     public bool IsPicture=>Picture(Path);
     public static bool Picture(string path)=>System.IO.Path.GetExtension(path).ToLowerInvariant()
-        is ".png" or ".bmp" or ".jpg" or ".jpeg" or ".webp" or ".gif";
+        is ".png" or ".bmp" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".tif" or ".tiff" or ".heic" or ".avif";
     public static bool Audio(string path)=>System.IO.Path.GetExtension(path).ToLowerInvariant()
-        is ".wav" or ".m4a" or ".aac" or ".mp3" or ".flac" or ".ogg" or ".wma" or ".opus";
+        is ".wav" or ".m4a" or ".aac" or ".mp3" or ".flac" or ".ogg" or ".wma" or ".opus" or ".aif" or ".aiff" or ".caf";
     public static bool Html(string path)=>System.IO.Path.GetExtension(path).ToLowerInvariant() is ".html" or ".htm" or ".dmhtml";
     public static string Sidecar(string path) => System.IO.Path.ChangeExtension(path, ".dogsc.json");
 

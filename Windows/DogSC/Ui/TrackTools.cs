@@ -59,10 +59,12 @@ public partial class MainWindow
         Rail.Moved+=EditTiming;
         Rail.Created+=CreateRange;
         Rail.ContextRequested+=TrackContext;
-        Rail.AssetDropped+=PlaceAsset;
+        Rail.AssetDropped+=(item,t,lane)=>_ = PlaceGroupAsync(drawer==DrawerPage.Media?Chosen(item):[item],t,lane);
         Rail.ElementDropped+=(item,t)=>{if(movie!=null&&t<movie.Length-.015)AddItem(item.Shift(t-item.Start) with {End=Math.Min(movie.Length,t+item.Length)});};
         Rail.FilesDropped+=async (files,t,lane)=>
         {
+            if(files.All(f=>f.EndsWith(ProjectFile.Extension,StringComparison.OrdinalIgnoreCase)))
+            {await ImportProjectsAsync(files);return;}
             foreach(var path in files)
             {
                 if(path.EndsWith(ProjectFile.Extension,StringComparison.OrdinalIgnoreCase)){await ImportProjectAsync(path);continue;}
@@ -70,7 +72,7 @@ public partial class MainWindow
                 try
                 {
                     var item=GetAsset(path);await ProbeAsset(item,lifetime.Token);
-                    PlaceAsset(item,t,lane);t+=item.Length;
+                      await PlaceAssetAsync(item,t,lane);t+=item.Length;
                 }
                 catch(Exception ex){Problem(ex);return;}
             }

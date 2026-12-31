@@ -111,7 +111,7 @@ public sealed partial class TimelineView:FrameworkElement
         {
             var scene=film.Scenes[i];var cut=scene.Edit;var source=scene.Source;
             double end=t+scene.Length;
-            string title=cut.Motion?.Label??(SolidFrame.IsBlack(source.Video.Path)?"黑场":cut.FreezeAt!=null?"定格":$"第 {i+1} 段");
+            string title=cut.Motion?.Label??film.MediaLabel(source.Video.Path)??(SolidFrame.IsBlack(source.Video.Path)?"黑场":cut.FreezeAt!=null?"定格":$"第 {i+1} 段");
             picture.Add(new(new(SelectKind.Scene,i),t,end,title,cut.Motion,source.Video.Path));
             if(source.Camera!=null||film.View.Overlay!=null)
                 camera.Add(new(new(SelectKind.Camera,i),t,end,"摄像头",Path:film.View.Overlay??source.Camera));
@@ -125,7 +125,7 @@ public sealed partial class TimelineView:FrameworkElement
         }
         int ci=0;
         foreach(var cue in film.Subtitles())captions.Add(new(new(SelectKind.Caption,ci++),cue.Start,cue.End,cue.Text.Split('\n')[0]));
-        var items=film.Items.Select((item,i)=>new Segment(new(SelectKind.Element,i),item.Start,item.End,item.Label,item,item.File)).ToList();
+        var items=film.Items.Select((item,i)=>new Segment(new(SelectKind.Element,i),item.Start,item.End,item.File==null?item.Label:film.MediaLabel(item.File)??item.Label,item,item.File)).ToList();
         List<Segment> Layer(Lane lane)=>items.Where(s=>s.Element!.Lane==lane).OrderBy(p=>p.Start).ToList();
         void Add(Lane lane,string name,string icon,double height,List<Segment> entries,bool permanent=false,int depth=0)
         {

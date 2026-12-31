@@ -18,9 +18,10 @@ internal static partial class ProjectFile
     private sealed record Media(string Video, ClickPoint[] Clicks, string? SystemAudio, string? Microphone,
         string? Camera, double CameraOffset,InputTrack? Input=null);
     private sealed record Segment(int Media, Cut Edit);
+    private sealed record RecordingInfo(Guid Id,int Media,string Label,bool Imported,Guid? OriginalId);
     private sealed record Manifest(int Version, Media[] Sources, Segment[] Clips, Layout View, Mix Sound,
         Element[]? Items=null,TrackState? Tracks=null,LibraryAsset[]? Library=null,string? Name=null,ExportOptions? Output=null,
-        SourceMark[]? Bookmarks=null);
+        SourceMark[]? Bookmarks=null,MediaFolder[]? Folders=null,RecordingInfo[]? Recordings=null);
 
     public static Task SaveAsync(Movie movie, string path, CancellationToken ct = default, bool replace = true)
     {
@@ -37,7 +38,9 @@ internal static partial class ProjectFile
             Style=cut.Style is {} style?style with {Decor=style.Decor with {Picture=Relative(style.Decor.Picture)}}:null,
             Motion=cut.Motion is {} item?item with {File=Relative(item.File)}:null
         };
-        var sources = movie.Scenes.Select(s => s.Source).Distinct().ToArray();
+        var recordings=movie.RecordingSources();
+        var sources=movie.Scenes.Select(s=>s.Source).Concat(recordings.Select(s=>s.Source)).Distinct().ToArray();
+        if(sources.Length>Movie.MaxScenes)throw new InvalidOperationException("工程里的素材超过 2000 项。");
         var manifest = new Manifest(1, sources.Select(source => new Media(Relative(source.Video.Path)!,
                 source.Clicks, Relative(source.SystemAudio), Relative(source.Microphone), Relative(source.Camera),
                 source.CameraOffset,source.Input)).ToArray(),
@@ -45,7 +48,8 @@ internal static partial class ProjectFile
             movie.View with { Overlay = Relative(movie.View.Overlay),Decor=movie.View.Decor with {Picture=Relative(movie.View.Decor.Picture)} },
             movie.Sound with { ExtraAudio = Relative(movie.Sound.ExtraAudio) },
             movie.Items.Select(e=>e with {File=Relative(e.File)}).ToArray(),movie.Tracks with{Locked=[]},
-            movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name,movie.Output,movie.AllBookmarks());
+            movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name,movie.Output,movie.AllBookmarks(),movie.Folders,
+            recordings.Select(r=>new RecordingInfo(r.Id,Array.IndexOf(sources,r.Source),r.Label,r.Imported,r.OriginalId)).ToArray());
         return WriteAtomicAsync(path, async stream =>
         {
             await JsonSerializer.SerializeAsync(stream,manifest,Json,ct).ConfigureAwait(false);
@@ -71,7 +75,7 @@ internal static partial class ProjectFile
     }
 
     public static async Task<Movie> OpenAsync(string path, MediaTools tools, CancellationToken token = default,
-        Func<string,string?>? relink = null)
+        Func<string,string?>? relink = null,bool recordingsOnly=false)
     {
         string parent = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Manifest data;
@@ -85,6 +89,35 @@ internal static partial class ProjectFile
             data.Clips == null || data.Clips.Length is < 1 or > Movie.MaxScenes ||
             data.Sources.Length is < 1 or > Movie.MaxScenes)
             throw new InvalidDataException("工程格式无效或版本不受支持。");
+        if(recordingsOnly)
+        {
+            // A missing sticker, background or music bed must not prevent importing the recording.
+            var entries=data.Recordings??[];
+            if(entries.Any(r=>r==null||r.Media<0||r.Media>=data.Sources.Length||r.Id==Guid.Empty||
+                r.Label==null||r.Label.Length>1024)||entries.Length>Movie.MaxScenes)
+                throw new InvalidDataException("录制素材信息无效。");
+            if(entries.Length==0)
+            {
+                var candidates=data.Clips.Where(s=>s?.Edit!=null&&s.Media>=0&&s.Media<data.Sources.Length&&
+                    s.Edit.Motion==null&&s.Edit.FreezeAt==null&&data.Sources[s.Media]?.Video is {} path&&!Clip.Picture(path))
+                    .DistinctBy(s=>s.Media).ToArray();
+                var withInput=candidates.Where(s=>data.Sources[s.Media] is { } source&&
+                    (source.Clicks?.Length>0||source.Input!=null||source.Microphone!=null||source.Camera!=null||source.SystemAudio!=null)).ToArray();
+                entries=(withInput.Length!=0?withInput:candidates.Take(1)).Select(s=>new RecordingInfo(
+                    s.Edit.BookmarkSource,s.Media,Path.GetFileNameWithoutExtension(data.Sources[s.Media].Video),false,null)).ToArray();
+            }
+            if(entries.Length==0)throw new InvalidOperationException("所选工程中没有录制。");
+            var sources=entries.Select(s=>data.Sources[s.Media]).ToArray();
+            var paths=sources.Select(s=>s?.Video).OfType<string>().ToHashSet(MediaIndex.Paths);
+            var marks=data.Bookmarks??data.Clips.Where(s=>s?.Edit?.Markers!=null).SelectMany(s=>
+                s.Edit.Markers.Select(m=>new SourceMark(s.Edit.BookmarkSource,m))).DistinctBy(m=>m.Mark.Id).ToArray();
+            data=data with
+            {
+                View=new(),Sound=new(),Clips=[],Items=[],Tracks=null,Sources=sources,Bookmarks=marks,Folders=[],
+                Recordings=entries.Select((r,i)=>r with{Media=i}).ToArray(),
+                Library=(data.Library??[]).Where(a=>a!=null&&paths.Contains(a.Path)).Select(a=>a with{Folder=null}).ToArray()
+            };
+        }
         ValidateOptions(data.View, data.Sound);
         var missing = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         string? Resolve(string? item, bool audio = false,bool html=false)
@@ -158,6 +191,10 @@ internal static partial class ProjectFile
             throw new InvalidDataException("录制标记参数无效。");
         if(data.Items?.Any(e=>e==null)==true||data.Library?.Any(a=>a?.Path==null)==true)
             throw new InvalidDataException("无效的叠加素材。");
+        var slots=data.Recordings??[];
+        if(slots.Length>Movie.MaxScenes||slots.Any(r=>r==null||r.Media<0||r.Media>=assets.Count||r.Id==Guid.Empty||
+            r.Label==null||r.Label.Length>1024)||slots.DistinctBy(r=>r.Id).Count()!=slots.Length)
+            throw new InvalidDataException("录制素材信息无效。");
         var movie=new Movie(scenes.ToArray(),data.View with {Overlay = Resolve(data.View.Overlay),
                 Decor=data.View.Decor with {Picture=Resolve(data.View.Decor.Picture)}},
             data.Sound with {ExtraAudio = Resolve(data.Sound.ExtraAudio, true)})
@@ -165,8 +202,10 @@ internal static partial class ProjectFile
             Items=(data.Items??[]).Select(e=>e with {File=Resolve(e.File,e.AudioOnly,e.Kind==ElementKind.Html)}).ToArray(),
             Library=(data.Library??[]).Select(a=>a with {Path=Resolve(a.Path,Clip.Audio(a.Path),Clip.Html(a.Path))!}).ToArray(),
             Tracks=data.Tracks==null?new([],[]):data.Tracks with{Locked=[]},Name=data.Name??"",Output=data.Output is {Valid:true}?data.Output:null,
-            Bookmarks=data.Bookmarks??[]
+            Bookmarks=data.Bookmarks??[],Folders=data.Folders??[],
+            Sources=slots.Select(s=>new RecordingSlot(s.Id,assets[s.Media],s.Label,s.Imported,s.OriginalId)).ToArray()
         };
+        if(recordingsOnly)movie=movie with{Scenes=movie.Sources.Select(s=>s.Materialize()).ToArray()};
         ValidateComposition(movie);
         return movie;
     }

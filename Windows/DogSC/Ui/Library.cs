@@ -43,6 +43,8 @@ internal sealed class Asset(string path,string title,int type)
     public double Duration {get;set;}
     public double Start,End,Playhead;
     public bool Loading,Unavailable;
+    public int? SourceIndex;
+    public TaskCompletionSource Ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
     public ImageSource? Poster;
     public float[] Wave=[];
     public double Length=>Math.Max(.001,End-Start);
@@ -52,8 +54,8 @@ internal sealed class Asset(string path,string title,int type)
 }
 public partial class MainWindow
 {
-    private const string AssetFilter="支持的素材|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.wav;*.mp3;*.aac;*.m4a;*.flac;*.ogg;*.wma;*.opus;*.html;*.htm;*.dmhtml";
-    private const string AudioFilter="音频|*.wav;*.mp3;*.aac;*.m4a;*.flac;*.ogg;*.wma;*.opus";
+    private const string AssetFilter="支持的素材|*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.jpg;*.jpeg;*.png;*.webp;*.gif;*.tif;*.tiff;*.heic;*.avif;*.bmp;*.wav;*.mp3;*.aac;*.m4a;*.flac;*.ogg;*.wma;*.opus;*.aif;*.aiff;*.caf;*.html;*.htm;*.dmhtml";
+    private const string AudioFilter="音频|*.wav;*.mp3;*.aac;*.m4a;*.flac;*.ogg;*.wma;*.opus;*.aif;*.aiff;*.caf";
     private static readonly string[] TypeNames=["全部","录制","视频","图片","音频","动效"];
     private readonly Dictionary<string,Asset> assets=new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim thumbs=new(2);
@@ -77,12 +79,26 @@ public partial class MainWindow
         var list=new List<Asset>();
         if(movie==null)return list;
         void Add(Asset a){if(!list.Contains(a))list.Add(a);}
+        int recorded=0,external=0;
+        var recordings=movie.RecordingSources();
+        bool single=recordings.Count(s=>!s.Imported)==1;
+        foreach(var slot in recordings)
+        {
+            var clip=slot.Source.Video;
+            string label=slot.Imported?slot.Label:single?"本项目录制":$"本项目录制 {++recorded}";
+            var asset=GetAsset(clip.Path,movie.MediaLabel(clip.Path)??label);
+            asset.SourceIndex=slot.Imported?external++:null;
+            asset.Type=1;asset.Video=clip;asset.Original=slot.Source;asset.Duration=clip.Duration;
+            if(asset.End<=asset.Start)asset.End=asset.Duration;
+            Add(asset);
+        }
         foreach(var scene in movie.Scenes)
         {
             var f=scene.Source;var video=f.Video;
             if(scene.Edit.Motion is {File:{ } motion}){Add(GetAsset(motion));continue;}
             if(SolidFrame.IsBlack(video.Path))continue;
-            var item=GetAsset(video.Path);
+            if(list.Any(a=>a.File==video.Path))continue;
+            var item=GetAsset(video.Path,movie.MediaLabel(video.Path)??Path.GetFileNameWithoutExtension(video.Path));
             if(f.Input!=null||f.HasSeparateAudio||f.Clicks.Length>0||f.Camera!=null)item.Type=1;
             item.Original=f;item.Video=video;item.Duration=video.Duration;
             if(item.End<=item.Start)item.End=item.Duration;
@@ -108,7 +124,9 @@ public partial class MainWindow
     }
     private async Task LoadAsset(Asset a)
     {
-        if(a.Loading||a.Unavailable||a.Poster!=null||a.Wave.Length>0)return;
+        if(a.Loading){await a.Ready.Task;return;}
+        if(a.Unavailable||a.Poster!=null||a.Wave.Length>0)return;
+        a.Ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
         a.Loading=true;
         var token=lifetime.Token;
         try
@@ -118,14 +136,18 @@ public partial class MainWindow
             {
                 await ProbeAsset(a,token);
                 if(a.Sound)a.Wave=await Tools.WaveformAsync(new(a.File,0,0,a.Duration,30,true),token);
-                else if(a.Type==5)a.Poster=await MotionDocument.PosterAsync(a.File,token);
+                else if(a.Type==5)
+                {
+                    var size=movie==null?(Width:640,Height:360):RenderPlan.Canvas(movie);
+                    a.Poster=await MotionDocument.PosterAsync(a.File,token,size.Width,size.Height);
+                }
                 else a.Poster=await Tools.PosterAsync(a.File,a.Stills?0:Math.Min(.75,a.Duration*.15),282,token);
             }
             finally{thumbs.Release();}
         }
         catch(OperationCanceledException){}
         catch(Exception ex){a.Unavailable=true;Debug.WriteLine(ex);}
-        finally{a.Loading=false;}
+        finally{a.Loading=false;a.Ready.TrySetResult();}
     }
 
     private async void PrimeClips()
@@ -171,8 +193,10 @@ public partial class MainWindow
     internal async Task ImportIntoLibrary(string[] paths,bool overlay=false,bool audio=false)
     {
         if(movie==null||paths.Length==0)return;
+        bool completed=false;
         await WorkAsync("导入素材",async ct=>
         {
+            bool shared=globalShelf&&drawer==DrawerPage.Media&&!overlay&&!audio;
             var list=movie.Library.ToList();
             foreach(var path in paths)
             {
@@ -180,12 +204,18 @@ public partial class MainWindow
                 ProjectFile.ValidateMedia(local,DogSC.Windows.Clip.Audio(local),DogSC.Windows.Clip.Html(local));
                 var asset=GetAsset(local);
                 await ProbeAsset(asset,ct);
-                if(!list.Any(a=>a.Path.Equals(local,StringComparison.OrdinalIgnoreCase)))list.Add(new(local,asset.Title));
+                if(shared)await Archive.KeepAsync(local,asset.Title,currentGroup,ct);
+                else if(!list.Any(a=>a.Path.Equals(local,StringComparison.OrdinalIgnoreCase)))
+                    list.Add(new(local,asset.Title,Folder:globalShelf?null:currentGroup));
             }
-            globalShelf=false;mediaFilter=0;search="";
+            ct.ThrowIfCancellationRequested();
+            mediaFilter=0;search="";completed=true;
+            if(shared){Notify($"已复制 {paths.Length} 项到素材库。");return;}
+            if(globalShelf)currentGroup=null;
+            globalShelf=false;
             Apply(movie with {Library=list.ToArray()},position,$"已导入 {paths.Length} 项素材。");
         });
-        if(movie==null)return;
+        if(movie==null||!completed)return;
         if(overlay)
         {
             foreach(string path in paths)if(GetAsset(path).Duration>0)PlaceAsset(GetAsset(path),position,Lane.Overlay);
@@ -195,92 +225,11 @@ public partial class MainWindow
     private async void ImportProject()
     {
         if(movie==null)return;
-        var dialog=new OpenFileDialog{Filter=ProjectFile.Picker,Title="导入 DogSC Windows 录屏项目"};
-        if(dialog.ShowDialog(this)==true)await ImportProjectAsync(dialog.FileName);
+        var dialog=new OpenFileDialog{Filter=ProjectFile.Picker,Multiselect=true,Title="导入 DogSC Windows 录屏项目"};
+        if(dialog.ShowDialog(this)==true)await ImportProjectsAsync(dialog.FileNames);
     }
-    internal Task ImportProjectAsync(string path)=>WorkAsync("导入录屏项目",async ct=>
-    {
-        if(movie==null)return;
-        var other=(await ProjectFile.OpenAsync(path,Tools,ct)).AsImported();
-        double offset=movie.Length;
-        var merged=movie.Append(other.Scenes.Select((s,i)=>s with {Edit=s.Edit with
-            {Style=SceneStyle.From(other.StyleAt(i))},Source=s.Source with {Camera=other.View.Overlay??s.Source.Camera}}).ToArray());
-        var items=other.Items.Select(it=>it.Shift(offset)).ToList();
-        if(other.Sound.ExtraAudio is {} audio&&other.Sound.ExtraStart<other.Length)
-            items.Add(new(ElementKind.Audio,other.Sound.ExtraStart+offset,offset+other.Length,UnitRect.Full)
-                {File=audio,Audio=new(other.Sound.ExtraVolume)});
-        Apply(merged with {Items=[..movie.Items,..items],Library=movie.Library.Concat(other.Library).DistinctBy(a=>a.Path).ToArray(),
-            Bookmarks=[..merged.AllBookmarks(),..other.AllBookmarks()]},
-            offset,"已导入录屏项目，片段和叠加内容接在片尾。");
-    });
-
-    private void MediaShelf()
-    {
-        if(movie==null)return;
-        var project=ProjectAssets();var favorites=Prefs.Favorites.Where(File.Exists).Select(p=>GetAsset(p)).ToList();
-        var searchButton=Sky.Icon("search","搜索素材   Ctrl + F",()=>{showSearch=!showSearch;search="";RebuildShelf();},18,30);
-        ShelfTools.Children.Add(searchButton);
-        ShelfTools.Children.Add(Sky.Button("导入",ImportAssets,"Soft","plus",15).Space(4));
-        var source=Sky.Segments([$"本项目  {project.Count}",$"素材库  {favorites.Count}"],globalShelf?1:0,
-            i=>{globalShelf=i==1;RebuildShelf();},29);
-        Shelf.Children.Add(Sky.Pair(source,Sky.Icon("folderAdd","导入录屏项目    Ctrl + Alt + I",ImportProject,17,27).Space(5),30));
-        var filters=Sky.Segments(TypeNames,mediaFilter,i=>{mediaFilter=i;RebuildShelf();},29);
-        filters.Background=Brushes.Transparent;
-        foreach(RadioButton choice in ((Panel)filters.Child).Children){choice.Padding=new Thickness(1,0,1,0);choice.FontSize=12;}
-        var stack=new StackPanel();
-        void List()
-        {
-            stack.Children.Clear();
-            var files=(globalShelf?favorites:project).Where(a=>(mediaFilter==0||a.Type==mediaFilter)&&
-                a.Title.Contains(search,StringComparison.CurrentCultureIgnoreCase)).ToArray();
-            if(files.Length==0)
-            {
-                stack.Children.Add(Sky.Hint(globalShelf?"将鼠标移到素材上，点星标保存到素材库。":"还没有匹配的素材。可以点上方导入或把文件拖到这里。",12).Space(4,20,4));
-                return;
-            }
-            var grid=Tiles(3,files.Select(a=>AssetCard(a,false)));
-            stack.Children.Add(grid.Space(-5,0,-5,0));
-        }
-        if(showSearch)
-        {
-            var field=new TextBox{Text=search,ToolTip="搜索素材"};field.TextChanged+=(_,_)=>{search=field.Text;List();};
-            Shelf.Children.Add(field.Space(0,9));field.Loaded+=(_,_)=>{field.Focus();field.SelectAll();};
-        }
-        Shelf.Children.Add(filters.Space(-4,6,-4,8));
-        Shelf.Children.Add(stack);List();
-    }
-
-    private void Favorite(Asset a)
-    {
-        if(!Prefs.Favorites.Remove(a.File))Prefs.Favorites.Add(a.File);
-        Prefs.Save();RebuildShelf();
-    }
-    private FrameworkElement AssetCard(Asset a,bool music)
-    {
-        var area=new AssetStrip(a){Height=music?43:62};
-        bool star=Prefs.Favorites.Contains(a.File);
-        var favorite=Sky.Icon(star?"starFilled":"star",star?"取消收藏":"收藏到素材库",()=>Favorite(a),13,21)
-            .Paint(star?"Accent":"Raised").Tone(star?"Inverse":"Body");
-        favorite.HorizontalAlignment=HorizontalAlignment.Right;favorite.VerticalAlignment=VerticalAlignment.Top;
-        favorite.Margin=new Thickness(0,3,4,0);
-        favorite.Visibility=Visible(star);
-        var plate=new Grid{Children={area,favorite}};
-        var label=Sky.Button(a.Title,()=>AuditionAsset(a,area,true),"Bare");
-        label.HorizontalContentAlignment=HorizontalAlignment.Left;
-        label.Content=Sky.Label(a.Title,12,"Body",true);
-        label.ToolTip=a.File;
-        var add=Sky.Icon("plus",music?"在播放头添加配乐":"添加到时间线",()=>PlaceAsset(a,music||a.Sound?position:movie!.Length,
-            music?Lane.Music:a.Sound?Lane.Audio:a.Type==5?Lane.Overlay:Lane.Picture),16,23).Tone("Mark");
-        var line=Sky.Pair(label,add,26);
-        var card=Sky.Column(plate,line).Space(5,2,5,11);
-        card.MouseEnter+=(_,_)=>{favorite.Visibility=Visibility.Visible;hoverAsset=a;};
-        card.MouseLeave+=(_,_)=>{favorite.Visibility=Visible(star);hoverAsset=null;};
-        area.Play+=()=>AuditionAsset(a,area,false);
-        area.Loaded+=async (_,_)=>{await LoadAsset(a);area.InvalidateVisual();if(a.Sound)Rail.SetWave(a.File,a.Wave);};
-        return card;
-    }
-
-    private async void PlaceAsset(Asset a,double time,Lane lane)
+    private async void PlaceAsset(Asset a,double time,Lane lane)=>await PlaceAssetAsync(a,time,lane);
+    internal async Task PlaceAssetAsync(Asset a,double time,Lane lane)
     {
         if(movie==null||!Idle)return;
         try
@@ -301,8 +250,8 @@ public partial class MainWindow
                 }
                 var source=a.Original??await LoadMediaAsync(a.File,lifetime.Token);
                 var cut=Scene.Full(source).Slice(a.Start,a.End);
-                if(a.Type==1&&movie.Scenes.FirstOrDefault(s=>s.Source==source&&s.Edit.FreezeAt==null) is {} recording)
-                    cut=cut with{Edit=cut.Edit with{BookmarkSource=recording.Edit.BookmarkSource}};
+                if(a.Type==1&&movie.RecordingSources().FirstOrDefault(s=>s.Source==source) is {} recording)
+                    cut=cut with{Edit=cut.Edit with{BookmarkSource=recording.Id}};
                 picked=default;
                 Apply(movie.Insert(Math.Clamp(time,0,movie.Length),cut),time,"已插入素材。");
                 return;

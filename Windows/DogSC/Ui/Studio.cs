@@ -49,7 +49,7 @@ public partial class MainWindow
         Bench.SizeChanged+=(_,_)=>ArrangeTabs();
         Loaded+=(_,_)=>{AdaptChrome();ArrangeTabs();};
         SetupMonitor();SetupSourceViewer();SetupCanvasInput();
-        SetupTrackButtons();RefreshShortcutHints();
+        SetupTrackButtons();RefreshShortcutHints();SetupShelf();
         UpdateTabs();
         UpdatePlayButton();
     }
@@ -122,7 +122,7 @@ public partial class MainWindow
     internal void ShowPage(DrawerPage page)
     {
         if(page!=DrawerPage.None&&movie==null)return;
-        if(page!=drawer)CloseAssetPreview();
+        if(page!=drawer){CloseAssetPreview();LeaveShelf();}
         bool previous=drawer!=DrawerPage.None;
         drawer=page;
         Drawer.Visibility=Visible(page!=DrawerPage.None&&!previewOnly);
@@ -148,6 +148,9 @@ public partial class MainWindow
         if(movie==null||drawer==DrawerPage.None)return;
         ShelfTitle.Text=ShelfNames[(int)drawer];
         Shelf.Children.Clear();ShelfTools.Children.Clear();
+        ShelfBar.Child=null;ShelfFilter.Children.Clear();
+        ShelfBar.Visibility=ShelfFilter.Visibility=Visible(drawer==DrawerPage.Media);
+        ShelfScroll.Padding=drawer==DrawerPage.Media?new Thickness(0,5,0,12):new Thickness(13,12,13,12);
         TextPanel.Visibility=Visible(drawer==DrawerPage.Subtitles);
         AssistPanel.Visibility=Visible(drawer==DrawerPage.Assistant);
         switch(drawer)
@@ -166,7 +169,7 @@ public partial class MainWindow
     {
         ForgetMany();
         picked=default;pane=Pane.Canvas;
-        assets.Clear();inProgress.Clear();
+        assets.Clear();inProgress.Clear();ResetShelf();
         SpeechOptions.Visibility=Visibility.Collapsed;
         ShowPage(DrawerPage.None);
         SetInspector(true);

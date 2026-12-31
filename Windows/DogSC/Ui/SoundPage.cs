@@ -13,13 +13,14 @@ public partial class MainWindow
     private void MusicShelf()
     {
         if(movie==null)return;
+        var favorites=FavoriteAssets();
         ShelfTools.Children.Add(Sky.Icon(favoriteMusic?"starFilled":"star","只看收藏",()=>{favoriteMusic=!favoriteMusic;RebuildShelf();},16,29)
             .Tone(favoriteMusic?"Accent":"Muted"));
         ShelfTools.Children.Add(Sky.Button("导入",()=>ChooseAssets(true),"Soft","plus"));
         int count=0;
         void Group(string heading,IEnumerable<Asset> items,Lane lane)
         {
-            var group=items.Where(a=>!favoriteMusic||Prefs.Favorites.Contains(a.File)).ToList();
+            var group=items.Where(a=>!favoriteMusic||Starred(a.File)).ToList();
             if(group.Count==0)return;
             Shelf.Children.Add(Sky.Label(heading,12,"Muted",true).Space(2,3,0,9));
             foreach(var a in group)Shelf.Children.Add(MusicCard(a,lane));
@@ -36,8 +37,8 @@ public partial class MainWindow
             Group("原创配乐",builtin.Take(2),Lane.Music);Group("短音效",builtin.Skip(2),Lane.Audio);
         }
         catch(Exception ex){Shelf.Children.Add(Sky.Hint("内置音频无法读取。"+ex.Message));}
-        var local=ProjectAssets().Where(a=>a.Sound).Concat(Prefs.Favorites.Where(p=>File.Exists(p)&&DogSC.Windows.Clip.Audio(p))
-            .Select(p=>GetAsset(p))).Where(a=>Soundtrack.Reference(a.File)==null).Distinct();
+        var local=ProjectAssets().Where(a=>a.Sound).Concat(favorites.Where(a=>a.Sound))
+            .Where(a=>Soundtrack.Reference(AssetOrigin(a.File))==null).DistinctBy(a=>AssetOrigin(a.File),MediaIndex.Paths);
         Group("本地音频",local,Lane.Music);
         if(count==0)Shelf.Children.Add(Sky.Hint("移到音频上方，用星标收藏。"));
         var list=movie.Items.Select((item,i)=>(item,i)).Where(p=>p.item.AudioOnly).OrderBy(p=>p.item.Start).ToArray();
@@ -57,7 +58,7 @@ public partial class MainWindow
         var timer=Sky.Label("",12,"Muted",true);
         void Label()=>timer.Text=a.Duration>0?TimeSpan.FromSeconds(a.Length).ToString(@"mm\:ss"):"···";
         Label();
-        bool star=Prefs.Favorites.Contains(a.File);
+        bool star=Starred(a.File);
         var favorite=Sky.Icon(star?"starFilled":"star",star?"取消收藏":"收藏",()=>Favorite(a),13,20).Tone(star?"Accent":"Muted");
         favorite.Visibility=Visible(star);
         var play=Sky.Icon("play","试听",()=>AuditionAsset(a,area,false),12,26).Tone("Accent").Paint("Wash");

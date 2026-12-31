@@ -134,12 +134,16 @@ internal sealed record TrackState(Lane[] Locked,Lane[] Hidden)
     }
 }
 
-internal sealed record LibraryAsset(string Path,string Label="",double Start=0,double? End=null);
+internal sealed record LibraryAsset(string Path,string Label="",double Start=0,double? End=null,Guid? Folder=null);
 
 internal sealed partial record Movie
 {
     public Element[] Items {get;init;}=[];
     public LibraryAsset[] Library {get;init;}=[];
+    public MediaFolder[] Folders {get;init;}=[];
+    internal MediaIndex Media=>new(Folders,Library);
+    internal Movie Organize(MediaIndex index)=>this with{Library=index.Items,Folders=index.Folders};
+    internal string? MediaLabel(string path)=>Array.Find(Library,a=>a.Path.Equals(path,StringComparison.OrdinalIgnoreCase))?.Label;
     public TrackState Tracks {get;init;}=new([],[]);
     public string Name {get;init;}="";
     public Layout StyleAt(int index)=>Scenes[index].Edit.Style?.Apply(View)??View;

@@ -108,11 +108,11 @@ internal static class MotionDocument
         return doc;
     }
     public static async Task<double> DurationAsync(string file,CancellationToken ct)=>(await ReadAsync(file,ct).ConfigureAwait(false)).Seconds;
-    public static async Task<BitmapSource> PosterAsync(string file,CancellationToken ct)
+    public static async Task<BitmapSource> PosterAsync(string file,CancellationToken ct,int width=640,int height=360,double? time=null)
     {
         double seconds=await DurationAsync(file,ct).ConfigureAwait(false);
         var e=new Element(ElementKind.Html,0,seconds,UnitRect.Full){File=file};
-        var still=await RenderAsync(e,Math.Min(1,seconds*.45),640,360,false,ct).ConfigureAwait(false);
+        var still=await RenderAsync(e,time??Math.Min(1,seconds*.45),640,RenderPlan.Even(640d*height/width),false,ct).ConfigureAwait(false);
         using var data=new MemoryStream(still.Png,false);
         var poster=new BitmapImage();poster.BeginInit();poster.StreamSource=data;poster.CacheOption=BitmapCacheOption.OnLoad;
         poster.EndInit();poster.Freeze();return poster;

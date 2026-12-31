@@ -288,7 +288,7 @@ public partial class MainWindow
     {
         var film=NewFilm(new(sessionTakes.Select(t=>Scene.Full(t.Media,t.Markers)).ToArray(),new(),new()));
         bool enabled=Prefs.CollectPointer&&liveRequest?.TrackClicks!=false;
-        return film with {View=film.View with {Zoom=enabled?film.View.Zoom:1,Mirror=Prefs.Mirror,
+        return film.WithRecordingSources() with {View=film.View with {Zoom=enabled?film.View.Zoom:1,Mirror=Prefs.Mirror,
             ClickRings=enabled&&Prefs.ShowPointer&&film.View.ClickRings,
             Pointer=film.View.Pointer with {Visible=enabled&&Prefs.ShowPointer&&film.View.Pointer.Visible}}};
     }
@@ -315,7 +315,7 @@ public partial class MainWindow
                 }
                 else if(action==ReviewAction.Append && movie!=null)
                 {
-                    Apply(movie.Append(result.Scenes),movie.Length,"已接到片尾。");Activate();
+                    Apply(movie.Append(result.Scenes) with{Sources=[..movie.RecordingSources(),..result.RecordingSources()]},movie.Length,"已接到片尾。");Activate();
                 }
                 else if(Interactive)
                 {

@@ -105,6 +105,8 @@
                                 <TextBlock x:Name="ShelfTitle" FontWeight="Bold" FontSize="15" VerticalAlignment="Center"/>
                             </DockPanel>
                         </Border>
+                        <StackPanel x:Name="ShelfFilter" DockPanel.Dock="Top" Margin="12,10,12,0" Visibility="Collapsed"/>
+                        <Border x:Name="ShelfBar" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0" Padding="12,5" Visibility="Collapsed"/>
                         <ScrollViewer x:Name="ShelfScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="13,12,13,12">
                             <StackPanel>
                                 <StackPanel x:Name="Shelf"/>

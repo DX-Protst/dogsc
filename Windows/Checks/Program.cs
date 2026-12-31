@@ -54,6 +54,8 @@ internal static class Program
                 if (args.Contains("--codecs")) await CaptureTests.CheckHardware(temp.FullName);
                 if (args.Contains("--ui-only")&&args.Contains("--export")) await ExportTests.RunAsync(temp.FullName);
                 if (args.Contains("--session")) await UiChecks.RecordingAsync(temp.FullName);
+                if (Array.IndexOf(args,"--bin") is int bin&&bin>=0)
+                    await LibraryTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[bin+1]).FullName);
                 if (Array.IndexOf(args, "--editing") is int editing && editing >= 0)
                 {
                     var editor=await UiChecks.OpenEditor();

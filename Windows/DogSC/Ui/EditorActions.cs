@@ -184,6 +184,7 @@ public partial class MainWindow
         if (!Idle || Keyboard.FocusedElement is TextBoxBase or ComboBox or ComboBoxItem) return;
         if((e.Key==Key.System?e.SystemKey:e.Key) is Key.LeftAlt or Key.RightAlt)Rail.MarkModifier(true);
         if(LessonKey(e))return;
+        if(ShelfKeys(e)){e.Handled=true;return;}
         if(e.Key==Key.Escape&&Rail.CancelDrag()){e.Handled=true;return;}
         if(e.Key==Key.D0&&Keyboard.Modifiers==ModifierKeys.Control){RestartLessons();e.Handled=true;return;}
         if(previewOnly&&e.Key==Key.Escape){FullPreview();e.Handled=true;return;}
@@ -210,7 +211,7 @@ public partial class MainWindow
             case (ModifierKeys.Control|ModifierKeys.Shift,Key.Z):Redo(this,e);break;
             case (ModifierKeys.Control|ModifierKeys.Alt,Key.L):ShowPage(drawer==DrawerPage.None?DrawerPage.Media:DrawerPage.None);break;
             case (ModifierKeys.None,Key.Tab):ToggleWide();break;
-            case (ModifierKeys.Control,Key.F):showSearch=true;ShowPage(DrawerPage.Media);break;
+            case (ModifierKeys.Control,Key.F):focusQuery=showSearch=true;ShowPage(DrawerPage.Media);break;
             case (ModifierKeys.Control,Key.K):QuickAsk();break;
             case (ModifierKeys.Control,Key.OemComma):Settings(this);break;
             case (ModifierKeys.Control|ModifierKeys.Alt,Key.I):ImportProject();break;
