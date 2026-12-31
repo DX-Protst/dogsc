@@ -117,7 +117,10 @@ public partial class MainWindow
             {
                 DeliverText.Text="导出";
                 if(job.Result is {} result)
+                {
+                    if(Interactive&&Prefs.ExportChime)ExportTone.Play();
                     Notify($"导出完成   ·   {result.Duration:0.00} 秒   ·   {result.Encoder}    {Path.GetFileName(job.Path)}",job.Path);
+                }
                 else if(job.Error is OperationCanceledException)Notify("已停止导出。");
                 else if(job.Error!=null)Notify("导出失败    "+job.Error.Message);
                 if(delivery==job)delivery=null;

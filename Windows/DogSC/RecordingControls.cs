@@ -173,7 +173,7 @@ public partial class MainWindow
         if(mobile && Prefs.SystemSound && string.IsNullOrWhiteSpace(Prefs.DeviceAudioId))throw new InvalidOperationException("请在设备声音中选择采集卡的声音输入，或关闭设备声音。");
         var current=target with {Cursor=Prefs.ShowPointer&&!Prefs.CollectPointer,Camera=mobile?Prefs.Mobile:solo?Prefs.Camera:null,
             HideDesktop=Prefs.HideDesktop,HideTaskbar=Prefs.HideTaskbar,
-            Keyboard=Prefs.Keys&&!target.IsCamera,CameraHeight=mobile?0:Prefs.CameraResolution, MaxHeight=Prefs.MaxHeight,Quality=Prefs.Quality,
+            Keyboard=Prefs.Keys&&!target.IsCamera,CameraHeight=mobile?0:Prefs.CameraResolution, MaxHeight=Prefs.MaxHeight,Quality=Prefs.CaptureQuality(target.IsWindow),
             MirrorCamera=solo&&Prefs.Mirror,Beauty=solo&&Prefs.Beauty?Prefs.BeautyStrength:0};
         if(current.IsWindow)
         {

@@ -24,7 +24,8 @@ internal sealed class Preferences
     public bool ShowAllTracks {get;set;}
     public bool Skim {get;set;}=true;
     public bool SmoothPreview {get;set;}
-    public bool Adaptive {get;set;}
+    public bool Adaptive {get;set;}=true;
+    public bool ExportChime {get;set;}=true;
     public bool Mic {get;set;}
     public bool Cam {get;set;}
     public bool ShowCameraBubble {get;set;}=true;
@@ -57,6 +58,10 @@ internal sealed class Preferences
     public bool Keys {get;set;}
     public int Fps {get;set;}=60;
     public FormatKind Codec {get;set;}=FormatKind.Hevc;
+    public bool CompactWindow {get;set;}
+    // VideoToolbox maps the original option from 0.90 to 0.76. Windows encoders use
+    // CQ / QP / CRF and larger values mean stronger quantization.
+    internal int CaptureQuality(bool window)=>window&&CompactWindow&&Codec==FormatKind.Hevc?Math.Min(37,Quality+5):Quality;
     public int Quality {get;set;}=18;
     public int MaxHeight {get;set;}
     public EncoderKind Encoder {get;set;}

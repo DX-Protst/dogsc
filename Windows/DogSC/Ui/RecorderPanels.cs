@@ -196,7 +196,7 @@ internal sealed partial class RecorderIsland
             card.Page("录制设置",p=>
             {
                 p.Children.Add(Sky.LinkRow("文件与画质",CaptureChoices.CodecName(P.Codec),"folder",Files));
-                p.Children.Add(Sky.LinkRow("提词器",P.Teleprompter?"已开启":"关闭","recNote",Prompt));
+                p.Children.Add(Sky.LinkRow("提词器",P.Teleprompter?"开关状态 · 开启":"开关状态 · 关闭","recNote",Prompt));
                 p.Children.Add(Sky.Rule(10));
                 p.Children.Add(CaptureChoices.Countdown(P));
                 if(P.Mode is not (SourceMode.Device or SourceMode.Camera))
@@ -223,21 +223,23 @@ internal sealed partial class RecorderIsland
         {
             card.Page("文件与画质",p=>
             {
-                var title=new TextBox{Text=ProjectName??"",MaxLength=100,ToolTip="留空时用录制时间命名"};
-                title.TextChanged+=(_,_)=>ProjectName=title.Text;
-                p.Children.Add(Sky.Label("项目名",12,"Body",true).Space(0,0,0,6));
-                p.Children.Add(title);
                 string folder=new DirectoryInfo(host.Folder).Name;
-                var destination=Sky.LinkRow("保存到",folder,"folder",()=>
+                var destination=Sky.LinkRow(folder,"","folder",()=>
                 {
                     card.Hold=true;
                     try{host.ChooseFolder(card);}finally{card.Hold=false;}
                     Files();
                 });
                 destination.ToolTip=host.Folder;
-                p.Children.Add(destination.Space(0,7));
-                p.Children.Add(Sky.Rule());
-                CaptureChoices.Encoding(p,P);
+                p.Children.Add(destination);
+                var edit=new Grid{Height=34,Margin=new Thickness(2,6,2,8)};
+                var title=new TextBox{Text=ProjectName??"",MaxLength=100,ToolTip="文件名，留空时按录制时间自动命名",Height=34};
+                var hint=Sky.Label("自动命名",13,"Muted").Space(12);
+                hint.IsHitTestVisible=false;
+                hint.Visibility=title.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+                title.TextChanged+=(_,_)=>{ProjectName=title.Text;hint.Visibility=title.Text.Length==0?Visibility.Visible:Visibility.Collapsed;};
+                edit.Children.Add(title);edit.Children.Add(hint);p.Children.Add(edit);
+                CaptureChoices.FilePage(p,P,()=>{card.UpdateLayout();card.PlaceNear(more);});
             },Page);
         }
         void Prompt()
@@ -324,8 +326,21 @@ internal static class CaptureChoices
         control.Width=width;
         return Sky.Pair(Sky.Label(label,13,"Body",true),control,42);
     }
-    internal static FrameworkElement Countdown(Preferences p,double width=207)=>
-        Choice("倒计时",["关闭","3 秒","5 秒"],p.Countdown==5?2:p.Countdown==3?1:0,n=>p.Countdown=n==2?5:n==1?3:0,width);
+    internal static FrameworkElement Countdown(Preferences p,double width=211)
+    {
+        var buttons=Sky.Segments(["开关状态 · 关闭","3 秒","5 秒"],p.Countdown==5?2:p.Countdown==3?1:0,
+            n=>p.Countdown=n==2?5:n==1?3:0);
+        var options=(Panel)buttons.Child;
+        var row=Sky.Row();
+        while(options.Children.Count>0)
+        {
+            var item=(RadioButton)options.Children[0];options.Children.RemoveAt(0);
+            item.Width=(width-4)*(row.Children.Count==0?.52:.24);
+            row.Children.Add(item);
+        }
+        buttons.Child=row;
+        return Sky.Pair(Sky.Label("倒计时",13,"Body",true),buttons,38);
+    }
     internal static FrameworkElement FrameRate(Preferences p)
     {
         var label=Sky.Label("",11,"Muted");
@@ -342,6 +357,52 @@ internal static class CaptureChoices
         rate.Width=123;
         return Sky.Pair(Sky.Column(Sky.Label("帧率",13,"Body",true),label).Space(0,4,0,4),rate,46);
     }
+    internal static void FilePage(StackPanel box,Preferences p,Action fit)
+    {
+        var formats=new[]{FormatKind.Hevc,FormatKind.H264,FormatKind.ProRes};
+        var heights=new[]{0,2160,1080};
+        string[] names=["原始分辨率","最高 4K","最高 1080p"];
+        var quality=Sky.Button("画质",()=>{},"Bare");
+        quality.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        quality.Height=36;
+        bool open=false;
+        var list=new StackPanel{Margin=new Thickness(18,0,4,0)};
+        var smaller=CompactChoice(p);
+        quality.Click+=(_,_)=>ToggleQuality();
+        void Refresh()
+        {
+            quality.Content=Sky.Pair(Sky.Label("画质",13,"Muted"),Sky.Row(
+                Sky.Label(names[Math.Max(0,Array.IndexOf(heights,p.MaxHeight))],13,"Ink",true),
+                new Symbol(open?"chevronUp":"chevronDown",13,"Muted").Space(10)),32);
+            list.Visibility=open?Visibility.Visible:Visibility.Collapsed;
+            smaller.Visibility=p.Mode==SourceMode.Window&&p.Codec==FormatKind.Hevc?Visibility.Visible:Visibility.Collapsed;
+        }
+        void ToggleQuality()
+        {
+            open=!open;
+            list.Children.Clear();
+            if(open)for(int i=0;i<names.Length;i++)
+            {
+                int j=i;
+                var item=Sky.Button(names[j],()=>{p.MaxHeight=heights[j];ToggleQuality();},"Bare");
+                item.Height=34;item.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+                item.Content=Sky.Pair(Sky.Label(names[j]),new Symbol("check",14,"Accent"){Opacity=p.MaxHeight==heights[j]?1:0},32);
+                list.Children.Add(item);
+            }
+            Refresh();fit();
+            if(open)Sky.Reveal(list,0,150);
+        }
+        box.Children.Add(Sky.Segments(["HEVC","H.264","ProRes"],Array.IndexOf(formats,p.Codec),
+            i=>{p.Codec=formats[i];Refresh();fit();},34).Space(2,3,2,6));
+        box.Children.Add(quality);box.Children.Add(list);box.Children.Add(smaller);
+        Refresh();
+    }
+    private static FrameworkElement CompactChoice(Preferences p)
+    {
+        var compact=Sky.Option("窗口录制节省空间",p.CompactWindow,b=>p.CompactWindow=b);
+        compact.ToolTip="仅用于 HEVC 单窗口录制。保持分辨率和帧率，压缩更强，细节可能略有损失。";
+        return compact;
+    }
     internal static void Encoding(StackPanel box,Preferences p)
     {
         var formats=new[]{FormatKind.Hevc,FormatKind.H264,FormatKind.ProRes};
@@ -350,10 +411,16 @@ internal static class CaptureChoices
         var quality=Choice("画质",["体积优先","高质量","极致"],Array.IndexOf(levels,p.Quality),n=>p.Quality=levels[n]);
         var hardware=new ComboBox{ItemsSource=OutputDialog.Engines,SelectedIndex=(int)p.Encoder,Width=204};
         hardware.SelectionChanged+=(_,_)=>p.Encoder=(EncoderKind)Math.Max(0,hardware.SelectedIndex);
-        void Refresh(){quality.IsEnabled=hardware.IsEnabled=p.Codec!=FormatKind.ProRes;}
+        var compact=CompactChoice(p);
+        void Refresh()
+        {
+            quality.IsEnabled=hardware.IsEnabled=p.Codec!=FormatKind.ProRes;
+            compact.Visibility=p.Codec==FormatKind.Hevc?Visibility.Visible:Visibility.Collapsed;
+        }
         box.Children.Add(Choice("分辨率",["原始","最高 4K","1080p"],Array.IndexOf(heights,p.MaxHeight),n=>p.MaxHeight=heights[n]));
         box.Children.Add(Choice("编码",["HEVC","H.264","ProRes 422"],Array.IndexOf(formats,p.Codec),n=>{p.Codec=formats[n];Refresh();}));
         box.Children.Add(quality);
+        box.Children.Add(compact);
         box.Children.Add(Sky.Pair(Sky.Label("编码器",13,"Body",true),hardware,42));
         box.Children.Add(Sky.Hint("ProRes 422 使用 MOV 容器，需要更多磁盘空间和 CPU。").Space(0,6));
         Refresh();

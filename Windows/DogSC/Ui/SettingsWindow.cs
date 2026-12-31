@@ -92,19 +92,14 @@ internal sealed partial class SettingsWindow : Window
                 Option("悬停扫视",P.Skim,on=>P.Skim=on,"鼠标经过片段时临时预览对应画面。");
                 break;
             case 1:
-                Section("文件与画质");
-                var folder=Sky.LinkRow("保存位置",new DirectoryInfo(host.Folder).Name,"folder",()=>{host.ChooseFolder(this);Page(1);});
-                folder.ToolTip=host.Folder;Add(folder);
-                Add(CaptureChoices.Countdown(P));
-                Add(CaptureChoices.FrameRate(P));
-                CaptureChoices.Encoding(panel,P);
-                Option("记录键盘提示",P.Keys,on=>P.Keys=on,"仅记录支持的快捷键和输入节奏，跳过密码框，不保存输入的文字。");
-                Section("桌面与指针");
-                Option("显示鼠标与点击",P.ShowPointer,on=>P.ShowPointer=on,"保留指针轨迹时可在剪辑台更改显示方式。");
-                Option("保留指针轨迹",P.CollectPointer,on=>P.CollectPointer=on,"关闭后不生成自动运镜。");
-                Option("隐藏桌面图标",P.HideDesktop,on=>P.HideDesktop=on,"仅替换录制画面中露出的桌面。半透明窗口可能透出图标。");
-                Option("隐藏任务栏",P.HideTaskbar,on=>P.HideTaskbar=on,"用壁纸覆盖录制画面中的任务栏。");
-                Section("相机");
+                Text("下次开始录制时使用这些设置");
+                Section("声音与镜头");
+                Option("录制系统声音",P.SystemSound,on=>P.SystemSound=on,"电脑播放的声音");
+                var microphone=new ComboBox{ItemsSource=host.Microphones,Width=190,Height=30,ToolTip="麦克风"};
+                microphone.SelectedItem=host.Microphones.FirstOrDefault(d=>d.Id==P.MicId);
+                microphone.SelectionChanged+=(_,_)=>{if(microphone.SelectedItem is DeviceChoice device){P.MicId=device.Id;P.Save();}};
+                Add(Sky.Pair(Sky.Label("录制麦克风",13,"Body",true),Sky.Row(microphone.Space(0,0,10),
+                    Sky.Toggle(P.Mic,x=>{P.Mic=x;P.Save();},"录制麦克风")),40));
                 var shape=new ComboBox{ItemsSource=new[]{"圆形","圆角方形","画面比例"},SelectedIndex=(int)P.BubbleShape,
                     IsEnabled=P.ShowCameraBubble,Width=105,Height=30,ToolTip="悬浮窗形状"};
                 shape.SelectionChanged+=(_,_)=>{P.BubbleShape=(CameraShape)shape.SelectedIndex;P.Save();host.Island.UpdateCameraMonitor();};
@@ -113,6 +108,21 @@ internal sealed partial class SettingsWindow : Window
                 },"摄像头悬浮窗");
                 Add(Sky.Pair(Sky.Column(Sky.Label("摄像头悬浮窗"),Sky.Hint("录制时在屏幕上显示自己。")),
                     Sky.Row(shape.Space(0,0,10),visible),48));
+                Section("录制选项");
+                Add(CaptureChoices.FrameRate(P));
+                Add(CaptureChoices.Countdown(P));
+                Option("记录键盘提示",P.Keys,on=>P.Keys=on,"仅记录支持的快捷键和输入节奏，跳过密码框，不保存输入的文字。");
+                Option("录完直接进入剪辑台",P.OpenEditor,on=>P.OpenEditor=on);
+                Section("桌面与指针");
+                Option("显示鼠标与点击",P.ShowPointer,on=>P.ShowPointer=on,"保留指针轨迹时可在剪辑台更改显示方式。");
+                Option("隐藏桌面图标",P.HideDesktop,on=>P.HideDesktop=on,"仅替换录制画面中露出的桌面。半透明窗口可能透出图标。");
+                Option("隐藏任务栏",P.HideTaskbar,on=>P.HideTaskbar=on,"用壁纸覆盖录制画面中的任务栏。");
+                Option("保留指针轨迹",P.CollectPointer,on=>P.CollectPointer=on,"关闭后不生成自动运镜。");
+                Section("文件与画质");
+                var folder=Sky.LinkRow("保存位置",new DirectoryInfo(host.Folder).Name,"folder",()=>{host.ChooseFolder(this);Page(1);});
+                folder.ToolTip=host.Folder;Add(folder);
+                CaptureChoices.Encoding(panel,P);
+                Section("相机");
                 Option("镜像",P.Mirror,on=>P.Mirror=on);
                 Option("美颜",P.Beauty,on=>P.Beauty=on);
                 Option("自动打开提词器",P.Teleprompter,on=>P.Teleprompter=on);
@@ -123,6 +133,10 @@ internal sealed partial class SettingsWindow : Window
                 Option("悬停扫视",P.Skim,on=>P.Skim=on);
                 Section("声音");
                 Option("声音响度自适应",host.Document?.Sound.Adaptive??P.Adaptive,host.SetAdaptive,"自动提升偏轻的录音并保护混音峰值，编辑试听与导出一致。");
+                var listen=Sky.Button("试听",()=>ExportTone.Play(),"Tool","play",13);
+                listen.IsEnabled=P.ExportChime;listen.Height=28;
+                Add(Sky.Pair(Sky.Label("导出完成时播放提示音",13,"Body",true),Sky.Row(listen.Space(0,0,9),
+                    Sky.Toggle(P.ExportChime,on=>{P.ExportChime=listen.IsEnabled=on;P.Save();if(!on)ExportTone.Stop();},"导出完成提示音")),40));
                 Section("导出");
                 Add(Sky.LinkRow("导出到",string.IsNullOrEmpty(P.ExportFolder)?"项目所在目录":Path.GetFileName(P.ExportFolder),"folder",()=>
                 {
@@ -148,6 +162,9 @@ internal sealed partial class SettingsWindow : Window
             case 4:
                 Section("外观");Option("深色外观",P.Dark,on=>{if(P.Dark!=on)host.ChangeTheme();});
                 Option("减少动态效果",P.ReduceMotion,on=>{P.ReduceMotion=on;Sky.Reduce=on;});
+                Section("文件位置");
+                var recordings=Sky.LinkRow("项目保存在",new DirectoryInfo(host.Folder).Name,"folder",()=>{host.ChooseFolder(this);Page(4);});
+                recordings.ToolTip=host.Folder;Add(recordings);
                 Section("素材库");
                 var library=Sky.LinkRow("保存位置",new DirectoryInfo(host.LibraryPath).Name,"folder",()=>{host.ChooseLibrary(this);Page(4);});
                 library.ToolTip=host.LibraryPath;Add(library);

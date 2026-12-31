@@ -25,7 +25,22 @@ internal static class UiChecks
         return editor;
     }
 
-    private static void Click(ButtonBase target)
+    internal static IEnumerable<T> Children<T>(DependencyObject root) where T:DependencyObject
+    {
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+        {
+            var item=VisualTreeHelper.GetChild(root,i);
+            if(item is T typed)yield return typed;
+            foreach(var child in Children<T>(item))yield return child;
+        }
+    }
+    internal static T Named<T>(FrameworkElement root,string name) where T:FrameworkElement
+    {
+        root.UpdateLayout();
+        return Children<T>(root).FirstOrDefault(b=>System.Windows.Automation.AutomationProperties.GetName(b)==name)
+            ??throw new Exception($"Missing {typeof(T).Name} · {name}");
+    }
+    internal static void Click(ButtonBase target)
     {
         if (!target.IsEnabled) throw new Exception("Disabled control: "+target.Name);
         target.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -347,6 +362,22 @@ internal static class UiChecks
         island.Options();
         SaveLayout(island.Panel!,Path.Combine(output,"capture-options.png"),2);
         island.Panel!.Close();
+        island.Roll(1);
+        island.Options();
+        var card=island.Panel!;
+        SaveLayout(card,Path.Combine(output,"window-options.png"),2);
+        Click(Named<Button>(card,"文件与画质"));
+        Click(Named<Button>(card,"画质"));
+        SaveLayout(card,Path.Combine(output,"capture-quality.png"),2);
+        var compact=Named<CheckBox>(card,"窗口录制节省空间");
+        compact.IsChecked=true;Click(compact);
+        Check(editor.Prefs.CaptureQuality(true)==23&&editor.Prefs.CaptureQuality(false)==18,"HEVC scope");
+        Children<RadioButton>(card).First(x=>x.Content as string=="H.264").IsChecked=true;
+        Check(!compact.IsVisible&&editor.Prefs.CaptureQuality(true)==18,"H.264 scope");
+        Click(Named<Button>(card,"最高 1080p"));
+        Check(editor.Prefs.MaxHeight==1080,"select resolution limit");
+        editor.Prefs.Codec=FormatKind.Hevc;editor.Prefs.MaxHeight=0;editor.Prefs.CompactWindow=false;
+        island.Panel!.Close();island.Roll(-1);
         island.ShowLive(false);
         island.Display(TimeSpan.FromSeconds(10),null,false,false);
         island.UpdateLayout();
@@ -367,6 +398,8 @@ internal static class UiChecks
         var settings=new SettingsWindow(editor);
         Away(settings);
         SaveLayout(settings,Path.Combine(output,"defaults.png"),2);
+        Click(Named<Button>(settings,"录制"));
+        SaveLayout(settings,Path.Combine(output,"recording-settings.png"),2);
         settings.Close();
         var bounds=new Drawing.Rectangle(-1600,0,1600,900);
         var region=new Drawing.Rectangle(-1400,100,640,360);

@@ -15,6 +15,19 @@ public partial class MainWindow
 
     private TaskCompletionSource? skipDelay;
     private bool retryTake,discardTake,micBusy;
+    private uint previousSleepState;
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint flags);
+    private void RecordingActivity(bool recording)
+    {
+        Dispatcher.VerifyAccess();
+        if(recording&&previousSleepState==0)previousSleepState=SetThreadExecutionState(0x80000001);
+        else if(!recording&&previousSleepState!=0)
+        {
+            SetThreadExecutionState(previousSleepState|0x80000000);
+            previousSleepState=0;
+        }
+    }
     internal bool TestIsland {get;set;}
     internal bool TestReview {get;set;}
     internal void CancelStart()=>operation?.Cancel();
@@ -126,6 +139,7 @@ public partial class MainWindow
             run=await CaptureRun.StartAsync(liveRequest,new TakeFiles(sessionFolder,++partNumber),Tools,liveCodec,cancel.Token);
             operation=null;
             TaskbarItemInfo=new(){ProgressState=TaskbarItemProgressState.Error,ProgressValue=1};
+            RecordingActivity(true);
             SetBusy(Phase.Recording,"正在录制",SessionHelp);
             if(Interactive||TestIsland)
             {
@@ -140,6 +154,7 @@ public partial class MainWindow
         {
             operation=null;
             skipDelay=null;
+            RecordingActivity(false);
             if(run!=null){await run.DisposeAsync();run=null;}
             if(!first && sessionTakes.Count>0)
             {
@@ -211,6 +226,7 @@ public partial class MainWindow
     private async Task EndCaptureAsync(bool pause)
     {
         if(phase is not (Phase.Recording or Phase.Paused))return;
+        RecordingActivity(false);
         SetBusy(Phase.Saving,pause?"暂停并保存这一段":"保存原片与工程","正在对齐分轨，原片无需重新编码。");
         bar?.Display(beforePause+(run?.Elapsed??TimeSpan.Zero),run,false,true);
         bar?.Watch(null);
