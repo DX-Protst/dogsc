@@ -23,6 +23,12 @@ internal sealed record CaptureTarget(Rectangle Bounds, nint Window = 0, string? 
     }
     public bool IsCamera => Camera is not null;
     public bool IsWindow => Window != 0;
+    internal uint AudioProcess()
+    {
+        if(!IsWindow||GetWindowThreadProcessId(Window,out uint pid)==0||pid==0||(ProcessId!=0&&pid!=ProcessId))
+            throw new InvalidOperationException("所选窗口已关闭或更换应用，请重新选择。");
+        return pid;
+    }
 
     public Rectangle CurrentBounds()
     {

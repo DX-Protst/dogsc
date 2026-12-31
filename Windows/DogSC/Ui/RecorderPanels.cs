@@ -76,7 +76,7 @@ internal sealed partial class RecorderIsland
         range.ValueChanged+=(_,_)=>{P.BeautyStrength=range.Value/100;value.Text=$"{P.BeautyStrength:P0}";};
         range.PreviewMouseLeftButtonUp+=(_,_)=>updated?.Invoke();
     }
-    private void Input(int type)
+    internal void Input(int type)
     {
         bool isCam=type==1,isMic=type==0,device=type==2 && P.Mode==SourceMode.Device;
         string title=isMic?"麦克风":isCam?"摄像头":device?"设备声音":"系统声音";
@@ -138,7 +138,32 @@ internal sealed partial class RecorderIsland
                     }
                     Update();
                 };
-                options.Children.Add(Sky.Pair(pick,refresh.Space(4),34).Space(0,3,0,4));
+                bool scope=!isMic&&!isCam&&!device&&P.Mode==SourceMode.Window;
+                var selection=Sky.Pair(pick,refresh.Space(4),34).Space(0,3,0,4);
+                if(scope)
+                {
+                    var hint=Sky.Hint("");
+                    void ScopeChanged()
+                    {
+                        selection.Visibility=P.ApplicationSound?Visibility.Collapsed:Visibility.Visible;
+                        hint.Text=P.ApplicationSound?
+                            "按窗口所属应用和子进程收音。同一浏览器其他标签页的声音也可能录入。":
+                            "收录所选播放设备上全部应用的声音。";
+                    }
+                    if(ApplicationSound.Supported||P.ApplicationSound)
+                    {
+                        var modes=Sky.Segments(["全部系统声音","所选窗口 App"],P.ApplicationSound?1:0,n=>
+                        {
+                            P.ApplicationSound=n==1;P.Save();ScopeChanged();
+                            card.UpdateLayout();card.PlaceNear(speaker);
+                        });
+                        options.Children.Add(modes.Space(0,4,0,6));
+                    }
+                    if(!ApplicationSound.Supported)
+                        options.Children.Add(Sky.Hint("仅录应用声音需要系统版本 20348 或更高。"));
+                    ScopeChanged();options.Children.Add(selection);options.Children.Add(hint.Space(0,4));
+                }
+                else options.Children.Add(selection);
                 if(isCam)
                 {
                     options.Children.Add(monitor.Space(0,8,0,6));
@@ -149,9 +174,7 @@ internal sealed partial class RecorderIsland
                 p.Children.Add(options);
                 if(isCam)p.Children.Add(Sky.LinkRow("单独录制摄像头","","camera",()=>{card.Close();host.OpenCamera();}));
                 else if(device)p.Children.Add(Sky.Hint("选择采集卡的 USB 音频输入。未接入声音时可关闭这一路。").Space(0,6));
-                else if(!isMic&&P.Mode==SourceMode.Window)
-                    p.Children.Add(Sky.Hint("系统声音会收录所选播放设备上所有应用的声音。").Space(0,6));
-                if(pick.Items.Count==0)p.Children.Add(Sky.Hint($"未发现{title}设备，请连接后刷新。"));
+                if(pick.Items.Count==0&&!(scope&&P.ApplicationSound))p.Children.Add(Sky.Hint($"未发现{title}设备，请连接后刷新。"));
                 Update();
             });
         }

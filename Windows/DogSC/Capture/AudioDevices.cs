@@ -52,25 +52,27 @@ internal sealed class EndpointCapture : IAsyncDisposable
     public bool HeardAudio { get; private set; }
     public Exception? Failure => completed.Exception?.GetBaseException();
 
-    private EndpointCapture(string path, bool system, string deviceId)
+    private EndpointCapture(string path, bool system, string deviceId,uint process)
     {
         Path = path;
         completed = Task.Factory.StartNew(() =>
         {
-            try { ReadEndpoint(system, deviceId); }
+            try { ReadEndpoint(system, deviceId,process); }
             catch (Exception e)
             {
-                var cause = new IOException($"无法录制{(system ? "系统声音" : "麦克风")}。请检查所选设备、隐私权限和共享模式。\n{e.Message}", e);
+                var cause = process!=0?new IOException("无法录制所选窗口 App 的声音。请检查窗口和 Windows 版本。\n"+e.Message,e):
+                    new IOException($"无法录制{(system ? "系统声音" : "麦克风")}。请检查所选设备、隐私权限和共享模式。\n{e.Message}", e);
                 initialized.TrySetException(cause);
                 throw cause;
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
-    public static async Task<EndpointCapture> StartAsync(string path, bool system, string deviceId, CancellationToken ct)
+    public static async Task<EndpointCapture> StartAsync(string path, bool system, string deviceId, CancellationToken ct,uint process=0)
     {
         ct.ThrowIfCancellationRequested();
-        var endpoint = new EndpointCapture(path, system, deviceId);
+        if(process!=0&&!system)throw new ArgumentException("应用声音只适用于窗口录制。");
+        var endpoint = new EndpointCapture(path, system, deviceId,process);
         try
         {
             await endpoint.initialized.Task.WaitAsync(TimeSpan.FromSeconds(12), ct).ConfigureAwait(false);
@@ -84,20 +86,32 @@ internal sealed class EndpointCapture : IAsyncDisposable
         }
     }
 
-    private void ReadEndpoint(bool system, string id)
+    private void ReadEndpoint(bool system, string id,uint process)
     {
+        if(process!=0)
+        {
+            using var app=ApplicationSound.Open(process,stop.Token);
+            Capture(app,new WaveFormat(48000,16,2),true,true);
+            return;
+        }
         var flow = system ? DataFlow.Render : DataFlow.Capture;
         using var devices = new MMDeviceEnumerator();
         using var device = string.IsNullOrEmpty(id) ? devices.GetDefaultAudioEndpoint(flow, Role.Multimedia) : devices.GetDevice(id);
         if (device.DataFlow != flow) throw new InvalidOperationException("设备类型已改变。");
         using var client = device.AudioClient;
-        var format = client.MixFormat;
+        Capture(client,client.MixFormat,system,false);
+    }
+    private void Capture(AudioClient client,WaveFormat format,bool system,bool application)
+    {
         var pcm = format is WaveFormatExtensible ext ? ext.ToStandardWaveFormat() : format;
         bool floating = pcm.Encoding == WaveFormatEncoding.IeeeFloat;
         if ((!floating && pcm.Encoding != WaveFormatEncoding.Pcm) || (floating && pcm.BitsPerSample != 32))
             throw new NotSupportedException($"不支持的音频格式 {format}");
         var flags = system ? AudioClientStreamFlags.Loopback : AudioClientStreamFlags.None;
-        client.Initialize(AudioClientShareMode.Shared, flags, 2_000_000, 0, format, Guid.Empty);
+        using var wake=application?new AutoResetEvent(false):null;
+        if(application)flags|=AudioClientStreamFlags.EventCallback|AudioClientStreamFlags.AutoConvertPcm;
+        client.Initialize(AudioClientShareMode.Shared, flags, application?0:2_000_000, 0, format, Guid.Empty);
+        if(wake!=null)client.SetEventHandle(wake.SafeWaitHandle.DangerousGetHandle());
         var packets = client.AudioCaptureClient;
         var bytes = new byte[checked(client.BufferSize * format.BlockAlign)];
         using var target = new PcmTimeline(Path, format.SampleRate, format.Channels, format.BitsPerSample, floating, !system);
@@ -134,7 +148,7 @@ internal sealed class EndpointCapture : IAsyncDisposable
                 // Loopback can deliver no packets at all during silence. Don't collapse the gap.
                 target.Advance(MediaClock.Now - Origin - .25);
                 Volatile.Write(ref peak, peak * 0.97f);
-                stop.Token.WaitHandle.WaitOne(6);
+                if(wake!=null)wake.WaitOne(25);else stop.Token.WaitHandle.WaitOne(6);
             }
         }
         finally

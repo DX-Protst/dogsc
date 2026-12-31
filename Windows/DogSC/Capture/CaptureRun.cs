@@ -4,7 +4,8 @@ namespace DogSC.Windows;
 
 /// <summary>Null disables an input. An empty endpoint ID selects the Windows default.</summary>
 internal sealed record CaptureRequest(CaptureTarget Target, int Fps, bool TrackClicks, EncoderKind Encoder,
-    string? SystemId = null, string? MicrophoneId = null, string? CameraName = null, FormatKind Codec = FormatKind.H264, bool DeviceAudio=false);
+    string? SystemId = null, string? MicrophoneId = null, string? CameraName = null, FormatKind Codec = FormatKind.H264,
+    bool DeviceAudio=false,bool ApplicationOnly=false);
 
 /// <summary>One uninterrupted take. Pausing closes all physical inputs and resuming creates a new take.</summary>
 internal sealed class CaptureRun : IAsyncDisposable
@@ -56,7 +57,8 @@ internal sealed class CaptureRun : IAsyncDisposable
                     new(default, Camera: settings.CameraName, CameraHeight:settings.Target.CameraHeight), false, new(EncoderKind.Software, FormatKind.H264), ct)
                     .ConfigureAwait(false);
             if (settings.SystemId != null)
-                run.system = await EndpointCapture.StartAsync(files.RawSystem, !settings.DeviceAudio, settings.SystemId, ct).ConfigureAwait(false);
+                run.system = await EndpointCapture.StartAsync(files.RawSystem, !settings.DeviceAudio, settings.SystemId, ct,
+                    settings.ApplicationOnly?settings.Target.AudioProcess():0).ConfigureAwait(false);
             if (settings.MicrophoneId != null)
                 run.mic = await EndpointCapture.StartAsync(files.RawMic, false, settings.MicrophoneId, ct).ConfigureAwait(false);
 

@@ -14,6 +14,7 @@ internal static class Program
     public static int Main(string[] args)
     {
         if(args is ["--fake-cli",..])return AssistantTests.FakeCli(args);
+        if(args is ["--signal",var hz])return ApplicationAudioTests.Signal(int.Parse(hz));
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources = new ResourceDictionary { Source = new Uri("/DogSC.Windows;component/Styles.xaml", UriKind.Relative) };
         app.Startup += async (_, _) =>
@@ -71,6 +72,8 @@ internal static class Program
                     await PreviewRangeTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[prerender+1]).FullName);
                 if (Array.IndexOf(args,"--assistant") is int assistant&&assistant>=0)
                     await AssistantTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[assistant+1]).FullName);
+                if (Array.IndexOf(args,"--app-audio") is int appAudio&&appAudio>=0)
+                    await ApplicationAudioTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[appAudio+1]).FullName);
                 if (Array.IndexOf(args, "--editing") is int editing && editing >= 0&&!args.Contains("--preview"))
                 {
                     var editor=await UiChecks.OpenEditor();
