@@ -24,29 +24,6 @@ internal sealed partial class FrameComposer
         int count=(int)Math.Ceiling(clusters.Length*q);
         return count>=clusters.Length?text:text[..clusters[count]];
     }
-    private static IEnumerable<string> Wrap(string paragraph,SKFont font,float width)
-    {
-        if(paragraph.Length==0){yield return "";yield break;}
-        int[] starts=StringInfo.ParseCombiningCharacters(paragraph);
-        int Index(int n)=>n<starts.Length?starts[n]:paragraph.Length;
-        for(int i=0;i<starts.Length;)
-        {
-            int min=i+1,max=starts.Length+1;
-            while(max>min+1)
-            {
-                int mid=(min+max)/2;
-                if(Glyphs.Measure(paragraph[starts[i]..Index(mid)],font)<=width)min=mid;else max=mid;
-            }
-            if(min<starts.Length)
-            {
-                for(int j=min;j>i+(min-i)*.65;j--)
-                    if(char.IsWhiteSpace(paragraph[starts[j]])){min=j;break;}
-            }
-            yield return paragraph[starts[i]..Index(min)].Trim();
-            i=min;
-            while(i<starts.Length&&char.IsWhiteSpace(paragraph[starts[i]]))i++;
-        }
-    }
     private float Animated(SKCanvas c,Animation animation,double amount,SKRect rect,bool exiting=false,bool sticker=false)
     {
         float p=(float)Math.Clamp(amount,0,1),v=1-p;
@@ -91,57 +68,6 @@ internal sealed partial class FrameComposer
         }
         pen.Style=SKPaintStyle.Fill;pen.Color=color;Draw();
         if(underline){pen.StrokeWidth=font.Size*.055f;c.DrawLine(x,baseY+.16f*font.Size,x+width,baseY+.16f*font.Size,pen);}
-    }
-
-    private void Captions(SKCanvas c,double instant)
-    {
-        var cues=scene.Edit.Captions.Where(a=>a.Covers(instant)).ToArray();
-        if(cues.Length==0)return;
-        var style=cues[0].Appearance?.Apply(view)??view;
-        var s=style.Caption;
-        float size=(float)(Height*style.CaptionSize);
-        using var main=Font(s.Family,size,s.Bold);
-        using var second=Font(s.Family,size*(float)s.TranslationSize,s.Bold);
-        var lines=new List<(string Text,SKFont Font,SKColor Color)>();
-        foreach(var cue in cues)
-        {
-            var parts=cue.Text.ReplaceLineEndings("\n").Split('\n');
-            IEnumerable<int> order=Enumerable.Range(0,parts.Length);
-            if(!s.Secondary)order=order.Take(1);
-            else if(s.TranslationFirst)order=order.Reverse();
-            foreach(int i in order)
-            {
-                var font=i==0?main:second;
-                foreach(string text in Wrap(parts[i],font,(float)(Width*s.Width)-size*.7f).Take(15))
-                    lines.Add((text,font,Color(i==0?style.CaptionColor:s.SecondColor)));
-            }
-        }
-        if(lines.Count==0)return;
-        float width=lines.Max(l=>Glyphs.Measure(l.Text,l.Font))+size*.7f;
-        float h=lines.Sum(l=>l.Font.Size)*(float)s.LineHeight+size*.34f;
-        var box=SKRect.Create((Width-width)/2,Height*(float)(1-s.Margin)-h,width,h);
-        if(box.Top<0)box.Offset(0,-box.Top);
-        double time=instant-cues[0].Start;
-        double k=Math.Clamp(time/(s.Entrance==Animation.Type?Math.Min(1.5,(cues[0].End-cues[0].Start)*.75):.32),0,1);
-        c.Save();
-        float a=Animated(c,s.Entrance,SceneCamera.Ease(k,Timing.Ease),box);
-        using var layer=Paint(SKColors.White.WithAlpha(Alpha(a)));
-        if(a<1)c.SaveLayer(layer);
-        if(style.CaptionBox&&s.Alpha>0)
-        {
-            using var fill=Paint(Color(s.Fill,s.Alpha));float r=(float)s.Radius*unit;c.DrawRoundRect(box,r,r,fill);
-        }
-        float y=box.Top+size*.17f;
-        float x=s.Alignment switch{TextAlign.Left=>box.Left+size*.35f,TextAlign.Right=>box.Right-size*.35f,_=>box.MidX};
-        foreach(var l in lines)
-        {
-            float lineHeight=l.Font.Size*(float)s.LineHeight;
-            string text=s.Entrance==Animation.Type?PartialText(l.Text,k):l.Text;
-            Line(c,text,l.Font,x,y+lineHeight/2+l.Font.Size*.36f,s.Alignment,l.Color,s.Shadow?.74:0,(float)s.Stroke*unit,s.Outline);
-            y+=lineHeight;
-        }
-        if(a<1)c.Restore();
-        c.Restore();
     }
 
     private void HeadingCard(SKCanvas c,TitleStyle s,SKRect rect,double reveal)
@@ -202,8 +128,11 @@ internal sealed partial class FrameComposer
         using var font=Font("Microsoft YaHei UI",34*u,true);
         float w=font.MeasureText(h.Label)+u*115;
         float y=Height*.055f;
-        if(view.Caption.Margin>.69 && view.ShowCaptions&&scene.Edit.Captions.Any(a=>a.Covers(instant)))y=Height*.4f;
+        foreach(var (_,line) in captionBoxes)
+            if(line.Right>Width*.96f-w&&line.Bottom>y&&line.Top<y+u*80)
+                y=Math.Min(Height-u*80,line.Bottom+u*18);
         var box=SKRect.Create(Width-Width*.04f-w+(float)(1-k)*(w+Width*.045f),y,w,u*80);
+        HintBox=(lo-1,box);
         using var paint=Paint(Color("141922",s.Opacity*k*s.Background));
         c.DrawRoundRect(box,19*u,19*u,paint);
         paint.Color=SKColors.White.WithAlpha(Alpha(k*s.Opacity));

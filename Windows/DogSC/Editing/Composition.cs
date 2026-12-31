@@ -35,9 +35,9 @@ internal sealed record CameraStyle(Shape Shape=Shape.Frame,double Radius=24,doub
     double Opacity=1,double Brightness=0,double Beauty=0,double ScaleOnZoom=1,bool Follow=false);
 
 internal sealed record CaptionStyle(string Family="Microsoft YaHei UI",bool Bold=true,bool Secondary=true,
-    bool TranslationFirst=false,double TranslationSize=.78,string SecondColor="FFFFFF",
-    double Margin=.0625,double Alpha=.65,string Fill="10141D",double Radius=10,double Width=.9,
-    double LineHeight=1.2,bool Shadow=true,double Stroke=0,string Outline="000000",TextAlign Alignment=TextAlign.Center,Animation Entrance=Animation.None);
+    bool TranslationFirst=false,double TranslationSize=.72,string SecondColor="FFFFFF",
+    double Margin=.05,double Alpha=1,string Fill="000000",double Radius=10,double Width=.9,
+    double LineHeight=1.2,bool Shadow=false,double Stroke=0,string Outline="000000",TextAlign Alignment=TextAlign.Center,Animation Entrance=Animation.None);
 
 internal enum OpeningKind { Classic,Spotlight,Triptych,Headline }
 internal sealed record Opening(bool Enabled=false,string Title="DogSC",string Subtitle="",double Duration=2,

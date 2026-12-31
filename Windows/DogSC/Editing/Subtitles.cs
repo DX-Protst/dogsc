@@ -72,6 +72,16 @@ internal static class Subtitles
         return Parse(content);
     }
 
+    public static async Task SaveLanguagesAsync(string path,Subtitle[] cues,CancellationToken token=default)
+    {
+        var lines=cues.Select(c=>(cue:c,parts:CaptionText.Lines(c.Text))).ToArray();
+        var primary=lines.Select(c=>c.cue with{Text=c.parts.primary}).Where(c=>c.Text.Length!=0);
+        var secondary=lines.Select(c=>c.cue with{Text=c.parts.secondary}).Where(c=>c.Text.Length!=0).ToArray();
+        await SaveAsync(path,primary,token).ConfigureAwait(false);
+        if(secondary.Length!=0)
+            await SaveAsync(Path.ChangeExtension(path,"secondary.srt"),secondary,token).ConfigureAwait(false);
+    }
+
     public static Task SaveAsync(string path, IEnumerable<Subtitle> cues, CancellationToken token = default)
     {
         if (!Path.GetExtension(path).Equals(".srt",StringComparison.OrdinalIgnoreCase))

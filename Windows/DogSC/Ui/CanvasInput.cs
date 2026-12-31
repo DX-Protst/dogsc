@@ -19,14 +19,19 @@ public partial class MainWindow
     private CancellationTokenSource? skimming;
     private Image? skimView;
     private double lastSkim=-1;
-    private enum BoxTarget { None,Item,Camera,Crop,Frame,HtmlNode,Spatial,Turn }
+    private enum BoxTarget { None,Item,Camera,Crop,Frame,HtmlNode,Spatial,Turn,Caption }
     private BoxTarget dragging;
     private Rect previewCrop;
     private void SetupCanvasInput()
     {
         Adorners.MouseLeftButtonDown+=BeginCanvas;
         Adorners.MouseMove+=MoveCanvas;
-        Adorners.MouseLeftButtonUp+=(_,_)=>FinishCanvas();
+        Adorners.MouseLeftButtonUp+=(_,e)=>
+        {
+            if(dragging==BoxTarget.Caption)FinishCaptionPosition(e.GetPosition(Adorners));
+            FinishCanvas();
+        };
+        Adorners.MouseLeave+=(_,_)=>HoverTextLayer(null);
         Adorners.LostMouseCapture+=(_,_)=>FinishCanvas();
         Adorners.AllowDrop=true;
         Adorners.DragOver+=(_,e)=>
@@ -126,6 +131,7 @@ public partial class MainWindow
         if(verticalGuide)Guide(true,.5,Sky.Ink("Accent"));
         if(horizontalGuide)Guide(false,.5,Sky.Ink("Accent"));
         DrawSpatial();
+        TextOutlines();
         if(ActiveBounds() is not {} box)return;
         var r=PixelBounds(box);
         DrawArtwork(r);
@@ -140,7 +146,13 @@ public partial class MainWindow
         if(movie==null||!ready||!Idle)return;
         if(previewOnly){if(e.ClickCount==2)FullPreview();else Play(this,new());return;}
         Pause();
+        if(cueFocus!=null){FinishLine(true);Keyboard.ClearFocus();}
         var pixel=e.GetPosition(Adorners);
+        if(SelectTextLayer(pixel))
+        {
+            if(movingLine!=null){dragging=BoxTarget.Caption;Adorners.CaptureMouse();}
+            e.Handled=true;return;
+        }
         int handle=HitGrip(pixel);
         var p=Normalized(pixel);
         var item=movie.Items.Select((it,i)=>(it,i)).Where(pair=>pair.it.EditableBox&&pair.it.Active(position)
@@ -217,6 +229,8 @@ public partial class MainWindow
         var p=Normalized(pixel);
         if(!Adorners.IsMouseCaptured||dragging==BoxTarget.None)
         {
+            var hit=TextLayer(pixel);HoverTextLayer(hit);
+            if(hit!=null){Adorners.Cursor=hit.Value.Kind==SelectKind.Caption?Cursors.SizeNS:Cursors.Hand;return;}
             if(pane==Pane.Tilt&&spatialGuide!=null)
             {
                 Adorners.Cursor=spatialGuide.Hit(pixel) switch
@@ -231,6 +245,7 @@ public partial class MainWindow
                 ActiveBounds() is {} area&&FrameAt(area).Contains(pixel)?Cursors.SizeAll:pane==Pane.Motion?Cursors.Cross:Cursors.Arrow;
             return;
         }
+        if(dragging==BoxTarget.Caption){QueueCaptionPosition(pixel);return;}
         if(dragging==BoxTarget.Spatial)
         {
             var next=spatialDrag.Update(pixel,previewWidth,previewHeight,Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
@@ -304,6 +319,7 @@ public partial class MainWindow
     private void FinishCanvas()
     {
         if(dragging==BoxTarget.None)return;
+        if(dragging==BoxTarget.Caption)FinishCaptionPosition();
         dragging=BoxTarget.None;verticalGuide=horizontalGuide=false;
         Adorners.ReleaseMouseCapture();mergeKey=null;RebuildInspector();DrawSelection();
     }

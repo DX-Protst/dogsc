@@ -85,6 +85,7 @@ internal sealed class FlyCard : FloatingCard
     private readonly bool above;
     private bool ready;
     public bool Hold {get;set;}
+    internal Thickness ContentInset {set=>stack.Margin=value;}
     public FlyCard(FrameworkElement anchor,double width=312,bool above=false) :base(width)
     {
         this.anchor=anchor;this.above=above;

@@ -112,11 +112,19 @@
                                 <StackPanel x:Name="Shelf"/>
                                 <StackPanel x:Name="TextPanel" Visibility="Collapsed">
                                     <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource ChromeButton}" Click="CaptionMenu" ToolTip="字幕选项"><local:Symbol Kind="ellipsis"/></Button>
-                                        <Button Style="{StaticResource Soft}" Click="NewCaption" Margin="0,0,6,0" Height="31">
+                                        <Button x:Name="CueMenu" DockPanel.Dock="Right" Style="{StaticResource Bare}" Background="{DynamicResource Hot}" Width="28" Height="28" Padding="0" Click="CaptionMenu" ToolTip="字幕选项" AutomationProperties.Name="字幕选项"><local:Symbol Kind="ellipsis" Width="15" Height="15"/></Button>
+                                        <Button x:Name="CueAdd" Style="{StaticResource Bare}" Background="{DynamicResource Hot}" FontSize="12" Click="NewCaption" AutomationProperties.Name="在播放头添加" Margin="0,0,6,0" Height="28" Padding="0">
                                             <StackPanel Orientation="Horizontal"><local:Symbol Kind="plus" Width="16" Height="16"/><TextBlock Text="在播放头添加" Margin="6,0,0,0"/></StackPanel>
                                         </Button>
                                     </DockPanel>
+                                    <Button x:Name="CueStyles" Style="{StaticResource Bare}" Click="OpenCaptionStyles" AutomationProperties.Name="全部字幕的样式"
+                                            HorizontalContentAlignment="Stretch" Height="32" Padding="0" Margin="0,14,0,3">
+                                        <DockPanel>
+                                            <local:Symbol x:Name="CueChevron" DockPanel.Dock="Right" Kind="chevron" Width="12" Height="12" Foreground="{DynamicResource Muted}" Margin="0,0,5,0"/>
+                                            <TextBlock Text="全部字幕的样式" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </Button>
+                                    <StackPanel x:Name="AllCueControls" Visibility="Collapsed"/>
                                     <StackPanel x:Name="SpeechOptions" Margin="0,14,0,8" Visibility="Collapsed">
                                             <DockPanel>
                                         <Button Content="语音转字幕" Click="Recognize" Style="{StaticResource Primary}" Margin="0,0,6,0"/>
@@ -129,13 +137,39 @@
                                             <TextBlock TextTrimming="CharacterEllipsis" x:Name="ModelName" Style="{StaticResource Small}"/>
                                         </DockPanel>
                                     </StackPanel>
-                                    <ListBox x:Name="CaptionList" Margin="0,12,0,5" SelectionChanged="SelectCaption" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="NoCaptions" Margin="0,31,0,14">
+                                        <TextBlock Text="还没有字幕" Foreground="{DynamicResource Body}" FontSize="13" FontWeight="Medium" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="在播放头添加，或用 AI 从语音生成" Style="{StaticResource Small}" Margin="0,6,0,0" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                    <ListBox x:Name="CaptionList" MaxHeight="600" ScrollViewer.CanContentScroll="True" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" Margin="0,12,0,5" SelectionChanged="SelectCaption" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Setter Property="Background" Value="Transparent"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border Background="{TemplateBinding Background}" Height="34" Margin="0,1" CornerRadius="8" Padding="9,0">
+                                                                <ContentPresenter VerticalAlignment="Center"/>
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Well}"/></Trigger>
+                                                    <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource Hot}"/></Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>
-                                                <StackPanel Margin="4,4">
-                                                    <TextBlock Text="{Binding Time}" FontFamily="Consolas" Style="{StaticResource Small}"/>
-                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,5,0,0" FontSize="13"/>
-                                                </StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Time}" MinWidth="69" FontSize="12" FontFamily="Segoe UI" FontWeight="Medium"
+                                                               Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Foreground="{DynamicResource Mark}"/>
+                                                    <TextBox Text="{Binding Text,Mode=OneWay}" VerticalContentAlignment="Center" Style="{StaticResource EditorPrompt}"
+                                                             Height="30" MaxLength="4096" FontSize="13" AutomationProperties.Name="字幕文字"
+                                                             GotKeyboardFocus="CaptionFocus" LostKeyboardFocus="CommitLine" PreviewKeyDown="CaptionKeys" TextChanged="CaptionInput"/>
+                                                </DockPanel>
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
                                     </ListBox>
@@ -256,18 +290,23 @@
                         <ScrollViewer x:Name="Inspector" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="16,11,16,16">
                             <StackPanel>
                                 <StackPanel x:Name="CaptionEdit" Visibility="Collapsed">
-                                    <TextBlock Text="文字" Style="{StaticResource Label}" Margin="0,3,0,7"/>
-                                    <TextBox x:Name="CueText" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="51" MaxHeight="130" MaxLength="4000" VerticalScrollBarVisibility="Auto"/>
-                                    <TextBlock Text="第二语言" Style="{StaticResource Small}" Margin="0,10,0,6"/>
-                                    <TextBox x:Name="SecondText" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="42" MaxHeight="100" MaxLength="4000" VerticalScrollBarVisibility="Auto"/>
-                                    <UniformGrid Columns="2" Margin="0,10">
-                                        <TextBox x:Name="CueStart" FontFamily="Consolas" ToolTip="开始时间或秒数" Margin="0,0,3,0"/>
-                                        <TextBox x:Name="CueEnd" FontFamily="Consolas" ToolTip="结束时间或秒数" Margin="3,0,0,0"/>
-                                    </UniformGrid>
-                                    <UniformGrid Columns="2">
-                                        <Button Content="应用修改" Style="{StaticResource Soft}" Click="ApplyCaption" Margin="0,0,3,0"/>
-                                        <Button Content="删除本句" Click="DeleteCaption" Margin="3,0,0,0"/>
-                                    </UniformGrid>
+                                    <TextBlock Text="文字" Style="{StaticResource Small}" Margin="0,3,0,5"/>
+                                    <TextBox x:Name="CueText" BorderBrush="Transparent" FontSize="12" AutomationProperties.Name="文字" Height="28" MinHeight="28" Padding="7,3" MaxLength="4096"
+                                             GotKeyboardFocus="CaptionFocus" LostKeyboardFocus="CommitLine" PreviewKeyDown="CaptionKeys" TextChanged="CaptionInput"/>
+                                    <StackPanel x:Name="CueSecondary">
+                                        <TextBlock Text="第二语言" Style="{StaticResource Small}" Margin="0,9,0,5"/>
+                                        <TextBox x:Name="SecondText" BorderBrush="Transparent" FontSize="12" AutomationProperties.Name="第二语言" Height="28" MinHeight="28" Padding="7,3" MaxLength="4096"
+                                                 GotKeyboardFocus="CaptionFocus" LostKeyboardFocus="CommitLine" PreviewKeyDown="CaptionKeys" TextChanged="CaptionInput"/>
+                                    </StackPanel>
+                                    <Button x:Name="CueStamp" Style="{StaticResource Bare}" Padding="0" FontSize="12" HorizontalAlignment="Left" Height="24" Margin="0,4,0,0"
+                                            ToolTip="修改起止时间" Click="ShowCueTime" Foreground="{DynamicResource Mark}"/>
+                                    <StackPanel x:Name="CueTimes" Visibility="Collapsed">
+                                        <UniformGrid Columns="2" Margin="0,5">
+                                            <TextBox x:Name="CueStart" FontFamily="Consolas" ToolTip="开始时间或秒数" Margin="0,0,3,0"/>
+                                            <TextBox x:Name="CueEnd" FontFamily="Consolas" ToolTip="结束时间或秒数" Margin="3,0,0,0"/>
+                                        </UniformGrid>
+                                        <Button Content="确认时间" Style="{StaticResource Soft}" Click="ApplyCaption"/>
+                                    </StackPanel>
                                     <Border Style="{StaticResource Line}"/>
                                 </StackPanel>
                                 <StackPanel x:Name="InspectorBody"/>

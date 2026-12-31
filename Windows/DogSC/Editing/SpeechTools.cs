@@ -19,11 +19,11 @@ internal sealed partial class MediaTools
     private static Movie SpeechSource(Movie movie, bool microphoneOnly)
     {
         var scenes = movie.Scenes.Select(s =>
-            microphoneOnly && s.Source.Microphone != null
+            microphoneOnly && s.Source.Microphone != null && movie.Sound.MicVolume>0
                 ? s with {Source = s.Source with {SystemAudio = null}}
                 : s).ToArray();
-        var narration=movie.Items.Where(e=>e.Kind==ElementKind.Narration).ToArray();
-        return movie with {Scenes=scenes,Items=microphoneOnly&&scenes.Any(s=>s.Source.Microphone!=null)?[]:narration,
+        var narration=movie.Items.Where(e=>e.Kind==ElementKind.Narration||e.Audio.Voice).ToArray();
+        return movie with {Scenes=scenes,Items=narration,
             Sound=movie.Sound with {ExtraAudio=null,Mute=false,Fx=new(),Adaptive=false}};
     }
 

@@ -85,6 +85,12 @@ public sealed partial class TimelineView
     {
         double x=X(part.Start),end=X(part.End)-1.5;
         double w=Math.Max(1.8,end-x);
+        if(part.Pick.Kind==SelectKind.Caption&&w>=30)
+        {
+            foreach(double cx in new[]{x+4,end-4})
+                g.DrawRoundedRectangle(B("Inverse"),null,new(cx-.9,y+height/2-6,1.8,12),.9,.9);
+            return;
+        }
         if(w>4&&height>5)g.DrawRoundedRectangle(null,new Pen(Brushes.White,.7),new(x+1.6,y+1.6,w-3.2,height-3.2),4.5,4.5);
         g.DrawRoundedRectangle(null,new Pen(B("Accent"),2),new(x,y,w,height),6,6);
         foreach(double left in w<36?new[]{x-5,end+1}:new[]{x,end-5})

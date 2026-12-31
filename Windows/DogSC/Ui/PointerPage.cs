@@ -119,23 +119,40 @@ public partial class MainWindow
         Help("仅保留支持的快捷操作和输入活动时间。遇到密码或无法确认的输入区域时暂停提示。");
         if(!movie.Scenes.Any(s=>s.Edit.HintBlocks.Length>0))Help("没有按键记录。当前项目无法添加真实敲击提示或打字声。");
     }
-    private void AllCaptionStyles()
+    private bool captionStylesClosed,captionExtras;
+    private void OpenCaptionStyles(object sender,RoutedEventArgs e)
     {
-        Deselect();Inspect(Pane.Caption);
+        Prefs.SubtitleStylesExpanded=!Prefs.SubtitleStylesExpanded;
+        Prefs.Save();RefreshInlineCaptions();
+    }
+    private void RefreshInlineCaptions()
+    {
+        AllCueControls.Children.Clear();
+        bool show=Prefs.SubtitleStylesExpanded;
+        CueChevron.Kind=show?"chevronDown":"chevron";
+        AllCueControls.Visibility=Visible(show);
+        if(!show)return;
+        inlineControls=AllCueControls;
+        try{CaptionStyles([]);}
+        finally{inlineControls=null;}
     }
     private void CaptionStylePage()
     {
         if(movie==null)return;
-        if(picked.Kind==SelectKind.Caption&&picked.Index<movie.Subtitles().Length)
+        SyncCueFields();
+        bool one=editingCue>=0;
+        string title=one?"本条字幕的样式":"全部字幕的样式";
+        var header=Sky.Button(title,()=>{captionStylesClosed=!captionStylesClosed;RebuildInspector();},"Bare");
+        header.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        header.Content=Sky.Pair(Sky.Row(new Symbol("subtitle",16),Sky.Label(title,13,"Ink",true).Space(7)),
+            new Symbol(captionStylesClosed?"chevron":"chevronDown",14,"Muted"),32);
+        header.Height=34;Append(header.Space(0,0,0,4));
+        if(!captionStylesClosed)CaptionStyles(one?[editingCue]:[]);
+        if(one)
         {
-            TitleLine($"第 {picked.Index+1} 条字幕的样式");
-            CaptionStyles([picked.Index]);
-        }
-        else
-        {
-            Check("显示字幕",movie.View.ShowCaptions,b=>Global(a=>a with{ShowCaptions=b}));
-            TitleLine("全部字幕的样式");
-            CaptionStyles([]);
+            var remove=Sky.Button("删除字幕",DeleteCaption,"Tool").Tone("Signal").Space(0,14);
+            remove.IsEnabled=movie.Tracks.CanEdit(Lane.Caption);
+            Append(remove);
         }
     }
     private void CaptionStyles(int[] indices)
@@ -157,30 +174,30 @@ public partial class MainWindow
             captions=lines;
             ApplyBatch(movie.WithSubtitles(lines),Targets,merge,"已更新所选字幕样式。");
         }
-        if(!all)
-        {
-            var reset=Sky.Button("恢复跟随全片",()=>
+        void Style(Func<CaptionStyle,CaptionStyle> f,string? merge=null)=>Change(v=>v with{Caption=f(v.Caption)},merge);
+        FontControl(s.Family,s.Bold,f=>Style(a=>a with{Family=f}),b=>Style(a=>a with{Bold=b}));
+        Append(Swatch("文字颜色",v.CaptionColor,x=>Change(a=>a with{CaptionColor=x},"captionColor")));
+        Value("字号",v.CaptionSize*100,Math.Min(2,v.CaptionSize*100),Math.Max(9,v.CaptionSize*100),3,x=>Change(a=>a with {CaptionSize=x/100},"captionSize"),"%",1);
+        Percent("底框",v.CaptionBox?s.Alpha:0,1,x=>Change(a=>a with {CaptionBox=x>0,Caption=a.Caption with {Alpha=x}},"captionAlpha"));
+        Percent("离底部",s.Margin,.05,x=>Style(a=>a with {Margin=x},"captionMargin"),Math.Min(.02,s.Margin),Math.Max(.6,s.Margin));
+        Animation[] modes=[Animation.None,Animation.Fade,Animation.Rise,Animation.Pop,Animation.Type];
+        Append(Sky.Segments(["无","淡入","上浮","弹出","打字"],Array.IndexOf(modes,s.Entrance),i=>Style(a=>a with{Entrance=modes[i]}),30).Space(0,4,0,5));
+        Check("显示第二语言",s.Secondary,b=>Style(a=>a with{Secondary=b}));
+        if(!all&&indices.Any(n=>cues[n].Appearance!=null))
+            Append(Sky.Button("恢复全片字幕样式",()=>
             {
                 var lines=movie.Subtitles();
                 foreach(int n in indices)lines[n]=lines[n] with{Appearance=null};
                 ApplyBatch(movie.WithSubtitles(lines),Targets,null,"字幕已恢复跟随全片。");
-            },"Tool","refresh",14);
-            reset.IsEnabled=indices.Any(n=>cues[n].Appearance!=null);
-            Append(reset);
-        }
-        void Style(Func<CaptionStyle,CaptionStyle> f,string? merge=null)=>Change(v=>v with{Caption=f(v.Caption)},merge);
-        FontControl(s.Family,s.Bold,f=>Style(a=>a with{Family=f}),b=>Style(a=>a with{Bold=b}));
-        Append(Swatch("文字颜色",v.CaptionColor,x=>Change(a=>a with{CaptionColor=x},"captionColor")));
-        Value("字号",v.CaptionSize*100,1.5,16,3,x=>Change(a=>a with {CaptionSize=x/100},"captionSize"),"%",1);
-        Percent("底框",v.CaptionBox?s.Alpha:0,1,x=>Change(a=>a with {CaptionBox=x>0,Caption=a.Caption with {Alpha=x}},"captionAlpha"));
-        Percent("离底部",s.Margin,.05,x=>Style(a=>a with {Margin=x},"captionMargin"),0,.9);
-        Animation[] modes=[Animation.None,Animation.Fade,Animation.Rise,Animation.Pop,Animation.Type];
-        Append(Sky.Segments(["无","淡入","上浮","弹出","打字"],Array.IndexOf(modes,s.Entrance),i=>Style(a=>a with{Entrance=modes[i]}),30).Space(0,4,0,5));
-        Check("显示第二语言",s.Secondary,b=>Style(a=>a with{Secondary=b}));
+            },"Bare"));
+        if(inlineControls!=null)return;
+        Append(Sky.LinkRow("更多样式设置",captionExtras?"收起":"展开","sliders",()=>{captionExtras=!captionExtras;RebuildInspector();},30));
+        if(!captionExtras)return;
+        if(all)Check("显示字幕",movie.View.ShowCaptions,b=>Global(a=>a with{ShowCaptions=b}));
         if(s.Secondary)
         {
             Check("译文在上",s.TranslationFirst,b=>Style(a=>a with{TranslationFirst=b}));
-            Percent("译文字号",s.TranslationSize,.78,x=>Style(a=>a with{TranslationSize=x},"translation"),.4,1.5);
+            Percent("译文字号",s.TranslationSize,.72,x=>Style(a=>a with{TranslationSize=x},"translation"),.4,1.5);
             Append(Swatch("译文颜色",s.SecondColor,x=>Style(a=>a with{SecondColor=x})));
         }
         Rule();

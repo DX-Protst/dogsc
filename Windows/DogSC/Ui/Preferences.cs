@@ -20,6 +20,7 @@ internal sealed class Preferences
     public bool Snap {get;set;}
     public bool WaveMode {get;set;}
     public Dictionary<string,Shortcut> KeysForEdit {get;set;}=[];
+    public bool SubtitleStylesExpanded {get;set;}
     public bool ShowKeys {get;set;}=true;
     public bool ShowAllTracks {get;set;}
     public bool Skim {get;set;}=true;

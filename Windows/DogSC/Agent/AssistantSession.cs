@@ -103,7 +103,8 @@ internal sealed partial class AssistantSession
             }
             AgentChange edit=name switch
             {
-                "timeline_cut" or "subtitles_set_from_words" or "subtitles_align_to_speech"=>SpeechChange(movie,name,args),
+                "timeline_cut" or "subtitles_set_from_words"=>SpeechChange(movie,name,args),
+                "subtitles_align_to_speech"=>await Align(movie,args,ct),
                 "media_import" or "timeline_add_video" or "timeline_add_audio" or "timeline_add_sticker" or "html_create" or "html_update"=>
                     await AssetEdit(movie,name,args,ct),
                 _=>Make(movie,name,args)

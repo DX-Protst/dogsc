@@ -11,10 +11,20 @@ public partial class MainWindow
     private static readonly double[] Pauses=[.4,.6,.8,1,1.5,2,3];
     private static readonly int[] Levels=[-28,-32,-36,-40,-45,-50,-55];
     private string modelPath=MediaTools.BundledModel;
-    private sealed record CaptionItem(string Time,string Text);
 
     private void SetupPanels()
     {
+        CaptionList.ItemsSource=captionRows;
+        void LayoutLines()
+        {
+            if(!TextPanel.IsVisible)return;
+            CaptionList.MaxHeight=Math.Max(144,ShelfScroll.ViewportHeight-115-AllCueControls.ActualHeight-
+                (SpeechOptions.IsVisible?SpeechOptions.ActualHeight:0));
+        }
+        AllCueControls.SizeChanged+=(_,_)=>LayoutLines();
+        SpeechOptions.IsVisibleChanged+=(_,_)=>LayoutLines();
+        TextPanel.IsVisibleChanged+=(_,_)=>LayoutLines();
+        ShelfScroll.SizeChanged+=(_,_)=>LayoutLines();
         LoadModel();
         SpeechLanguage.ItemsSource=new[] {"中文","自动检测","英语","日语"};
         SpeechLanguage.SelectedIndex=0;

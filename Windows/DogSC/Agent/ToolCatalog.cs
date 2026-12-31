@@ -123,7 +123,7 @@ internal static class ToolCatalog
         new("audio_analyze_edits","分析口播","Check pauses and repeated speech, returning analysisId and source ranges.",Speech+" includeWords:boolean"),
         new("audio_preview_cuts","试听剪切方案","Preview remaining transcript and duration without modifying anything.",Cut),
         new("subtitles_set_from_words","按口播写入字幕","Set cues [{from,to,text?,secondary?}] using inclusive speech segment indices.","analysisId! "+Cue,true),
-        new("subtitles_align_to_speech","对齐口播与字幕","Match current captions to locally transcribed voice timing.","analysisId!",true),
+        new("subtitles_align_to_speech","对齐口播与字幕","Trim measured silence just inside existing caption edges. Keeps wording and neighboring lines in place.","speechInput",true),
         new("audio_export","导出音频","Write a new M4A in the assistant workspace, never overwrite media.","path"),
         new("app_help","查阅使用指南","Display Windows editor instructions.","topic")
     ];

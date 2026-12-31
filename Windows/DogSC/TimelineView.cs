@@ -164,7 +164,7 @@ public sealed partial class TimelineView:FrameworkElement
         if(!Includes(Lane.Title))Add(Lane.Title,"标题","text",36,[]);
         if(!Includes(Lane.Overlay))Add(Lane.Overlay,"叠加","layers",46,[]);
         Add(Lane.Keys,"按键","keyboard",34,keys);
-        Add(Lane.Caption,"字幕","subtitle",38,captions);
+        Add(Lane.Caption,"字幕","subtitle",41,captions);
         Add(Lane.Picture,"画面","film",ActualHeight<225&&ActualHeight>0?73:98,picture,true);
         zoom.AddRange(Layer(Lane.Zoom));Add(Lane.Zoom,"运镜","target",38,zoom,true);
         Add(Lane.Tilt,"3D","cube",38,Layer(Lane.Tilt),true);
@@ -355,6 +355,12 @@ public sealed partial class TimelineView:FrameworkElement
         var geometry=new RectangleGeometry(rect,6,6);
         bool selected=Highlighted(part.Pick);
         g.PushClip(geometry);
+        if(row.Lane==Lane.Caption)
+        {
+            g.DrawRectangle(B(selected?"Accent":"Hot"),null,rect);
+            if(w>20)Text(g,part.Label,x+9,y+h/2-8,selected?"Inverse":"Ink",12,w-17);
+            g.Pop();return;
+        }
         g.DrawRectangle(B(selected?"Wash":row.Lane is Lane.Zoom or Lane.Tilt or Lane.Title?"Well":"Hot"),null,rect);
         bool audio=row.Lane is Lane.Music or Lane.Audio or Lane.Narration;
         bool screen=row.Lane==Lane.Picture;

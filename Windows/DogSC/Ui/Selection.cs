@@ -262,12 +262,11 @@ public partial class MainWindow
         else if(picked.Kind==SelectKind.Caption)
         {
             var c=captions[i];
-            int count=c.Text.Length;
-            if(count<2){Notify("字幕至少保留两个字符再分割。");return;}
-            int split=Math.Clamp((int)Math.Round(count*(position-span.Start)/span.Length),1,count-1);
-            if(char.IsLowSurrogate(c.Text[split]))split--;
-            if(split<=0||string.IsNullOrWhiteSpace(c.Text[..split])||string.IsNullOrWhiteSpace(c.Text[split..]))return;
-            Apply(UpdateCaption(movie,picked,[c with{End=position,Text=c.Text[..split]},c with{Start=position,Text=c.Text[split..]}]),position,"已分割字幕。");
+            var at=System.Globalization.StringInfo.ParseCombiningCharacters(CaptionText.Lines(c.Text).primary);
+            if(at.Length<2){Notify("字幕至少保留两个字符再分割。");return;}
+            int split=at[Math.Clamp((int)Math.Round(at.Length*(position-span.Start)/span.Length),1,at.Length-1)];
+            if(CaptionText.Split(c,split) is not {} pair)return;
+            Apply(UpdateCaption(movie,picked,[pair.first with{End=position},pair.second with{Start=position}]),position,"已分割字幕。");
         }
     }
     private void CopyObject()

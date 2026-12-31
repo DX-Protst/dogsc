@@ -16,18 +16,6 @@ public partial class MainWindow
     }
     private Choice[] choices=[];
 
-    private void SyncCaptions()
-    {
-        if(movie==null)return;
-        var previous=editingCue>=0&&editingCue<captions.Length?captions[editingCue]:(Subtitle?)null;
-        captions=movie.Subtitles();
-        CaptionList.ItemsSource=captions.Select(c=>new CaptionItem($"{Stamp(c.Start)} – {Stamp(c.End)}",c.Text)).ToArray();
-        if(previous is {} before&&picked.Kind==SelectKind.Caption&&picked.Index==editingCue&&editingCue<captions.Length&&
-            before with {Appearance=null}==captions[editingCue] with{Appearance=null})return;
-        editingCue=-1;
-        CaptionEdit.Visibility=Visibility.Collapsed;
-    }
-
     private void UpdateModelLabel()
     {
         ModelName.Text=File.Exists(modelPath) ? "离线 · "+Path.GetFileName(modelPath):"未选择语音模型";
@@ -86,77 +74,6 @@ public partial class MainWindow
         var next=movie.WithSubtitles(lines);
         Apply(next with {View=next.View with {ShowCaptions=true}},position,status);
         ShowPage(DrawerPage.Subtitles);
-    }
-
-    private async void SaveCaptions(object sender,RoutedEventArgs e)
-    {
-        if(movie==null || captions.Length==0){Notify("没有可导出的字幕。");return;}
-        var dialog=new SaveFileDialog {Title="保存 SRT 字幕",Filter="SRT 字幕|*.srt", DefaultExt=".srt",
-            FileName=Path.GetFileNameWithoutExtension(projectPath??movie.Scenes[0].Source.Video.Path)+".srt"};
-        if(dialog.ShowDialog(this)!=true)return;
-        await WorkAsync("保存字幕",async ct=>
-        {
-            await Subtitles.SaveAsync(dialog.FileName,captions,ct);
-            Notify("已导出 SRT 字幕。",dialog.FileName);
-        });
-    }
-
-    private void EditCue(int index, Subtitle cue)
-    {
-        ForgetMany();
-        picked=index<0?default:new(SelectKind.Caption,index);
-        Inspect(Pane.Caption);
-        editingCue=index;
-        CaptionEdit.Visibility=Visibility.Visible;
-        var lines=cue.Text.ReplaceLineEndings("\n").Split('\n',2);
-        CueText.Text=lines[0];SecondText.Text=lines.Length>1?lines[1]:"";
-        CueStart.Text=Subtitles.Stamp(cue.Start);
-        CueEnd.Text=Subtitles.Stamp(cue.End);
-        CaptionEdit.BringIntoView();
-    }
-
-    private void SelectCaption(object sender,SelectionChangedEventArgs e)
-    {
-        if(!Idle || CaptionList.SelectedIndex<0)return;
-        var index=CaptionList.SelectedIndex;
-        Pause();Seek(captions[index].Start+.001);
-        EditCue(index,captions[index]);
-    }
-
-    private void NewCaption(object sender,RoutedEventArgs e)
-    {
-        if(movie==null)return;
-        Pause();
-        CaptionList.SelectedIndex=-1;
-        double start=Math.Min(position,Math.Max(0,movie.Length-.1));
-        double end=Math.Min(movie.Length,start+2);
-        var following=captions.FirstOrDefault(c=>c.Start>start+.1);
-        if(following.Start>0)end=Math.Min(end,following.Start);
-        EditCue(-1,new(start,end,""));
-        CueText.Focus();
-    }
-
-    private void ApplyCaption(object sender,RoutedEventArgs e)
-    {
-        if(movie==null)return;
-        if(!Subtitles.TryTime(CueStart.Text,out double start) || !Subtitles.TryTime(CueEnd.Text,out double end) ||
-            end<=start || end>movie.Length+.001 || CueText.Text.Trim().Length==0)
-        {
-            Notify("请填写字幕，起止时间可用秒数或 00:00:00,000，终点须晚于起点且不能超出全片。");
-            return;
-        }
-        string text=CueText.Text.Trim().ReplaceLineEndings("\n");
-        if(!string.IsNullOrWhiteSpace(SecondText.Text))text+="\n"+SecondText.Text.Trim().ReplaceLineEndings("\n");
-        var appearance=editingCue>=0&&editingCue<captions.Length?captions[editingCue].Appearance:null;
-        var updated=captions.Where((_,i)=>i!=editingCue).Append(new(start,Math.Min(movie.Length,end),text,appearance));
-        Apply(movie.WithSubtitles(updated),start+.001,"字幕已更新。");
-    }
-
-    private void DeleteCaption(object sender,RoutedEventArgs e)
-    {
-        if(movie==null)return;
-        if(editingCue<0){CaptionEdit.Visibility=Visibility.Collapsed;return;}
-        Apply(movie.WithSubtitles(captions.Where((_,i)=>i!=editingCue)),position,"已删除字幕，画面时长不变。");
     }
 
     private void ClearSuggestions()

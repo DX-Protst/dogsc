@@ -150,7 +150,7 @@ public partial class MainWindow
         if(movie==null)return;
         if(lane==Lane.Caption)
         {
-            Seek(range.Start);EditCue(-1,new(range.Start,range.End,""));CueText.Focus();return;
+            Seek(range.Start);InsertCaption(range.End);return;
         }
         if(lane is Lane.Zoom or Lane.Tilt)AddMotion(lane==Lane.Tilt,span:range);
         else if(lane==Lane.Title)AddItem(TitleItem(0,range.Start,range.End));

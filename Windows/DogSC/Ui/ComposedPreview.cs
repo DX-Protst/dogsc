@@ -103,6 +103,8 @@ internal sealed class ComposedPreview:IDisposable
     public BitmapSource Image=>screen;
     internal void Present(byte[] frame)=>screen.WritePixels(new Int32Rect(0,0,Width,Height),frame,Width*4,0);
     public SceneCamera Motion=>composer.Motion;
+    public IReadOnlyList<(int Index,SKRect Box)> CaptionBoxes=>composer.CaptionBoxes;
+    public (int Index,SKRect Box)? HintBox=>composer.HintBox;
     internal Optics? MonitorEffects {set=>composer.MonitorEffects=value;}
     private static Grab NewGrab(int width,int height,int maximum)
     {
@@ -190,10 +192,11 @@ public partial class MainWindow
         int w=RenderPlan.Even(previewWidth*density),h=RenderPlan.Even(previewHeight*density);
         try
         {
-            if(layered==null||!ReferenceEquals(movie,layered.Film)||layered.Index!=cursor.Index||layered.Width!=w||layered.Height!=h)
+            var display=captionPreview??movie;
+            if(layered==null||!ReferenceEquals(display,layered.Film)||layered.Index!=cursor.Index||layered.Width!=w||layered.Height!=h)
             {
                 ClearComposite();
-                layered=new(movie,cursor.Index,w,h,QueuePausedPreview);
+                layered=new(display,cursor.Index,w,h,QueuePausedPreview);
                 Composed.Source=layered.Image;
                 Composed.Visibility=Visibility.Visible;
                 QueuePausedPreview();
@@ -221,7 +224,7 @@ public partial class MainWindow
             PaintComposition();
             if(layered==null||id!=previewRequest)return;
             var target=layered;
-            var film=movie;var pos=cursor;var preview=previewEffects;
+            var film=captionPreview??movie;var pos=cursor;var preview=previewEffects;
             var bytes=await Task.Run(()=>Tools.ExactAsync(film,pos,target.Width,target.Height,request.Token,preview),request.Token);
             if(id!=previewRequest||playing||!ready||layered!=target||cursor!=pos)return;
             target.Present(bytes);ExactFrameCount++;

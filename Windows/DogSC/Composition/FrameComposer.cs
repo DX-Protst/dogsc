@@ -30,6 +30,7 @@ internal sealed partial class FrameComposer : IDisposable
     {
         scene=movie.Scenes[index];view=movie.DisplayAt(index);
         offset=movie.Start(index);
+        if(view.ShowCaptions&&scene.Edit.Captions.Length!=0)captionTrack=CaptionTrack.For(movie);
         stickers=StickerTrack.For(movie);
         elements=movie.Items.Where(x=>!x.AudioOnly&&!x.IsLens&&!x.Hidden&&movie.Tracks.Visible(x.Lane)&&
             (x.Sticker?stickers.Overlaps(x,offset,offset+scene.Length):x.Start<offset+scene.Length&&x.End>offset))
@@ -50,7 +51,7 @@ internal sealed partial class FrameComposer : IDisposable
         return v.Effects.Any||scene.Source.Video.IsPicture||scene.Edit.FreezeAt.HasValue||scene.Edit.Style!=null||
             (v.Pointer.Visible&&scene.Source.Input?.Pointer is {Length:>0})||
             (v.Hints.Visible&&scene.Edit.HintBlocks.Length!=0)||v.Decor!=new Decoration()||
-            v.Pip!=new CameraStyle()||v.Opening.Enabled||v.Caption!=new CaptionStyle()||scene.Edit.Captions.Any(c=>c.Appearance!=null)||
+            v.Pip!=new CameraStyle()||v.Opening.Enabled||v.Caption!=new CaptionStyle()||v.ShowCaptions&&scene.Edit.Captions.Length>0||
             v.Aspect>0||v.Pointer!=new PointerLook()||movie.Tracks.Hidden.Length!=0||CameraPlan.For(movie).NeedsSceneCamera(index)||
             movie.ActiveElements(start,start+scene.Length).Any(e=>!e.AudioOnly)||
             movie.Items.Any(e=>e.Sticker&&StickerTrack.For(movie).Overlaps(e,start,start+scene.Length));
@@ -61,6 +62,8 @@ internal sealed partial class FrameComposer : IDisposable
         foreach(var image in cursors.Values)image.Dispose();
         foreach(var image in pictures.Values)image.Dispose();
         foreach(var face in faces.Values)face.Dispose();
+        lastCaption?.Image.Dispose();
+        foreach(var entry in drawnCues)if(entry.temporary)entry.image.Dispose();
         background?.Dispose();screenLayer?.Dispose();
     }
 
@@ -175,13 +178,14 @@ internal sealed partial class FrameComposer : IDisposable
             if(filtered)c.Restore();
         }
         double instant=scene.Edit.ToSource(local);
+        PlanCaptions(time);
         if(view.Hints.Visible&&scene.Edit.HintBlocks.Length>0)Hints(c,instant);
         if(view.Opening.Enabled&&time<view.Opening.Duration)
         {
             if(view.Opening.Kind==OpeningKind.Classic)Intro(c,time);
             else DrawOpening(surface,time);
         }
-        if(view.ShowCaptions&&scene.Edit.Captions.Length>0)Captions(c,instant);
+        Captions(c);
         c.Restore();
     }
 

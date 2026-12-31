@@ -26,7 +26,8 @@ internal sealed record SubtitleAppearance(CaptionStyle Caption,double Size,strin
     internal static SubtitleAppearance From(Layout v)=>new(v.Caption,v.CaptionSize,v.CaptionColor,v.CaptionBox);
     internal Layout Apply(Layout v)=>v with {Caption=Caption,CaptionSize=Size,CaptionColor=Color,CaptionBox=Box};
 }
-internal readonly record struct Subtitle(double Start, double End, string Text,SubtitleAppearance? Appearance=null)
+internal readonly record struct Subtitle(double Start, double End, string Text,SubtitleAppearance? Appearance=null,
+    Guid? Continuity=null)
 {
     public bool Covers(double time) => Start <= time && End > time;
 }

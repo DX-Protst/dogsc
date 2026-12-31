@@ -32,7 +32,8 @@ internal sealed class RenderGraph
         cut = scene.Edit;
     }
 
-    public string[] Build(ExportOptions options, VideoEncoding codec, bool intermediate, string destination)
+    public string[] Build(ExportOptions options, VideoEncoding codec, bool intermediate, string destination,
+        bool speechSamples=false)
     {
         bool video = options.Format != FormatKind.Audio;
         bool audio = movie.HasAudio && !movie.Sound.Mute;
@@ -53,6 +54,13 @@ internal sealed class RenderGraph
         var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error", "-n", "-stats_period", "0.2" };
         args.AddRange(inputs);
         args.AddRange(["-filter_complex",string.Join(';',filters)]);
+        if(speechSamples)
+        {
+            // The output clock and mix must match playback, including freezes, fades, and speed changes.
+            if(video||!audio)throw new InvalidOperationException("语音分析需要独立的声音轨道。");
+            args.AddRange(["-map","[sound]","-ar","48000","-ac","2","-c:a","pcm_s16le","-f","s16le","pipe:1"]);
+            return args.ToArray();
+        }
         if (video)
         {
             args.AddRange(["-map","[video]"]);

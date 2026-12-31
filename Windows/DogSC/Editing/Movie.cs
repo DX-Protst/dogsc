@@ -12,7 +12,7 @@ internal sealed record Mix(double SystemVolume = 1, double MicVolume = 1, string
 }
 internal sealed record Layout(double Zoom = 1.6, bool Camera = true, Corner CameraCorner = Corner.BottomRight,
     double CameraWidth = .24, bool Mirror = false, string? Overlay = null, double Inset = 0,
-    string Background = "152C4B", double CaptionSize = .052, bool ShowCaptions = true,
+    string Background = "152C4B", double CaptionSize = .03, bool ShowCaptions = true,
     bool ClickRings = false, string CaptionColor = "FFFFFF", bool CaptionBox = true)
 {
     public double Aspect {get;init;}
@@ -210,7 +210,8 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
             {
                 var mapped = cue with {Start=offset + scene.Edit.ToLocal(cue.Start),
                     End=offset + scene.Edit.ToLocal(cue.End)};
-                if (list.Count > 0 && list[^1].Text == mapped.Text && list[^1].Appearance==mapped.Appearance && Math.Abs(list[^1].End - mapped.Start) < .001)
+                if (list.Count > 0 && list[^1].Continuity==mapped.Continuity && list[^1].Text == mapped.Text &&
+                    list[^1].Appearance==mapped.Appearance && Math.Abs(list[^1].End - mapped.Start) < .001)
                     list[^1] = list[^1] with { End = mapped.End };
                 else list.Add(mapped);
             }
@@ -223,6 +224,11 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
     {
         var cues = captions.Where(c => c.End > c.Start && !string.IsNullOrWhiteSpace(c.Text))
             .OrderBy(c => c.Start).ToArray();
+        // Preserve intentional repetitions ("好"/"好") even when a cue is split at a picture cut.
+        for(int i=1;i<cues.Length;i++)
+            if(cues[i-1].Text==cues[i].Text && cues[i-1].Continuity==cues[i].Continuity &&
+               Math.Abs(cues[i-1].End-cues[i].Start)<.001)
+                cues[i]=cues[i] with{Continuity=Guid.NewGuid()};
         double offset = 0;
         int first = 0;
         var scenes = new List<Scene>();

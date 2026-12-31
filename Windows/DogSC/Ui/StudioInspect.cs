@@ -14,7 +14,8 @@ public partial class MainWindow
     private Scene Current=>movie!.Scenes[cursor.Index];
     private Element? Selected=>movie==null?null:pane==Pane.Element&&picked.Kind==SelectKind.Scene?
         movie.PrimaryMotion(picked.Index):SelectionItem(movie,picked);
-    private void Append(FrameworkElement child)=>InspectorBody.Children.Add(child);
+    private StackPanel? inlineControls;
+    private void Append(FrameworkElement child)=>(inlineControls??InspectorBody).Children.Add(child);
     private void TitleLine(string text)=>Append(Sky.Label(text,13,"Ink",true).Space(0,10,0,6));
     private void Rule()=>Append(Sky.Rule(10));
     private void Help(string text)=>Append(Sky.Hint(text,12).Space(0,6,0,6));

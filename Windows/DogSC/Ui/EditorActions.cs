@@ -185,6 +185,8 @@ public partial class MainWindow
             if(e.Key is Key.Space or Key.Enter&&voiceRecording!=null)_=FinishVoiceAsync(true);
             e.Handled=true;return;
         }
+        if(e.Key==Key.Escape&&movingLine!=null)
+        {FinishCaptionPosition(cancel:true);FinishCanvas();e.Handled=true;return;}
         if (e.Key==Key.Escape && CancelButton.Visibility==Visibility.Visible) { CancelAction(sender,e); e.Handled=true; return; }
         if (!Idle || Keyboard.FocusedElement is TextBoxBase or ComboBox or ComboBoxItem) return;
         if((e.Key==Key.System?e.SystemKey:e.Key) is Key.LeftAlt or Key.RightAlt)Rail.MarkModifier(true);

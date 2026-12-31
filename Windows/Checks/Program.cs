@@ -63,6 +63,8 @@ internal static class Program
                     await CameraMonitorTests.Run(temp.FullName,Directory.CreateDirectory(args[bubble+1]).FullName);
                 if(Array.IndexOf(args,"--titles") is int titles&&titles>=0)
                     await TitleTests.Run(temp.FullName,Directory.CreateDirectory(args[titles+1]).FullName);
+                if(Array.IndexOf(args,"--captions") is int captions&&captions>=0)
+                    await CaptionTests.Run(temp.FullName,Directory.CreateDirectory(args[captions+1]).FullName);
                 if (Array.IndexOf(args,"--bin") is int bin&&bin>=0)
                     await LibraryTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[bin+1]).FullName);
                 if (Array.IndexOf(args,"--style") is int style&&style>=0)

@@ -61,44 +61,26 @@ internal sealed partial class AssistantSession
             return new(film.Remove(spans),$"已剪掉 {spans.Length} 处，共 {spans.Sum(s=>s.Length):0.##} 秒",spans,Lane.Picture);
         }
         var speech=Matching(film,args);
-        Subtitle[] captions;
-        if(name=="subtitles_set_from_words")
+        var captions=args.List("cues",10000).Select(c=>
         {
-            captions=args.List("cues",10000).Select(c=>
-            {
-                var span=Words(speech,c);
-                int first=(int)c.Number("from"),last=(int)c.Number("to");
-                var main=c.Text("text",string.Join(" ",speech.Words[first..(last+1)].Select(w=>w.Text))).Trim();
-                string second=c.Text("secondary").Trim();
-                double start=c.Number("start",span.Start,0,film.Length);
-                return new Subtitle(start,c.Number("end",span.End,start+.001,film.Length),main+(second.Length==0?"":"\n"+second));
-            }).ToArray();
-        }
-        else
-        {
-            var current=film.Subtitles();
-            if(speech.Words.Length==0||current.Length==0)throw new InvalidOperationException("请先生成字幕并识别口播。");
-            int previous=-1;
-            captions=current.Select(c=>
-            {
-                int best=-1;double distance=double.MaxValue;
-                for(int i=previous+1;i<speech.Words.Length;i++)
-                {
-                    var candidate=speech.Words[i];
-                    if(candidate.Start>c.End+3)break;
-                    var delta=Math.Abs(candidate.Start-c.Start)+Math.Abs(candidate.End-c.End);
-                    if(c.Text.StartsWith(candidate.Text,StringComparison.OrdinalIgnoreCase))delta*=.1;
-                    if(delta>=distance||delta>4)continue;
-                    distance=delta;best=i;
-                }
-                if(best<0)return c;
-                previous=best;
-                return c with{Start=speech.Words[best].Start,End=speech.Words[best].End};
-            }).ToArray();
-        }
+            var span=Words(speech,c);
+            int first=(int)c.Number("from"),last=(int)c.Number("to");
+            var main=c.Text("text",string.Join(" ",speech.Words[first..(last+1)].Select(w=>w.Text))).Trim();
+            string second=c.Text("secondary").Trim();
+            double start=c.Number("start",span.Start,0,film.Length);
+            return new Subtitle(start,c.Number("end",span.End,start+.001,film.Length),main+(second.Length==0?"":"\n"+second));
+        }).ToArray();
         if(captions.Length==0)throw new InvalidOperationException("没有匹配到口播。");
         return new(film.WithSubtitles(captions),$"已按口播更新 {captions.Length} 条字幕",
             captions.Select(c=>new SpanTime(c.Start,c.End)).ToArray(),Lane.Caption);
+    }
+    private async Task<AgentChange> Align(Movie film,JsonElement args,CancellationToken ct)
+    {
+        Activity?.Invoke(new("分析短暂静音",[new SpanTime(0,film.Length)],Lane.Audio,Read:true));
+        var previous=film.Subtitles();
+        var lines=await MediaTools.Find().AlignCaptionsAsync(film,args.Text("speechInput","narration")!="recording",null,ct);
+        var changed=lines.Where((c,i)=>c!=previous[i]).Select(c=>new SpanTime(c.Start,c.End)).ToArray();
+        return new(changed.Length==0?film:film.WithSubtitles(lines),$"已对齐 {changed.Length} 条字幕",changed,Lane.Caption);
     }
     private async Task<AgentReply> Speech(Movie film,string name,JsonElement args,CancellationToken ct)
     {
