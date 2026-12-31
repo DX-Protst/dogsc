@@ -21,10 +21,13 @@ public partial class App : Application
         if(e.Args is ["--export" or "--example" or "--transcribe",..])
         {
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
-            if(Console.IsOutputRedirected||Console.IsErrorRedirected)
-                Console.OutputEncoding=new System.Text.UTF8Encoding(false);
             try
             {
+                // A GUI process can have redirected handles without an attached console.
+                // Configure the streams themselves rather than changing a console code page.
+                var utf8=new System.Text.UTF8Encoding(false);
+                Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),utf8){AutoFlush=true});
+                Console.SetError(new StreamWriter(Console.OpenStandardError(),utf8){AutoFlush=true});
                 var tools=MediaTools.Find();
                 if(e.Args is ["--example",var root])
                     Console.WriteLine(await StudioExample.CreateAsync(Path.GetFullPath(root),tools,default));
