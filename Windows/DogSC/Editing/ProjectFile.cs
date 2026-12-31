@@ -21,7 +21,8 @@ internal static partial class ProjectFile
     private sealed record RecordingInfo(Guid Id,int Media,string Label,bool Imported,Guid? OriginalId);
     private sealed record Manifest(int Version, Media[] Sources, Segment[] Clips, Layout View, Mix Sound,
         Element[]? Items=null,TrackState? Tracks=null,LibraryAsset[]? Library=null,string? Name=null,ExportOptions? Output=null,
-        SourceMark[]? Bookmarks=null,MediaFolder[]? Folders=null,RecordingInfo[]? Recordings=null,ShotMemory? LastEffects=null);
+        SourceMark[]? Bookmarks=null,MediaFolder[]? Folders=null,RecordingInfo[]? Recordings=null,ShotMemory? LastEffects=null,
+        Dictionary<string,byte[]>? TitleImages=null);
 
     public static Task SaveAsync(Movie movie, string path, CancellationToken ct = default, bool replace = true)
     {
@@ -41,16 +42,24 @@ internal static partial class ProjectFile
         var recordings=movie.RecordingSources();
         var sources=movie.Scenes.Select(s=>s.Source).Concat(recordings.Select(s=>s.Source)).Distinct().ToArray();
         if(sources.Length>Movie.MaxScenes)throw new InvalidOperationException("工程里的素材超过 2000 项。");
+        var titles=new Dictionary<string,byte[]>();
+        Element PortableItem(Element item)
+        {
+            if(item.Kind==ElementKind.Title&&item.Title.Fitted&&item.Title.Plate is {} plate)
+                titles.TryAdd(plate.Id,plate.Bytes);
+            else if(item.Title.ArtworkId!=null)item=item with{Title=item.Title.Editable};
+            return item with {File=Relative(item.File)};
+        }
         var manifest = new Manifest(1, sources.Select(source => new Media(Relative(source.Video.Path)!,
                 source.Clicks, Relative(source.SystemAudio), Relative(source.Microphone), Relative(source.Camera),
                 source.CameraOffset,source.Input)).ToArray(),
             movie.Scenes.Select(s => new Segment(Array.IndexOf(sources,s.Source),RelativeCut(s.Edit with {Markers=[]}))).ToArray(),
             movie.View with { Overlay = Relative(movie.View.Overlay),Decor=movie.View.Decor with {Picture=Relative(movie.View.Decor.Picture)} },
             movie.Sound with { ExtraAudio = Relative(movie.Sound.ExtraAudio) },
-            movie.Items.Select(e=>e with {File=Relative(e.File)}).ToArray(),movie.Tracks with{Locked=[]},
+            movie.Items.Select(PortableItem).ToArray(),movie.Tracks with{Locked=[]},
             movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name,movie.Output,movie.AllBookmarks(),movie.Folders,
             recordings.Select(r=>new RecordingInfo(r.Id,Array.IndexOf(sources,r.Source),r.Label,r.Imported,r.OriginalId)).ToArray(),
-            movie.LastEffects);
+            movie.LastEffects,titles.Count>0?titles:null);
         return WriteAtomicAsync(path, async stream =>
         {
             await JsonSerializer.SerializeAsync(stream,manifest,Json,ct).ConfigureAwait(false);
@@ -207,6 +216,23 @@ internal static partial class ProjectFile
             Sources=slots.Select(s=>new RecordingSlot(s.Id,assets[s.Media],s.Label,s.Imported,s.OriginalId)).ToArray()
         };
         if(recordingsOnly)movie=movie with{Scenes=movie.Sources.Select(s=>s.Materialize()).ToArray()};
+        if(!recordingsOnly)
+        {
+            var plates=new Dictionary<(string Id,TitleStyle Style),TitleStyle>();
+            for(int i=0;i<movie.Items.Length;i++)
+            {
+                var item=movie.Items[i];
+                if(item is not {Kind:ElementKind.Title,Title.ArtworkId:{} id})continue;
+                if(!plates.TryGetValue((id,item.Title),out var restored))
+                {
+                    if(id.Length!=64||data.TitleImages==null||!data.TitleImages.TryGetValue(id,out var png)||png==null)
+                        throw new InvalidDataException("工程缺少标题图片。");
+                    restored=TitlePlate.Restore(item.Title,png);
+                    plates[(id,item.Title)]=restored;
+                }
+                movie.Items[i]=item with{Title=restored};
+            }
+        }
         ValidateComposition(movie);
         return movie;
     }

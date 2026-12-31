@@ -178,8 +178,8 @@ public partial class MainWindow
                 PickObject(new(SelectKind.Element,item.i));
                 if(e.ClickCount==2&&item.it.Kind==ElementKind.Title)
                 {
-                    Prompt(ShowInspector.Visibility==Visibility.Visible?ShowInspector:InspectorTitle,"标题文字",item.it.Title.Text,
-                        text=>AdjustElement(a=>a with{Title=a.Title with{Text=text}}),limit:4000);return;
+                    if(!inspectorVisible)SetInspector(true);
+                    BeginTitleEdit();e.Handled=true;return;
                 }
             }
             target=BoxTarget.Item;

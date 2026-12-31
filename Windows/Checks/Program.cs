@@ -61,6 +61,8 @@ internal static class Program
                 if (args.Contains("--session")) await UiChecks.RecordingAsync(temp.FullName);
                 if(Array.IndexOf(args,"--camera-monitor") is int bubble&&bubble>=0)
                     await CameraMonitorTests.Run(temp.FullName,Directory.CreateDirectory(args[bubble+1]).FullName);
+                if(Array.IndexOf(args,"--titles") is int titles&&titles>=0)
+                    await TitleTests.Run(temp.FullName,Directory.CreateDirectory(args[titles+1]).FullName);
                 if (Array.IndexOf(args,"--bin") is int bin&&bin>=0)
                     await LibraryTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[bin+1]).FullName);
                 if (Array.IndexOf(args,"--style") is int style&&style>=0)

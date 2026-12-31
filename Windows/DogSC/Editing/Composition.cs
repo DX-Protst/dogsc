@@ -64,7 +64,13 @@ internal sealed record TitleStyle(Heading Template=Heading.Bold,string Text="标
     string Family="Microsoft YaHei UI",double Size=66,bool Bold=true,bool Italic=false,bool Underline=false,
     string Color="FFFFFF",string Accent="2166DA",TextAlign Alignment=TextAlign.Center,double Spacing=0,
     double LineHeight=1.15,double Shadow=.4,double Stroke=0,string Outline="101213",
-    string Box="141B28",double BoxOpacity=0,double Radius=12,double Padding=20);
+    string Box="141B28",double BoxOpacity=0,double Radius=12,double Padding=20)
+{
+    public string? ArtworkId {get;init;}
+    [JsonIgnore] public TitlePlate? Plate {get;init;}
+    internal TitleStyle Editable=>this with {ArtworkId=null,Plate=null};
+    [JsonIgnore] public bool Fitted=>Plate!=null&&Plate.Source==(Editable with{Shadow=Plate.Source.Shadow});
+}
 
 internal enum Flight { None,Top,Bottom,Left,Right }
 internal sealed record Lens(LensMode Mode=LensMode.Fixed,double Amount=1.65,double X=.5,double Y=.5,

@@ -18,33 +18,23 @@ public partial class MainWindow
         picked=new(SelectKind.Element,film.Items.Length-1);
         pane=item.Kind switch {ElementKind.Zoom=>Pane.Zoom,ElementKind.Tilt=>Pane.Tilt,_=>item.AudioOnly?Pane.Audio:Pane.Element};
         Rail.Collapsed.Remove(item.Lane);Rail.Folded.Remove(item.Lane);
-        double at=item.Start+Math.Min(item.Length*.5,item.Transition.In==Animation.None?.01:item.Transition.Enter+.03);
+        double at=item.Start+Math.Min(item.Length*.5,item.Transition.In==Animation.None?.01:item.Transition.Enter+(item.Kind==ElementKind.Title?.08:.03));
         if(item.IsLens)at=(item.Start+item.End)*.5;
         Apply(film,at,"已添加"+item.Label+"。");
         if(!inspectorVisible&&ActualWidth>=965)SetInspector(true);
         Inspector.ScrollToTop();
     }
-    private Element TitleItem(int index,double? start=null,double? end=null)
-    {
-        double length=movie?.Length??5;
-        double a=start??Math.Min(position,Math.Max(0,length-.2));
-        string[] examples=["STUDIO","片名","01   /   开场","尾声"];
-        var title=new TitleStyle((Heading)index,examples[index],Size:index==0?110:84,
-            Family:index==0?"Arial Black":index==3?"SimSun":"Microsoft YaHei UI",Spacing:index==1?20:0,Bold:index!=3);
-        return new(ElementKind.Title,a,end??Math.Min(length,a+3),new(.19,.37,.62,.26))
-            {Title=title,Transition=new(Animation.Pop,Animation.Fade,.45,.3),Width=0};
-    }
     private void TitleShelf()
     {
         void RowButton(string text,string icon,Action act)=>Shelf.Children.Add(Wide(icon,text,act).Paint("Well").Space(0,3,0,8));
-        RowButton("添加标题","text",()=>AddItem(TitleItem(0) with{Title=new(Text:"标题文字",Size:86)}));
+        RowButton("添加标题","text",()=>AddItem(TitleItem(0,text:"输入标题")));
         var cards=Enumerable.Range(0,4).Select(index=>
         {
             var item=TitleItem(index);var t=item.Title;
             var b=Sky.Button(t.Text,()=>AddItem(TitleItem(index)),"Bare");
             b.Height=55;b.Margin=new Thickness(3);
-            var text=Sky.Label(index==1?"片 名":t.Text,index==2?16:19,null,t.Bold);
-            text.FontFamily=new FontFamily(t.Family);text.Foreground=Brushes.White;
+            var text=Sky.Label(index==1?"片 名":t.Text,index==2?17:19,null,t.Bold);
+            text.FontFamily=new FontFamily(t.Family+", Microsoft YaHei UI");text.Foreground=Brushes.White;
             text.HorizontalAlignment=HorizontalAlignment.Center;
             var back=new Border{Background=new SolidColorBrush(Color.FromRgb(33,33,33)),CornerRadius=new(11),Height=55,Child=text};
             b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Content=back;
@@ -93,27 +83,9 @@ public partial class MainWindow
         };
         if(item.AudioOnly){AudioElementPage(item);return;}
         if(item.Kind==ElementKind.ScreenEffect){EffectsPage(item);return;}
-        void Title(Func<TitleStyle,TitleStyle> update,string? key=null)=>AdjustElement(e=>e with{Title=update(e.Title)},key);
         if(item.Kind==ElementKind.Title)
         {
-            var t=item.Title;
-            TitleLine("文字");Append(Input(t.Text,text=>Title(a=>a with{Text=text}),true,4000));
-            TitleLine("字形");
-            FontControl(t.Family,t.Bold,f=>Title(a=>a with {Family=f}),b=>Title(a=>a with{Bold=b}));
-            Append(Swatch("文字颜色",t.Color,x=>Title(a=>a with{Color=x})));
-            Value("字号",t.Size,8,360,86,x=>Title(a=>a with{Size=x},"titleSize"));
-            Value("字间距",t.Spacing,-12,64,0,x=>Title(a=>a with{Spacing=x},"spacing"));
-            Value("行高",t.LineHeight,.5,3,1.15,x=>Title(a=>a with{LineHeight=x},"lineHeight"),"×",2);
-            Append(Sky.Segments(["左对齐","居中","右对齐"],(int)t.Alignment,i=>Title(a=>a with{Alignment=(TextAlign)i})).Space(0,2,0,6));
-            Check("斜体",t.Italic,b=>Title(a=>a with{Italic=b}));
-            Check("下划线",t.Underline,b=>Title(a=>a with{Underline=b}));
-            Percent("文字阴影",t.Shadow,.4,x=>Title(a=>a with{Shadow=x},"shadowText"));
-            Value("描边",t.Stroke,0,24,0,x=>Title(a=>a with{Stroke=x},"strokeText"),"",1);
-            Append(Swatch("描边颜色",t.Outline,x=>Title(a=>a with{Outline=x})));
-            Percent("底框",t.BoxOpacity,0,x=>Title(a=>a with{BoxOpacity=x},"titleBox"));
-            Append(Swatch("底框颜色",t.Box,x=>Title(a=>a with{Box=x})));
-            Value("留白",t.Padding,0,100,20,x=>Title(a=>a with{Padding=x},"pad"));
-            Value("圆角",t.Radius,0,150,12,x=>Title(a=>a with{Radius=x},"round"));
+            TitleInspector(item);
         }
         else if(item.Kind is ElementKind.Spotlight or ElementKind.Blur or ElementKind.Block)
         {
@@ -191,5 +163,27 @@ public partial class MainWindow
         var next=movie.Items.ToArray();
         for(int i=0;i<list.Count;i++)next[list[i].i]=list[i].e with {Layer=i+1};
         Apply(movie with {Items=next},position,"已调整图层顺序。");
+    }
+}
+
+public partial class MainWindow
+{
+    private void AdvancedText(TitleStyle t)
+    {
+        void Title(Func<TitleStyle,TitleStyle> update,string? key=null)=>AdjustElement(e=>e with{Title=update(e.Title.Editable)},key);
+        FontControl(t.Family,t.Bold,f=>Title(a=>a with {Family=f}),b=>Title(a=>a with{Bold=b}));
+        Value("字号",t.Size,8,360,86,x=>Title(a=>a with{Size=x},"titleSize"));
+        Value("字间距",t.Spacing,-12,64,0,x=>Title(a=>a with{Spacing=x},"spacing"));
+        Value("行高",t.LineHeight,.5,3,1.15,x=>Title(a=>a with{LineHeight=x},"lineHeight"),"×",2);
+        Append(Sky.Segments(["左对齐","居中","右对齐"],(int)t.Alignment,i=>Title(a=>a with{Alignment=(TextAlign)i})).Space(0,2,0,6));
+        Check("斜体",t.Italic,b=>Title(a=>a with{Italic=b}));
+        Check("下划线",t.Underline,b=>Title(a=>a with{Underline=b}));
+        Percent("文字阴影",t.Shadow,.4,x=>Title(a=>a with{Shadow=x},"shadowText"));
+        Value("描边",t.Stroke,0,24,0,x=>Title(a=>a with{Stroke=x},"strokeText"),"",1);
+        Append(Swatch("描边颜色",t.Outline,x=>Title(a=>a with{Outline=x})));
+        Percent("底框",t.BoxOpacity,0,x=>Title(a=>a with{BoxOpacity=x},"titleBox"));
+        Append(Swatch("底框颜色",t.Box,x=>Title(a=>a with{Box=x})));
+        Value("留白",t.Padding,0,100,20,x=>Title(a=>a with{Padding=x},"pad"));
+        Value("圆角",t.Radius,0,150,12,x=>Title(a=>a with{Radius=x},"round"));
     }
 }

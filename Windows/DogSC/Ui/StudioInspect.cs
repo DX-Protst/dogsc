@@ -99,6 +99,7 @@ public partial class MainWindow
             picked.Index>=movie.Scenes[picked.Scene].Edit.HintBlocks.Length))pane=Pane.Canvas;
         if(pane!=Pane.Effects&&!(pane is Pane.Zoom or Pane.Tilt&&motionTab==2)&&Selected?.Kind!=ElementKind.ScreenEffect)
         {previewEffects=null;compareScreen=false;hoverTexture=null;}
+        editCurrentTitle=null;
         InspectorBody.Children.Clear();InspectorTools.Children.Clear();
         if(batch.Length>1){BatchInspect();return;}
         InspectorBack.Visibility=Visible(pane!=Pane.Canvas);

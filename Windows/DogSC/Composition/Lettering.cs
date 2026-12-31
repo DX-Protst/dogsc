@@ -35,7 +35,7 @@ internal sealed partial class FrameComposer
             while(max>min+1)
             {
                 int mid=(min+max)/2;
-                if(font.MeasureText(paragraph[starts[i]..Index(mid)])<=width)min=mid;else max=mid;
+                if(Glyphs.Measure(paragraph[starts[i]..Index(mid)],font)<=width)min=mid;else max=mid;
             }
             if(min<starts.Length)
             {
@@ -69,24 +69,11 @@ internal sealed partial class FrameComposer
     private void Line(SKCanvas c,string text,SKFont font,float x,float baseY,TextAlign alignment,SKColor color,
         double shadow=0,float stroke=0,string outline="000000",float spacing=0,bool underline=false)
     {
-        int[]? starts=Math.Abs(spacing)>.01?StringInfo.ParseCombiningCharacters(text):null;
-        float width=font.MeasureText(text)+Math.Max(0,(starts?.Length??0)-1)*spacing;
+        using var glyphs=new Glyphs(text,font,spacing);
+        float width=glyphs.Width;
         x-=alignment switch {TextAlign.Center=>width/2,TextAlign.Right=>width,_=>0};
         using var pen=Paint(color);
-        void Draw()
-        {
-            if(starts==null)c.DrawText(text,x,baseY,SKTextAlign.Left,font,pen);
-            else
-            {
-                float left=x;
-                for(int i=0;i<starts.Length;i++)
-                {
-                    string g=text[starts[i]..(i+1==starts.Length?text.Length:starts[i+1])];
-                    c.DrawText(g,left,baseY,SKTextAlign.Left,font,pen);
-                    left+=font.MeasureText(g)+spacing;
-                }
-            }
-        }
+        void Draw()=>glyphs.Draw(c,x,baseY,pen);
         if(shadow>0)
         {
             using var blur=SKMaskFilter.CreateBlur(SKBlurStyle.Normal,Math.Max(.45f,font.Size*.085f));
@@ -125,7 +112,7 @@ internal sealed partial class FrameComposer
             }
         }
         if(lines.Count==0)return;
-        float width=lines.Max(l=>l.Font.MeasureText(l.Text))+size*.7f;
+        float width=lines.Max(l=>Glyphs.Measure(l.Text,l.Font))+size*.7f;
         float h=lines.Sum(l=>l.Font.Size)*(float)s.LineHeight+size*.34f;
         var box=SKRect.Create((Width-width)/2,Height*(float)(1-s.Margin)-h,width,h);
         if(box.Top<0)box.Offset(0,-box.Top);
@@ -154,6 +141,20 @@ internal sealed partial class FrameComposer
 
     private void HeadingCard(SKCanvas c,TitleStyle s,SKRect rect,double reveal)
     {
+        if(s.Fitted&&s.Plate is {} plate&&reveal>=1)
+        {
+            string key="title:"+plate.Id;
+            if(!pictures.TryGetValue(key,out var image))pictures[key]=image=SKImage.FromEncodedData(plate.Bytes)
+                ??throw new InvalidDataException("标题图片已损坏。");
+            if(s.Shadow>0)
+            {
+                using var filter=SKImageFilter.CreateDropShadowOnly(0,3*unit,9*unit,9*unit,Color("000000",s.Shadow));
+                using var pen=new SKPaint{ImageFilter=filter};
+                c.DrawImage(image,rect,Linear,pen);
+            }
+            c.DrawImage(image,rect,Linear);
+            return;
+        }
         float size=(float)s.Size*unit;
         using var font=Font(s.Family,size,s.Bold,s.Italic);
         using var second=Font(s.Family,size*.55f,false);
@@ -162,7 +163,7 @@ internal sealed partial class FrameComposer
         float height=lines.Length*lineHeight+(s.Secondary.Length>0?.78f*size:0);
         float pad=(float)s.Padding*unit;
         float space=(float)s.Spacing*unit;
-        float width=Math.Max(second.MeasureText(s.Secondary),lines.Max(l=>font.MeasureText(l)+Math.Max(0,l.Length-1)*space));
+        float width=Math.Max(Glyphs.Measure(s.Secondary,second),lines.Max(l=>Glyphs.Measure(l,font,space)));
         float scale=Math.Min(1,Math.Min(rect.Width/Math.Max(1,width+2*pad),rect.Height/Math.Max(1,height+2*pad)));
         c.Save();c.Translate(rect.MidX,rect.MidY);c.Scale(scale);
         if(s.BoxOpacity>0)
