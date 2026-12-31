@@ -13,6 +13,9 @@ internal sealed partial class FrameComposer : IDisposable
     private readonly Dictionary<string,SKImage> pictures=new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string,bool,bool),SKTypeface> faces=[];
     private SKImage? background;
+    private SKSurface? screenLayer;
+    internal Optics? MonitorEffects {get;set;}
+    private float curvature;
     private readonly double offset;
     private readonly bool pictureVisible;
     internal SceneCamera Motion {get;}
@@ -40,7 +43,7 @@ internal sealed partial class FrameComposer : IDisposable
     {
         var scene=movie.Scenes[index];var v=movie.DisplayAt(index);
         double start=movie.Start(index);
-        return scene.Source.Video.IsPicture||scene.Edit.FreezeAt.HasValue||scene.Edit.Style!=null||
+        return v.Effects.Any||scene.Source.Video.IsPicture||scene.Edit.FreezeAt.HasValue||scene.Edit.Style!=null||
             (v.Pointer.Visible&&scene.Source.Input?.Pointer is {Length:>0})||
             (v.Hints.Visible&&scene.Edit.HintBlocks.Length!=0)||v.Decor!=new Decoration()||
             v.Pip!=new CameraStyle()||v.Opening.Enabled||v.Caption!=new CaptionStyle()||scene.Edit.Captions.Any(c=>c.Appearance!=null)||
@@ -53,7 +56,7 @@ internal sealed partial class FrameComposer : IDisposable
         foreach(var image in cursors.Values)image.Dispose();
         foreach(var image in pictures.Values)image.Dispose();
         foreach(var face in faces.Values)face.Dispose();
-        background?.Dispose();
+        background?.Dispose();screenLayer?.Dispose();
     }
 
     internal static SKColor Color(string hex,double opacity=1)
@@ -102,29 +105,39 @@ internal sealed partial class FrameComposer : IDisposable
         c.Save();
         if(scene.Source.Video.IsPicture&&image==null)image=Photo(scene.Source.Video.Path);
         var pose=Motion.At(local,Width,Height);
-        Background(c,image,time);
+        curvature=0;Background(c,image,time);
         if(pictureVisible&&image!=null&&!elements.Any(e=>e.HideScreen&&e.Active(time)))
         {
-            var lens=pose.Tilt?.Lens;
-            if(lens!=null&&lens.MotionBlur>.001&&pose.Amount is >.001 and <.999)
+            var optics=Motion.Appearance(local,MonitorEffects);
+            var glass=optics.Surface;
+            var focus=optics.Any?Motion.Attention(local,pose):new SKPoint(full.MidX,full.MidY);
+            focus=new(Math.Clamp(focus.X,0,Width),Math.Clamp(focus.Y,0,Height));
+            if(glass.Style==Texture.Crt)curvature=(float)glass.Power;
+            if(glass.Style!=Texture.None&&glass.Power>.0001)
             {
-                // Accumulate temporal samples around the exposure, without feeding blur back
-                // into the next frame. The UI can jump directly to any time.
-                float shutter=(float)lens.MotionBlur/32;
-                Card(c,image,Motion.At(local-shutter,Width,Height),local);
-                for(int i=1;i<=3;i++)
+                int px=(int)Math.Ceiling(.02875*Width*curvature+1),py=(int)Math.Ceiling(.02875*Height*curvature+1);
+                int w=Width+2*px,h=Height+2*py;
+                if(screenLayer==null||screenLayer.Canvas.DeviceClipBounds.Width!=w||screenLayer.Canvas.DeviceClipBounds.Height!=h)
                 {
-                    using var alpha=Paint(SKColors.White.WithAlpha((byte)(255/(i+1))));
-                    c.SaveLayer(alpha);
-                    Card(c,image,Motion.At(local-shutter+2*shutter*i/3,Width,Height),local);
-                    c.Restore();
+                    screenLayer?.Dispose();
+                    screenLayer=SKSurface.Create(new SKImageInfo(w,h,SKColorType.Bgra8888,SKAlphaType.Premul));
                 }
+                var layer=screenLayer.Canvas;
+                layer.Clear(SKColors.Transparent);layer.Save();layer.Translate(px,py);
+                Expose(layer,image,pose,local);layer.Restore();
+                using var shot=screenLayer.Snapshot();
+                SKPoint origin=pose.Project(0,0),across=pose.Project(1,0);
+                float length=Math.Max(1,(across-origin).Length);
+                var axis=new SKPoint((across.X-origin.X)/length,(across.Y-origin.Y)/length);
+                ScreenGlass.Render(c,shot,Width,Height,glass,focus,origin,axis,time,
+                    Math.Max(.25f,length/Math.Max(1,pose.Screen.Width)*(float)pose.Crop.W),px,py);
+                if(curvature>0)focus=ScreenGlass.TubePoint(focus,Width,Height,curvature);
             }
-            else Card(c,image,pose,local);
-            if(lens!=null&&pose.Amount>.001)Depth(surface,pose,lens);
+            else Expose(c,image,pose,local);
+            if(optics.Depth>0||optics.Vignette>0)Depth(surface,pose,optics,focus);
         }
         foreach(var e in elements)
-            if(e.Active(time))Layer(surface,e,time,getFrame);
+            if(e.Kind!=ElementKind.ScreenEffect&&e.Active(time))Layer(surface,e,time,getFrame);
         if(camera!=null&&view.Camera&&!elements.Any(e=>e.HideCamera&&e.Active(time)))Camera(c,camera,pose);
         double instant=scene.Edit.ToSource(local);
         if(view.Hints.Visible&&scene.Edit.HintBlocks.Length>0)Hints(c,instant);
@@ -135,6 +148,26 @@ internal sealed partial class FrameComposer : IDisposable
         }
         if(view.ShowCaptions&&scene.Edit.Captions.Length>0)Captions(c,instant);
         c.Restore();
+    }
+
+    private void Expose(SKCanvas canvas,SKImage image,SceneCamera.Pose pose,double local)
+    {
+        var lens=pose.Tilt?.Lens;
+        if(lens==null||lens.MotionBlur<.001){Card(canvas,image,pose,local);return;}
+        double exposure=lens.MotionBlur/40;
+        var before=Motion.At(Math.Max(0,local-exposure),Width,Height);
+        var after=Motion.At(Math.Min(scene.Length,local+exposure),Width,Height);
+        float travel=(before.Project(0,0)-after.Project(0,0)).Length+(before.Project(1,1)-after.Project(1,1)).Length;
+        if(travel<.6){Card(canvas,image,pose,local);return;}
+        int steps=Math.Clamp((int)Math.Ceiling(travel/6),3,9);
+        for(int i=0;i<steps;i++)
+        {
+            double t=Math.Clamp(local+exposure*(2d*i/(steps-1)-1),0,scene.Length);
+            using var alpha=Paint(SKColors.White.WithAlpha((byte)(255/(i+1))));
+            canvas.SaveLayer(alpha);
+            Card(canvas,image,Motion.At(t,Width,Height),t);
+            canvas.Restore();
+        }
     }
 
     private void Card(SKCanvas c,SKImage image,SceneCamera.Pose pose,double local)
@@ -204,20 +237,22 @@ internal sealed partial class FrameComposer : IDisposable
         PointerArt.Draw(c,sprite,Project(point.X,point.Y),size,point.Roll*p.Swing/2,opacity);
     }
 
-    private void Depth(SKSurface surface,SceneCamera.Pose pose,Lens lens)
+    private void Depth(SKSurface surface,SceneCamera.Pose pose,Optics lens,SKPoint focus)
     {
         var c=surface.Canvas;
         if(lens.Depth>0)
         {
             using var clear=surface.Snapshot();
-            double angle=lens.Direction*Math.PI/180;
+            double angle=lens.Automatic?-18+((pose.Tilt?.Lens.Roll??0)+.29*(pose.Tilt?.Lens.Yaw??0))*pose.Amount:lens.Angle;
+            angle*=Math.PI/180;
             float dx=(float)Math.Sin(angle),dy=(float)Math.Cos(angle);
             float half=(Math.Abs(dx)*Width+Math.Abs(dy)*Height)/2;
             var start=new SKPoint(Width/2f-dx*half,Height/2f-dy*half);
             var end=new SKPoint(Width/2f+dx*half,Height/2f+dy*half);
-            float begin=(float)Math.Max(.001,lens.Focus-lens.Clear/2),stop=(float)Math.Min(.999,lens.Focus+lens.Clear/2);
+            float anchor=Math.Clamp(.5f+((focus.X-Width/2f)*dx+(focus.Y-Height/2f)*dy)/(2*half)+(float)lens.Position-.5f,.001f,.999f);
+            float begin=(float)Math.Max(.001,anchor-lens.Clear/2),stop=(float)Math.Min(.999,anchor+lens.Clear/2);
             stop=Math.Max(begin,stop);begin=Math.Min(stop,begin);
-            float blur=(float)(lens.Depth*pose.Amount*14*unit);
+            float blur=(float)(lens.Depth*14*unit);
             using var filter=SKImageFilter.CreateBlur(blur,blur,SKShaderTileMode.Clamp);
             using var mask=SKShader.CreateLinearGradient(start,end,[SKColors.White,SKColors.Transparent,SKColors.Transparent,SKColors.White],
                 [0,begin,stop,1],SKShaderTileMode.Clamp);
@@ -229,8 +264,8 @@ internal sealed partial class FrameComposer : IDisposable
         }
         if(lens.Vignette>0)
         {
-            using var radial=SKShader.CreateRadialGradient(new(full.MidX,full.MidY),MathF.Sqrt(Width*Width+Height*Height)/2,
-                [SKColors.Transparent,Color("000000",lens.Vignette*pose.Amount)],[.3f,1],SKShaderTileMode.Clamp);
+            using var radial=SKShader.CreateRadialGradient(focus,MathF.Sqrt(Width*Width+Height*Height)*.61f,
+                [SKColors.Transparent,Color("000000",lens.Vignette)],[.3f,1],SKShaderTileMode.Clamp);
             using var pen=new SKPaint{Shader=radial};c.DrawRect(full,pen);
         }
     }

@@ -103,6 +103,7 @@ internal sealed class ComposedPreview:IDisposable
     public BitmapSource Image=>screen;
     internal void Present(byte[] frame)=>screen.WritePixels(new Int32Rect(0,0,Width,Height),frame,Width*4,0);
     public SceneCamera Motion=>composer.Motion;
+    internal Optics? MonitorEffects {set=>composer.MonitorEffects=value;}
     private static Grab NewGrab(int width,int height,int maximum)
     {
         double k=Math.Min(1,maximum/(double)Math.Max(width,height));
@@ -178,7 +179,7 @@ public partial class MainWindow
     private void PaintComposition()
     {
         if(movie==null||previewWidth<=0||previewHeight<=0||!ready||
-            !FrameComposer.Required(movie,cursor.Index))
+            (previewEffects==null&&!FrameComposer.Required(movie,cursor.Index)))
         {
             if(layered!=null)ClearComposite();
             return;
@@ -197,6 +198,7 @@ public partial class MainWindow
                 Composed.Visibility=Visibility.Visible;
                 QueuePausedPreview();
             }
+            layered.MonitorEffects=previewEffects;
             layered.Draw(cursor,Player,pipReady&&PipBorder.Visibility==Visibility.Visible?Pip:null,playing);
         }
         catch(Exception ex)
@@ -207,7 +209,7 @@ public partial class MainWindow
 
     private async void QueuePausedPreview()
     {
-        if(playing||movie==null||!ready||!FrameComposer.Required(movie,cursor.Index))return;
+        if(playing||movie==null||!ready||previewEffects==null&&!FrameComposer.Required(movie,cursor.Index))return;
         frameRequest?.Cancel();
         int id=++previewRequest;
         using var request=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -219,8 +221,8 @@ public partial class MainWindow
             PaintComposition();
             if(layered==null||id!=previewRequest)return;
             var target=layered;
-            var film=movie;var pos=cursor;
-            var bytes=await Task.Run(()=>Tools.ExactAsync(film,pos,target.Width,target.Height,request.Token),request.Token);
+            var film=movie;var pos=cursor;var preview=previewEffects;
+            var bytes=await Task.Run(()=>Tools.ExactAsync(film,pos,target.Width,target.Height,request.Token,preview),request.Token);
             if(id!=previewRequest||playing||!ready||layered!=target||cursor!=pos)return;
             target.Present(bytes);ExactFrameCount++;
         }

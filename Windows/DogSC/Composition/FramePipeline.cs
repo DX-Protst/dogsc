@@ -96,20 +96,20 @@ internal sealed class VideoReader:IDisposable
 
 internal sealed partial class MediaTools
 {
-    internal async Task<byte[]> ExactAsync(Movie movie,PlayPosition pos,int width,int height,CancellationToken ct)
+    internal async Task<byte[]> ExactAsync(Movie movie,PlayPosition pos,int width,int height,CancellationToken ct,Optics? preview=null)
     {
         using var data=new MemoryStream(width*height*4);
         var part=new RenderPart(movie.Scenes[pos.Index],pos.Index,1,60,(long)Math.Round(pos.Offset*60));
-        await ComposeAsync(data,movie,new(width,height,part.Fps,[part],1),part,ct,pos.Local).ConfigureAwait(false);
+        await ComposeAsync(data,movie,new(width,height,part.Fps,[part],1),part,ct,pos.Local,preview).ConfigureAwait(false);
         return data.GetBuffer();
     }
-    internal async Task ComposeAsync(Stream pipe,Movie movie,RenderPlan plan,RenderPart part,CancellationToken ct,double seek=0)
+    internal async Task ComposeAsync(Stream pipe,Movie movie,RenderPlan plan,RenderPart part,CancellationToken ct,double seek=0,Optics? preview=null)
     {
         var scene=part.Scene;
         var clip=scene.Source.Video;
         var cut=scene.Edit;
         var view=movie.DisplayAt(part.Index);
-        using var composer=new FrameComposer(movie,part.Index,plan.Width,plan.Height);
+        using var composer=new FrameComposer(movie,part.Index,plan.Width,plan.Height){MonitorEffects=preview};
         using var output=new PixelFrame(plan.Width,plan.Height);
         using var surface=output.Surface();
         bool frozen=cut.FreezeAt!=null;

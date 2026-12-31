@@ -7,7 +7,7 @@ internal enum Mockup { None, Mac, Windows, Browser, Phone, Tablet, Display }
 internal enum FrameFit { Fit,Fill,Stretch }
 internal enum Shape { Frame, Rounded, Circle, Squircle }
 internal enum Lane { Keys,Title,Overlay,Caption,Effect,Picture,Zoom,Tilt,Camera,Audio,Music,Narration }
-internal enum ElementKind { Title,Image,Video,Html,Spotlight,Blur,Block,Arrow,Box,Zoom,Tilt,Audio,Music,Narration }
+internal enum ElementKind { Title,Image,Video,Html,Spotlight,Blur,Block,Arrow,Box,Zoom,Tilt,Audio,Music,Narration,ScreenEffect }
 internal enum Animation { None,Fade,Rise,Drop,Push,Pop,Type,Blur,Spin }
 internal enum Timing { Spring,Ease,Linear,Slow,Quick,Custom }
 internal enum Heading { Bold,Spaced,Chapter,Serif }
@@ -51,13 +51,13 @@ internal sealed record Opening(bool Enabled=false,string Title="DogSC",string Su
 /// <summary>Style properties that can be detached from the project for one main clip.</summary>
 internal sealed record SceneStyle(Decoration Decor,PointerLook Pointer,double Inset,string Background,bool ClickRings,
     CameraStyle Pip,bool Camera,double CameraWidth,Corner CameraCorner,bool Mirror,double Zoom,
-    bool ContinuousMotion=false,double FollowThreshold=.22)
+    bool ContinuousMotion=false,double FollowThreshold=.22,Optics? Effects=null)
 {
     public static SceneStyle From(Layout view)=>new(view.Decor,view.Pointer,view.Inset,view.Background,view.ClickRings,
-        view.Pip,view.Camera,view.CameraWidth,view.CameraCorner,view.Mirror,view.Zoom,view.ContinuousMotion,view.FollowThreshold);
+        view.Pip,view.Camera,view.CameraWidth,view.CameraCorner,view.Mirror,view.Zoom,view.ContinuousMotion,view.FollowThreshold,view.Effects);
     public Layout Apply(Layout view)=>view with {Decor=Decor,Pointer=Pointer,Inset=Inset,Background=Background,
         ClickRings=ClickRings,Pip=Pip,Camera=Camera,CameraWidth=CameraWidth,CameraCorner=CameraCorner,Mirror=Mirror,Zoom=Zoom,
-        ContinuousMotion=ContinuousMotion,FollowThreshold=FollowThreshold};
+        ContinuousMotion=ContinuousMotion,FollowThreshold=FollowThreshold,Effects=Effects??view.Effects};
 }
 
 internal sealed record TitleStyle(Heading Template=Heading.Bold,string Text="标题文字",string Secondary="",
@@ -72,7 +72,8 @@ internal sealed record Lens(LensMode Mode=LensMode.Fixed,double Amount=1.65,doub
     double Depth=0,double Direction=-26,double Focus=.5,double Clear=.38,double Vignette=0,
     double EaseIn=.7,double EaseOut=.7,Timing Curve=Timing.Spring,double X1=.35,double Y1=0,
     double X2=.16,double Y2=1,bool FromPrevious=false,double Stability=.5,bool Continuous=true,double Threshold=.22,
-    bool InheritMotion=false,bool DynamicTilt=false,Flight Flight=Flight.None);
+    bool InheritMotion=false,bool DynamicTilt=false,Flight Flight=Flight.None,
+    bool OwnDepth=false,bool OwnVignette=false,bool AutoDirection=true,Glass? Texture=null);
 
 internal sealed record AudioStyle(double Gain=1,double FadeIn=0,double FadeOut=0,bool Loop=false,
     double Pan=0,bool Voice=false,double Duck=0);
@@ -106,6 +107,7 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     public bool Sound {get;init;}
     public Shape Shape {get;init;}
     public Lens Lens {get;init;}=new();
+    public Optics? Effects {get;init;}
     public TitleStyle Title {get;init;}=new();
     public AudioStyle Audio {get;init;}=new();
     public MotionEdits Html {get;init;}=new([],[]);
@@ -118,13 +120,13 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     };
     [JsonIgnore] public bool AudioOnly=>Kind is ElementKind.Audio or ElementKind.Music or ElementKind.Narration;
     [JsonIgnore] public bool IsLens=>Kind is ElementKind.Zoom or ElementKind.Tilt;
-    [JsonIgnore] public bool EditableBox=>!IsLens&&!AudioOnly;
+    [JsonIgnore] public bool EditableBox=>!IsLens&&!AudioOnly&&Kind!=ElementKind.ScreenEffect;
     [JsonIgnore] public double Length=>End-Start;
     [JsonIgnore] public string Label=>Name.Length>0?Name:Kind switch
     {
         ElementKind.Title=>Title.Text,ElementKind.Tilt=>"3D",ElementKind.Zoom=>$"{Lens.Amount:0.##}×",
         ElementKind.Spotlight=>"突出",ElementKind.Blur=>"柔化",ElementKind.Block=>"遮挡",ElementKind.Box=>"方框",
-        ElementKind.Arrow=>"箭头",_=>Path.GetFileNameWithoutExtension(File)??"素材"
+        ElementKind.Arrow=>"箭头",ElementKind.ScreenEffect=>"画面效果",_=>Path.GetFileNameWithoutExtension(File)??"素材"
     };
     public bool Active(double t)=>!Hidden&&t>=Start&&t<End;
     public Element Shift(double d)=>this with {Start=Start+d,End=End+d};

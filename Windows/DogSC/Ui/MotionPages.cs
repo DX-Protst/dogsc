@@ -90,6 +90,7 @@ public partial class MainWindow
         double at=span?.Start??Math.Min(position,Math.Max(0,movie.Length-.25));
         double end=span?.End??Math.Min(movie.Length,at+(tilt?3.8:2.5));
         var next=MotionCue(tilt,at,end,preset);
+        next=next with{Lens=movie.LastEffects.Seed(next.Lens)};
         if(preset<0&&movie.Scenes[movie.Locate(at).Index].Source.Input?.Pointer.Length>0)
             next=next with{Lens=next.Lens with{Mode=LensMode.Follow}};
         if(span==null&&preset>=0)
@@ -178,18 +179,7 @@ public partial class MainWindow
                 Value("Y2",l.Y2,0,1,1,x=>LensEdit(a=>a with{Y2=x},"y2"),"",2);
             }
         }
-        if(motionTab==2)
-        {
-            Check("景深虚化",l.Depth>0,b=>LensEdit(a=>a with{Depth=b?.88:0}));
-            if(l.Depth>0)
-            {
-                Value("方向",l.Direction,-180,180,-26,x=>LensEdit(a=>a with{Direction=x},"direction"),"°");
-                Percent("清晰位置",l.Focus,.5,x=>LensEdit(a=>a with{Focus=x},"clearCenter"));
-                Percent("清晰范围",l.Clear,.38,x=>LensEdit(a=>a with{Clear=x},"clear"));
-                Percent("虚化强度",l.Depth,.88,x=>LensEdit(a=>a with{Depth=x},"depth"));
-                Percent("暗角",l.Vignette,.43,x=>LensEdit(a=>a with{Vignette=x},"vignette"));
-            }
-        }
+        if(motionTab==2)EffectsPage(item);
         Rule();
         ActionButton("play","预览此段",()=>{Pause();Seek(item.Start);auditionEnd=Math.Min(movie.Length,item.End);StartPlayback();});
         ActionButton("trash","删除此段运镜",()=>DeleteObject(this,new()));

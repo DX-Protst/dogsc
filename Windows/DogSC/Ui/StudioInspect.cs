@@ -9,7 +9,7 @@ public partial class MainWindow
 {
     private bool adjusting;
     private readonly HashSet<Pane> openSections=[];
-    private static readonly string[] PageTitles=["画布","片段","背景","布局","样机","光标","摄像头","运镜","按键","声音","开场","字幕","叠加","按键提示","缩放","屏幕 3D","声音片段","裁剪"];
+    private static readonly string[] PageTitles=["画布","片段","背景","布局","样机","光标","摄像头","运镜","按键","声音","开场","字幕","叠加","按键提示","缩放","屏幕 3D","声音片段","裁剪","画面效果"];
     private Layout ViewAtHead=>movie!.StyleAt(cursor.Index);
     private Scene Current=>movie!.Scenes[cursor.Index];
     private Element? Selected=>movie==null?null:pane==Pane.Element&&picked.Kind==SelectKind.Scene?
@@ -97,6 +97,8 @@ public partial class MainWindow
             pane=Pane.Canvas;
         if(pane==Pane.Hint&&(picked.Kind!=SelectKind.Key||picked.Scene>=movie.Scenes.Length||
             picked.Index>=movie.Scenes[picked.Scene].Edit.HintBlocks.Length))pane=Pane.Canvas;
+        if(pane!=Pane.Effects&&!(pane is Pane.Zoom or Pane.Tilt&&motionTab==2)&&Selected?.Kind!=ElementKind.ScreenEffect)
+        {previewEffects=null;compareScreen=false;hoverTexture=null;}
         InspectorBody.Children.Clear();InspectorTools.Children.Clear();
         if(batch.Length>1){BatchInspect();return;}
         InspectorBack.Visibility=Visible(pane!=Pane.Canvas);
@@ -109,6 +111,7 @@ public partial class MainWindow
             case Pane.Frame:FramePage();break;
             case Pane.Layout:LayoutPage();break;
             case Pane.Crop:CropPage();break;
+            case Pane.Effects:EffectsPage(null);break;
             case Pane.Camera:CameraPage();break;
             case Pane.Cursor:PointerPage();break;
             case Pane.Motion:MotionPage();break;
@@ -179,6 +182,7 @@ public partial class MainWindow
         Nav("运镜",$"缩放 {zoom} 处"+(tilt>0?$" · 3D {tilt} 处":""),"zoom",Pane.Motion);
         Rule();
         Append(Sky.Label("全片",12,"Muted",true).Space(0,0,0,5));
+        Nav("画面效果",EffectSummary(v.Effects),"sliders",Pane.Effects);
         Expand("按键",movie.View.Hints.Visible?"已显示":"已隐藏","keyboard",Pane.Keys,KeysPage);
         Expand("声音",movie.Sound.Mute?"静音":"音效与响度","speaker",Pane.Sound,SoundPage);
         Expand("开场",movie.View.Opening.Enabled?$"{movie.View.Opening.Duration:0.##} 秒":"未启用","opening",Pane.Opening,OpeningPage);

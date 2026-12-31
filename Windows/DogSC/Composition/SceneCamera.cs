@@ -10,8 +10,7 @@ internal sealed class SceneCamera
     private readonly CameraPlan plan;
     private readonly CameraPlan.Run group;
     private readonly double openingEnd;
-    private readonly int sceneIndex;
-    private readonly Movie film;
+    private readonly Element[] coverage;
     private readonly double offset;
     private readonly Element[] zooms,tilts;
     internal PointerTrajectory Trajectory {get;}
@@ -21,7 +20,7 @@ internal sealed class SceneCamera
         scene=movie.Scenes[index];
         offset=movie.Start(index);
         view=movie.DisplayAt(index);
-        film=movie;sceneIndex=index;
+        coverage=movie.ActiveElements(offset,offset+scene.Length).Where(e=>e.Kind==ElementKind.ScreenEffect).ToArray();
         plan=CameraPlan.For(movie);group=plan.Group(index);
         openingEnd=movie.View.Opening.Enabled?movie.View.Opening.Duration:0;
         var taps=scene.Clicks().ToList();
@@ -165,6 +164,40 @@ internal sealed class SceneCamera
             Pitch=Lerp(a.Pitch,b.Pitch),Yaw=Lerp(a.Yaw,b.Yaw),Roll=a.Roll+Math.IEEERemainder(b.Roll-a.Roll,360)*q,
             Perspective=Lerp(a.Perspective,b.Perspective)};
     }
+    internal Optics Appearance(double local,Optics? monitor=null)
+    {
+        if(monitor!=null)return monitor;
+        double t=offset+local;
+        var inherited=coverage.LastOrDefault(e=>e.Active(t))?.Effects??view.Effects;
+        var initial=inherited.ShotsOnly?Optics.Off:inherited;
+        var zoom=zooms.LastOrDefault(e=>e.Active(t));
+        var tilt=tilts.LastOrDefault(e=>e.Active(t));
+        if(zoom==null&&tilt==null)return initial;
+        Optics Layer(Optics baseValue,Element e)
+        {
+            var target=inherited.OverriddenBy(e.Lens);
+            if(t<e.Start+Durations(e).Enter&&Previous(e) is {} before)
+                return Optics.Blend(inherited.OverriddenBy(before.Lens),target,Arrival(e,t));
+            return Optics.Blend(baseValue,target,Weight(e,t));
+        }
+        if(zoom==null)return Layer(initial,tilt!);
+        if(tilt==null)return Layer(initial,zoom);
+        return zoom.Start>tilt.Start?Layer(Layer(initial,tilt),zoom):Layer(Layer(initial,zoom),tilt);
+    }
+    internal SKPoint Attention(double local,Pose pose)
+    {
+        double t=offset+local;
+        if(pose.Tilt is {Lens.Mode:LensMode.Follow,Lens.Continuous:true} cue)
+        {
+            var p=plan.Follow(cue,pose.Crop,t).Optical;
+            return pose.Project(p.X,p.Y);
+        }
+        if(plan.PointerAt(t) is {} input&&pose.Crop.Contains(input.X,input.Y))
+            return pose.Project(input.X,input.Y);
+        if(pose.Tilt is {} move)return pose.Project(move.Lens.X,move.Lens.Y);
+        return pose.Transform.MapPoint(pose.Screen.MidX,pose.Screen.MidY);
+    }
+
     internal readonly record struct Pose(SKRect Screen,SKRect Frame,SKRect Source,SKMatrix Transform,Element? Tilt,
         double Amount,ZoomFrame Zoom,UnitRect Crop)
     {

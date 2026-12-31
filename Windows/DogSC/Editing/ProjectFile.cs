@@ -21,7 +21,7 @@ internal static partial class ProjectFile
     private sealed record RecordingInfo(Guid Id,int Media,string Label,bool Imported,Guid? OriginalId);
     private sealed record Manifest(int Version, Media[] Sources, Segment[] Clips, Layout View, Mix Sound,
         Element[]? Items=null,TrackState? Tracks=null,LibraryAsset[]? Library=null,string? Name=null,ExportOptions? Output=null,
-        SourceMark[]? Bookmarks=null,MediaFolder[]? Folders=null,RecordingInfo[]? Recordings=null);
+        SourceMark[]? Bookmarks=null,MediaFolder[]? Folders=null,RecordingInfo[]? Recordings=null,ShotMemory? LastEffects=null);
 
     public static Task SaveAsync(Movie movie, string path, CancellationToken ct = default, bool replace = true)
     {
@@ -49,7 +49,8 @@ internal static partial class ProjectFile
             movie.Sound with { ExtraAudio = Relative(movie.Sound.ExtraAudio) },
             movie.Items.Select(e=>e with {File=Relative(e.File)}).ToArray(),movie.Tracks with{Locked=[]},
             movie.Library.Select(a=>a with {Path=Relative(a.Path)!}).ToArray(),movie.Name,movie.Output,movie.AllBookmarks(),movie.Folders,
-            recordings.Select(r=>new RecordingInfo(r.Id,Array.IndexOf(sources,r.Source),r.Label,r.Imported,r.OriginalId)).ToArray());
+            recordings.Select(r=>new RecordingInfo(r.Id,Array.IndexOf(sources,r.Source),r.Label,r.Imported,r.OriginalId)).ToArray(),
+            movie.LastEffects);
         return WriteAtomicAsync(path, async stream =>
         {
             await JsonSerializer.SerializeAsync(stream,manifest,Json,ct).ConfigureAwait(false);
@@ -202,7 +203,7 @@ internal static partial class ProjectFile
             Items=(data.Items??[]).Select(e=>e with {File=Resolve(e.File,e.AudioOnly,e.Kind==ElementKind.Html)}).ToArray(),
             Library=(data.Library??[]).Select(a=>a with {Path=Resolve(a.Path,Clip.Audio(a.Path),Clip.Html(a.Path))!}).ToArray(),
             Tracks=data.Tracks==null?new([],[]):data.Tracks with{Locked=[]},Name=data.Name??"",Output=data.Output is {Valid:true}?data.Output:null,
-            Bookmarks=data.Bookmarks??[],Folders=data.Folders??[],
+            Bookmarks=data.Bookmarks??[],Folders=data.Folders??[],LastEffects=data.LastEffects??new(),
             Sources=slots.Select(s=>new RecordingSlot(s.Id,assets[s.Media],s.Label,s.Imported,s.OriginalId)).ToArray()
         };
         if(recordingsOnly)movie=movie with{Scenes=movie.Sources.Select(s=>s.Materialize()).ToArray()};

@@ -92,6 +92,7 @@ public partial class MainWindow
             _=>item.AudioOnly?"音频片段":item.Label
         };
         if(item.AudioOnly){AudioElementPage(item);return;}
+        if(item.Kind==ElementKind.ScreenEffect){EffectsPage(item);return;}
         void Title(Func<TitleStyle,TitleStyle> update,string? key=null)=>AdjustElement(e=>e with{Title=update(e.Title)},key);
         if(item.Kind==ElementKind.Title)
         {

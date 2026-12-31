@@ -12,7 +12,8 @@ internal static partial class ProjectFile
     private static void ValidateLook(Layout view)
     {
         var d=view.Decor;var p=view.Pip;var c=view.Caption;var o=view.Opening;
-        if(view.Aspect is <0 or >8 or (>0 and <.125)||view.FollowThreshold is <.08 or >.38||d==null||p==null||o==null||c==null||
+        if(view.Aspect is <0 or >8 or (>0 and <.125)||view.FollowThreshold is <.08 or >.38||view.Effects is not {Valid:true}||
+            d==null||p==null||o==null||c==null||
             !Enum.IsDefined(d.Kind)||!Enum.IsDefined(d.Frame)||!Enum.IsDefined(d.Fit)||!Color(d.End)||
             !Color(d.Third)||!Color(d.Edge)||Math.Abs(d.Angle)>720||!Unit(d.Intensity)||!Unit(d.Blur)||
             d.PatternSize is <4 or >500||d.Radius is <0 or >512||d.Shadow is <0 or >2||
@@ -36,7 +37,8 @@ internal static partial class ProjectFile
     {
         ValidateOptions(movie.View,movie.Sound);
         movie.Media.Validate();
-        if(movie.Items.Length>10000||movie.Library.Length>10000||movie.Tracks.Hidden==null||
+        if(movie.LastEffects.Focus is {Valid:false}||movie.LastEffects.Vignette is <0 or >1||
+            movie.Items.Length>10000||movie.Library.Length>10000||movie.Tracks.Hidden==null||
             movie.Tracks.Locked==null||movie.Tracks.Hidden.Concat(movie.Tracks.Locked).Any(l=>!Enum.IsDefined(l))||
             !Text(movie.Name,512)||movie.Library.Any(a=>string.IsNullOrEmpty(a.Path)||!Text(a.Label,1024)
             ||a.Start is <0 or >86400||a.End>86400||a.End<a.Start))
@@ -68,7 +70,8 @@ internal static partial class ProjectFile
                 !Color(t.Color)||!Color(t.Accent)||!Color(t.Outline)||!Color(t.Box)||!Unit(t.Shadow)||!Unit(t.BoxOpacity)||
                 t.Stroke is <0 or >60||t.Radius is <0 or >512||t.Padding is <0 or >200)
                 throw new InvalidDataException("标题样式无效。");
-            if(!Enum.IsDefined(l.Mode)||!Enum.IsDefined(l.Curve)||!Enum.IsDefined(l.Flight)||l.Amount is <.1 or >10||
+            if(e.Effects is {Valid:false}||l.Texture is {Valid:false}||
+                !Enum.IsDefined(l.Mode)||!Enum.IsDefined(l.Curve)||!Enum.IsDefined(l.Flight)||l.Amount is <.1 or >10||
                 Math.Abs(l.X)>3||Math.Abs(l.Y)>3||Math.Abs(l.Pitch)>85||Math.Abs(l.Yaw)>85||
                 Math.Abs(l.Roll)>360||l.Perspective is <0 or >2||!Unit(l.MotionBlur)||!Unit(l.Depth)||
                 Math.Abs(l.Direction)>360||!Unit(l.Focus)||!Unit(l.Clear)||!Unit(l.Vignette)||!Unit(l.Stability)||!Unit(l.Threshold)||

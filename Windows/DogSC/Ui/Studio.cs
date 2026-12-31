@@ -8,7 +8,7 @@ using static DogSC.Windows.StudioKit;
 namespace DogSC.Windows;
 
 internal enum DrawerPage { None,Media,Titles,Subtitles,Music,Assistant }
-internal enum Pane { Canvas,Clip,Background,Layout,Frame,Cursor,Camera,Motion,Keys,Sound,Opening,Caption,Element,Hint,Zoom,Tilt,Audio,Crop }
+internal enum Pane { Canvas,Clip,Background,Layout,Frame,Cursor,Camera,Motion,Keys,Sound,Opening,Caption,Element,Hint,Zoom,Tilt,Audio,Crop,Effects }
 internal enum SelectKind { None,Scene,Element,Caption,Key,Automatic,Camera,Mark }
 internal readonly record struct Pick(SelectKind Kind,int Index=0,int Scene=0);
 

@@ -9,6 +9,12 @@ internal sealed partial class FrameComposer
         var c=surface.Canvas;
         var box=Box(element.Bounds);
         if(box.Width<=0||box.Height<=0)return;
+        if(curvature>0&&element.Kind==ElementKind.Spotlight)
+        {
+            var a=ScreenGlass.TubePoint(new(box.Left,box.Top),Width,Height,curvature);
+            var b=ScreenGlass.TubePoint(new(box.Right,box.Bottom),Width,Height,curvature);
+            box=new SKRect(a.X,a.Y,b.X,b.Y);
+        }
         float r=element.Shape switch
         {
             Shape.Circle=>Math.Max(box.Width,box.Height)/2,

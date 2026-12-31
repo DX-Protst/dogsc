@@ -24,6 +24,7 @@ internal sealed record Layout(double Zoom = 1.6, bool Camera = true, Corner Came
     public HintLook Hints {get;init;}=new();
     public bool ContinuousMotion {get;init;}
     public double FollowThreshold {get;init;}=.22;
+    public Optics Effects {get;init;}=new();
 }
 internal sealed record ExportOptions(FormatKind Format = FormatKind.H264, EncoderKind Encoder = EncoderKind.Automatic,
     int MaxHeight = 0, int FrameRate = 0, int Quality = 18)
