@@ -117,6 +117,7 @@ internal static class MotionAndAudioTests
         var multi=mix.Set(0,music with{Muted=true}).Add(narration) with{Sound=new(){Adaptive=true}};
         raw=await Read(multi,"adaptive-mix");
         Check(Level(raw,.7)<.001&&Level(raw,1.54)>.015&&Level(raw,2.06)<.001,"narration, adaptive level, speed and muted BGM");
+        await TemplateAudio(root,original,tools,Read);
         var fx=new SoundFx(true,true,true);
         var effectFilm=original with {Sound=new(){Fx=fx}};
         var score=Feedback.Score(effectFilm);
@@ -146,5 +147,55 @@ internal static class MotionAndAudioTests
         Check(opened.Items[0].File==Soundtrack.Get("wind")&&opened.Sound==f.Sound,"reopen mix");
         await Read(opened,"feedback");
         Console.WriteLine("PASS mix with in/out, fades, looping across splits, narration, 9 feedback voices, gesture muting, 4 bundled tracks, project reopen");
+    }
+
+    private static async Task TemplateAudio(string root,Movie original,MediaTools tools,Func<Movie,string,Task<float[]>> read)
+    {
+        string wave=Path.Combine(root,"模板采样.wav"),file=Path.Combine(root,"滑入标题.dmhtml");
+        await FF("-f","lavfi","-i","sine=f=675:d=0.18:r=24000",wave);
+        string score="""
+            <meta name="dogsc-duration" content="1.9">
+            <script type="application/json" id="dogsc-samples">{"custom":"data:audio/wav;base64,DATA"}</script>
+            <script type="application/json" id="dogsc-sound">[
+              {"type":"custom","at":0.2,"volume":0.9},
+              {"type":"mark","at":0.72,"volume":1},
+              {"type":"push.deep","at":1.02,"volume":0.9,"rate":1.25}
+            ]</script>
+            """;
+        await File.WriteAllTextAsync(file,score.Replace("DATA",Convert.ToBase64String(await File.ReadAllBytesAsync(wave))));
+        var doc=await MotionDocument.ReadAsync(file,default);
+        Check(doc.Sound!=null&&File.Exists(doc.Sound.File)&&!doc.Script,"inline WAV, gesture and legacy voice");
+        var item=new Element(ElementKind.Html,.4,2.3,UnitRect.Full){File=file,MotionGain=.7};
+        var overlay=original.Add(item).Split(.95);
+        Check(overlay.HasAudio&&!MediaTools.SpeechSource(overlay,true).HasAudio,"template excluded from voice");
+        var pcm=await read(overlay,"html-sound");
+        Check(Level(pcm,.46)<.001&&Level(pcm,.65)>.025&&Level(pcm,1.13)>.005&&Level(pcm,1.63)>.004,"local score position across split");
+        Check(!overlay.Set(0,item with{Muted=true}).HasAudio,"muted motion");
+        var moved=original.Add(item).TransferToMain(0,0,null).Split(.6);
+        Check(moved.SoundItems.Length==2&&Math.Abs(moved.SoundItems[1].SourceIn-.6)<.0001,"split score on source clock");
+        pcm=await read(moved,"html-sound-main");
+        Check(Level(pcm,.23)>.025&&Level(pcm,.73)>.005&&Level(pcm,1.65)<.001,"primary motion mix");
+        var fast=original.Add(item with{Start=.1,End=1.1,SourceIn=.1,Speed=2});
+        pcm=await read(fast,"html-speed");
+        Check(Level(pcm,.15,.04)>.012&&Level(pcm,.8)<.001,"trim and double-rate sound");
+        string project=Path.Combine(root,"动效声音.dogscwin");
+        await ProjectFile.SaveAsync(moved,project);
+        Check(!(await File.ReadAllTextAsync(project)).Contains("TemplateSounds"),"no derived path in saved project");
+        string cached=doc.Sound!.File;
+        if(!Path.GetFullPath(cached).StartsWith(Path.GetFullPath(root)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("outside test cache");
+        File.Delete(cached);
+        var opened=await ProjectFile.OpenAsync(project,tools);
+        Check(opened.HasAudio&&File.Exists(cached)&&opened.SoundItems[0].Audio.Gain==.7,"rebuild sound on reopen");
+        var attached=original.Add(item with{AttachedSound=wave,MotionGain=.3}).TransferToMain(0,0,null);
+        string other=Path.Combine(root,"替换音效.dogscwin");
+        await ProjectFile.SaveAsync(attached,other);
+        var restored=await ProjectFile.OpenAsync(other,tools);
+        Check(restored.SoundItems.Length==1&&restored.SoundItems.Single().File==wave&&restored.Files.Contains(wave),
+            "external effect overrides embedded score without duplication");
+        await File.WriteAllTextAsync(Path.Combine(root,"坏采样.html"),score);
+        try{await MotionDocument.ReadAsync(Path.Combine(root,"坏采样.html"),default);throw new Exception("invalid sample accepted");}
+        catch(InvalidDataException){}
+        Console.WriteLine("PASS embedded template audio, custom WAV, palette, trim, speed, split, mute, transfer, reopen and external override");
     }
 }

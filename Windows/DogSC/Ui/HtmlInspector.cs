@@ -101,6 +101,13 @@ public partial class MainWindow
             End=Math.Min(movie!.Length,e.Start+(htmlDoc?.Seconds??3)),SourceIn=0,Speed=1,Opacity=1,Rotation=0}),"Bare").Tone("Muted"));
         Rule();TitleLine("外观");
         Percent("不透明度",item.Opacity,1,v=>AdjustElement(e=>e with {Opacity=v},"htmlOpacity"));
+        if(item.AttachedSound!=null||htmlDoc?.Sound!=null)
+        {
+            Rule();TitleLine("动效声音");
+            Check("播放声音",!item.Muted,v=>AdjustElement(e=>e with{Muted=!v}));
+            Percent("音量",item.MotionGain??MotionFoley.Gain,MotionFoley.Gain,
+                v=>AdjustElement(e=>e with{MotionGain=v},"htmlGain"));
+        }
         if(htmlError!=null){Help(htmlError);ActionButton("refresh","重新载入",()=>{htmlItem=null;RebuildInspector();});}
         if(htmlInfo==null&&htmlError==null)Help("正在读取动效元素…");
         if(htmlInfo is { } info)

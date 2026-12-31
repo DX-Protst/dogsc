@@ -21,7 +21,8 @@ internal sealed partial class MediaTools
         var scenes = movie.Scenes.Select(s =>
             microphoneOnly && s.Source.Microphone != null && s.Edit.Channels.Level(movie.Sound,true)>0
                 ? s with {Source = s.Source with {SystemAudio = null}}
-                : s).Select(s=>s.Edit.VideoSound is {Detached:null}?s with{Edit=s.Edit with{VideoSound=null,Volume=0}}:s).ToArray();
+                : s).Select(s=>s.Edit.VideoSound is {Detached:null}||s.Edit.Motion!=null?
+                    s with{Edit=s.Edit with{VideoSound=null,Volume=0,Motion=null}}:s).ToArray();
         // Linked and free tracks share the same program clock. Flatten them once for speech
         // analysis, so a detached microphone is neither skipped nor mixed twice.
         var sounds=movie.SoundItems;

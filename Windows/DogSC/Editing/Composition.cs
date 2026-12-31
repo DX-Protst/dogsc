@@ -121,6 +121,8 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     public TitleStyle Title {get;init;}=new();
     public AudioStyle Audio {get;init;}=new();
     public MotionEdits Html {get;init;}=new([],[]);
+    public string? AttachedSound {get;init;}
+    public double? MotionGain {get;init;}
     public Transition Transition {get;init;}=new();
     [JsonIgnore] public Lane Lane=>Kind switch
     {

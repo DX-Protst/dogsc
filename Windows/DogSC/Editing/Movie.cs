@@ -106,6 +106,7 @@ internal sealed partial record Movie(Scene[] Scenes, Layout View, Mix Sound)
         .Concat(new[] { View.Overlay, Sound.ExtraAudio,View.Decor.Picture }.OfType<string>())
         .Concat(Scenes.Select(s=>s.Edit.Style?.Decor.Picture).OfType<string>())
         .Concat(Scenes.Select(s=>s.Edit.Motion?.File).OfType<string>())
+        .Concat(Scenes.Select(s=>s.Edit.Motion?.AttachedSound).Concat(Items.Select(e=>e.AttachedSound)).OfType<string>())
         .Concat(LinkedFiles).Concat(Items.Select(e=>e.File).OfType<string>()).Concat(Library.Select(a=>a.Path)).Distinct(StringComparer.OrdinalIgnoreCase);
 
     public double Start(int index) => Scenes.Take(index).Sum(s => s.Length);

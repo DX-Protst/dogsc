@@ -182,22 +182,27 @@ internal static class AssistantEdits
             switch(id[0])
             {
                 case 's':
-                    p.Only("speed","volume","disableAutomatic");
+                    p.Only("speed","volume","disableAutomatic","soundVolume","muted");
                     int scene=Find(id,'s',movie.Scenes.Length);
                     var cut=movie.Scenes[scene].Edit;
                     movie=movie.Update(scene,cut with{Speed=p.Number("speed",cut.Speed,.25,4),
+                        Motion=cut.Motion is {} motion?motion with{Muted=p.Flag("muted",motion.Muted),
+                            MotionGain=p.Has("soundVolume")?p.Number("soundVolume",max:1):p.Has("volume")?p.Number("volume",max:1):motion.MotionGain}:null,
                         Volume=p.Number("volume",cut.Volume,0,2),DisableAutomatic=p.Flag("disableAutomatic",cut.DisableAutomatic)});
                     break;
                 case 'e':
                     int i=Find(id,'e',movie.Items.Length);
                     var items=movie.Items.ToArray();var old=items[i];
                     p.Only("start","end","x","y","width","height","rotation","opacity","volume","speed","hidden","muted",
-                        "radius","shadow","text","secondary","color","scale","rotationX","rotationY","rotationZ","transition","leadIn","easeOut","strength");
+                        "radius","shadow","text","secondary","color","scale","rotationX","rotationY","rotationZ","transition","leadIn","easeOut","strength",
+                        "soundVolume","fadeIn","fadeOut","ducking");
                     var from=p.Number("start",old.Start,0,movie.Length);
                     var to=p.Number("end",Math.Min(movie.Length,from+old.Length),from+.001,movie.Length+.00001);
                     items[i]=old with{Start=from,End=to,Bounds=old.IsLens?old.Bounds:Box(p,old.Bounds),
                         Rotation=p.Number("rotation",old.Rotation,-3600,3600),Opacity=p.Number("opacity",old.Opacity,0,1),
                         Speed=p.Number("speed",old.Speed,.25,4),Muted=p.Flag("muted",old.Muted),Hidden=p.Flag("hidden",old.Hidden),
+                        MotionGain=old.Kind!=ElementKind.Html?null:p.Has("soundVolume")?p.Number("soundVolume",max:1):
+                            p.Has("volume")?p.Number("volume",max:1):old.MotionGain,
                         Audio=old.Audio with{Gain=p.Number("volume",old.Audio.Gain,0,4),
                             FadeIn=p.Number("fadeIn",old.Audio.FadeIn,0,86400),FadeOut=p.Number("fadeOut",old.Audio.FadeOut,0,86400),
                             Duck=old.Kind!=ElementKind.Narration&&p.Flag("ducking",old.Audio.Duck>0)?.7:0},Color=Color(p.Text("color",old.Color)),

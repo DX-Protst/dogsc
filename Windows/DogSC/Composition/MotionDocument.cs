@@ -29,7 +29,7 @@ internal sealed record MotionEdits(MotionField[] Fields,MotionPatch[] Nodes)
 internal sealed record MotionNode(string Key,string Name,string? Text,string Color,string Fill,string Font,bool Bold,bool Hidden,UnitRect Box);
 internal sealed record MotionInfo(MotionField[] Fields,MotionNode[] Nodes);
 internal sealed record MotionSnapshot(byte[] Png,MotionInfo? Info);
-internal sealed record MotionSource(string Html,string Fingerprint,double Seconds,bool Script);
+internal sealed record MotionSource(string Html,string Fingerprint,double Seconds,bool Script,MotionSoundScore? Sound=null);
 
 /// <summary>One private WebView dispatcher. The export queue and the editor never share WebView2
 /// COM objects. Templates are served from memory. Page navigation, network resources, web messages,
@@ -88,7 +88,8 @@ internal static class MotionDocument
         var info=new FileInfo(file);
         if(!info.Exists||info.Length>MaxBytes||!Clip.Html(file))throw new InvalidDataException("请选择不超过 16 MiB 的本地 HTML 动效。");
         long stamp=info.LastWriteTimeUtc.Ticks;
-        if(documents.TryGetValue(file,out var hit)&&hit.Stamp==stamp)return hit.Doc;
+        if(documents.TryGetValue(file,out var hit)&&hit.Stamp==stamp&&
+            (hit.Doc.Sound==null||File.Exists(hit.Doc.Sound.File)))return hit.Doc;
         var bytes=await File.ReadAllBytesAsync(file,ct).ConfigureAwait(false);
         string text=new UTF8Encoding(false,true).GetString(bytes).TrimStart('\uFEFF');
         string hash=Convert.ToHexString(SHA256.HashData(bytes));
@@ -102,7 +103,8 @@ internal static class MotionDocument
             break;
         }
         bool scripted=Regex.IsMatch(text,@"<script\b(?![^>]{0,512}application/json)",options,TimeSpan.FromSeconds(1));
-        var doc=new MotionSource(text,hash,length,scripted);
+        var sound=MotionSoundScore.Prepare(file,stamp,bytes.Length,text,hash,ct);
+        var doc=new MotionSource(text,hash,length,scripted,sound);
         if(documents.Count>=12)documents.Clear();
         documents[file]=(stamp,doc);
         return doc;

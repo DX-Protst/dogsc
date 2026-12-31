@@ -120,7 +120,7 @@ internal sealed partial class AssistantSession
                 elements[i]=elements[i] with{File=file,Html=new([],[])};
                 return new(film with{Items=elements},"已更新动效",[range],Lane.Overlay);
             }
-            if(args.Text("placement")=="bin")return new(film,"已将动效放入素材箱",[]);
+            if(args.Text("placement")=="bin")return new(film,"已将动效放入素材箱",[],Details:new{path=Handle(file)});
         }
         else file=Resolve(args.Text("path"));
         var tools=MediaTools.Find();
@@ -146,10 +146,40 @@ internal sealed partial class AssistantSession
         Clip? clip=html?null:await tools.ProbeAsync(file);
         double duration=html?args.Number("duration",await MotionDocument.DurationAsync(file,ct),.016,86400):
             args.Number("end",Math.Min(film.Length,at+clip!.Duration),at+.001,film.Length)-at;
-        if(html&&args.Text("placement")=="primary")
+        string? attached=null;
+        double? volume=null;
+        if(html)
         {
-            var content=new Element(ElementKind.Html,0,duration,UnitRect.Full){Name=label,File=file};
-            return new(film.InsertBlank(at,duration,content),"已插入主轨动效",[new(at,at+duration)],Lane.Picture);
+            if(args.Has("speechAnchor"))
+            {
+                var anchor=args.Field("speechAnchor");
+                var data=Matching(film,anchor).Data;
+                int word=anchor.Index("word",data.Words.Length);
+                at=data.Captions.Aligned[word].Start-anchor.Number("localTime",0,0,duration);
+                if(at<0||at>=film.Length)throw new InvalidDataException("动效起点超出成片，请调整口播锚点。");
+            }
+            if(args.Has("soundVolume"))volume=args.Number("soundVolume",max:1);
+            if(args.Has("soundPath"))
+            {
+                attached=Resolve(args.Text("soundPath"));
+                ProjectFile.ValidateMedia(attached,true);
+                _=await tools.AudioDurationAsync(attached,ct);
+            }
+            else if(args.Has("sound"))
+            {
+                attached=NewAsset(".m4a");
+                try{await tools.CreateEffectAsync(args.List("sound",256),attached,ct);}
+                catch{TakeFiles.TryDelete(attached);throw;}
+                CreatedFiles.Add(new(attached,label+" 音效"));
+            }
+        }
+        if(html&&args.Text("placement") is "primary" or "main")
+        {
+            var content=new Element(ElementKind.Html,0,duration,UnitRect.Full){Name=label,File=file,
+                AttachedSound=attached,MotionGain=volume};
+            var inserted=film.InsertBlank(at,duration,content);
+            return new(inserted,"已插入主轨动效",[new(at,at+duration)],Lane.Picture,
+                new{path=Handle(file),start=at,duration,segmentId="s"+(inserted.Locate(at).Index+1)});
         }
         if(film.Length-at<.001)throw new InvalidOperationException("请在成片内放置素材。");
         double width=args.Number("width",html?1:.4,.001,3);
@@ -158,7 +188,9 @@ internal sealed partial class AssistantSession
         UnitRect box=new(args.Number("x",.5-width/2,-2,2),args.Number("y",.5-height/2,-2,2),width,height);
         var kind=html?ElementKind.Html:clip!.IsPicture?ElementKind.Image:ElementKind.Video;
         var overlay=new Element(kind,at,Math.Min(film.Length,at+duration),box)
-            {File=file,Name=label,Opacity=args.Number("opacity",1,0,1),HasSourceAudio=clip?.HasAudio==true,Sound=clip?.HasAudio==true&&gain>0,Audio=sound};
-        return AssistantEdits.Install(AddFile(film,file),overlay,html?"已添加 HTML 动效":"已添加叠加素材");
+            {File=file,Name=label,Opacity=args.Number("opacity",1,0,1),HasSourceAudio=clip?.HasAudio==true,
+                Sound=clip?.HasAudio==true&&gain>0,Audio=sound,AttachedSound=attached,MotionGain=volume};
+        var result=AssistantEdits.Install(AddFile(film,file),overlay,html?"已添加 HTML 动效":"已添加叠加素材");
+        return result with{Details=new{path=Handle(file),start=at,duration=overlay.Length,clipId="e"+result.Film.Items.Length}};
     }
 }

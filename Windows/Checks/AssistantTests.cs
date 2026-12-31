@@ -279,6 +279,14 @@ internal static class AssistantTests
         await Call("timeline_add_audio",new{path=asset.Text("path"),start=3});
         var third=await Call("audio_export",new{});
         Check(!third.Flag("reused")&&third.Text("path")!=second.Text("path"),"remix after changes");
+        const string html="<meta name='dogsc-duration' content='1.2'><div>测试</div>";
+        var added=await Call("html_create",new{html,start=.3,soundPath=asset.Text("path"),soundVolume=.36});
+        var attached=editor.Document.Items[^1];
+        Check(attached.AttachedSound==file&&attached.MotionGain==.36&&added.Text("clipId")=="e3","HTML attached sound");
+        var probe=await Call("timeline_inspect",new{ids=new[]{added.Text("clipId")}});
+        Check(probe.List("items").Single().Field("clip").Text("attachedSound")==asset.Text("path"),"opaque attachment handle");
+        var main=await Call("html_create",new{html,start=0,placement="main",sound=new[]{new{type="glyph.soft"}}});
+        Check(main.Text("segmentId")=="s1"&&editor.Document.PrimaryMotion(0)?.AttachedSound!=null,"main title SFX");
         Check(session.Undo()&&editor.Document!.Items.Length==before.Items.Length,"undo sound placement");
         Console.WriteLine("PASS 24 gesture samples, 13 synthesized effects, stereo layers, placement, re-export and undo");
     }

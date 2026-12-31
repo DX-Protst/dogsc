@@ -84,13 +84,27 @@ internal sealed partial record Movie
     internal IEnumerable<string> LinkedFiles=>Scenes.Select(s=>s.Edit.VideoSound).Concat(Items.Select(e=>e.VideoSound))
         .OfType<VideoSound>().SelectMany(a=>a.Parts).Select(p=>p.Path);
 
+    internal static Element? TemplateSound(Element item)
+    {
+        if(item.Kind!=ElementKind.Html||item.File==null||item.Muted||item.Hidden||item.StillAt!=null||item.MotionGain==0)return null;
+        var score=item.AttachedSound==null?MotionSoundScore.Resolve(item.File):null;
+        if((item.AttachedSound??score?.File) is not string file)return null;
+        double end=score==null?item.End:Math.Min(item.End,item.Start+(score.Length-item.SourceIn)/item.Speed);
+        if(end<=item.Start+.00001)return null;
+        return new(ElementKind.Audio,item.Start,end,UnitRect.Full){File=file,Name=item.Name,
+            Audio=new(item.MotionGain??MotionFoley.Gain),SourceIn=item.SourceIn,Speed=item.Speed};
+    }
     private IEnumerable<Element> ProgramSounds()
     {
         double length=Length;
         foreach(var item in Items)
         {
             if(item.Muted||item.Hidden||item.File==null||item.Start>=length||!Tracks.Visible(item.Lane))continue;
-            if(item.Kind==ElementKind.Video&&item.VideoSound!=null)
+            if(item.Kind==ElementKind.Html)
+            {
+                if(TemplateSound(item) is {} score)yield return score;
+            }
+            else if(item.Kind==ElementKind.Video&&item.VideoSound!=null)
             {
                 if(item.Sound)foreach(var e in item.VideoSound.Project(item.Start,item.SourceIn,item.Length,item.Speed,_=>item.Audio.Gain))
                     if(!e.Muted)yield return e;
@@ -101,6 +115,9 @@ internal sealed partial record Movie
         foreach(var scene in Scenes)
         {
             var cut=scene.Edit;
+            if(cut.FreezeAt==null&&cut.Motion is {} motion&&Tracks.Visible(Lane.Picture)&&
+                TemplateSound(motion with{Start=offset,End=offset+cut.Length,SourceIn=cut.In,Speed=cut.Speed}) is {} score)
+                yield return score;
             if(cut.FreezeAt==null&&cut.VideoSound is {} audio)
                 foreach(var e in audio.Project(offset,cut.In,cut.Length,cut.Speed,mic=>cut.Channels.Level(Sound,mic)*cut.Volume))
                     if(!e.Muted)yield return e;

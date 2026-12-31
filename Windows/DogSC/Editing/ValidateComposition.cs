@@ -69,6 +69,9 @@ internal static partial class ProjectFile
             if(e.Origin!=null&&(!e.AudioOnly||!e.Origin.Valid)||e.VideoSound!=null&&e.Kind!=ElementKind.Video)
                 throw new InvalidDataException("视频声音关联无效。");
             ValidateVideoSound(e.VideoSound);
+            if(e.Kind!=ElementKind.Html&&(e.AttachedSound!=null||e.MotionGain!=null)||
+                e.MotionGain is <0 or >1||e.AttachedSound!=null&&!Clip.Audio(e.AttachedSound))
+                throw new InvalidDataException("动效声音或音量无效。");
             var t=e.Title;var l=e.Lens;var a=e.Audio;var f=e.Transition;
             if(e.Html==null||e.Html.Fields==null||e.Html.Nodes==null||e.Html.Fields.Length>256||e.Html.Nodes.Length>512||
                 e.Html.Fields.Any(p=>p==null||!Text(p.Key,200)||!Text(p.Value,8192))||

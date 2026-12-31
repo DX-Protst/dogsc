@@ -52,7 +52,11 @@ internal sealed partial class AssistantSession
         observed=film;revision=Guid.NewGuid().ToString("N");read=false;
         foreach(var item in film.Library)Handle(item.Path);
         foreach(var clip in film.Scenes)Handle(clip.Edit.Motion?.File??clip.Source.Video.Path);
-        foreach(var node in film.Items)if(node.File!=null)Handle(node.File);
+        foreach(var node in film.Items.Concat(film.Scenes.Select(s=>s.Edit.Motion).OfType<Element>()))
+        {
+            if(node.File!=null)Handle(node.File);
+            if(node.AttachedSound!=null)Handle(node.AttachedSound);
+        }
         foreach(var entry in Soundtrack.Library)Handle(Soundtrack.Get(entry.Key));
     }
     private static Exception Stale()=>new InvalidOperationException("时间线已更改，请重新读取时间线并核对片段、字幕和标记。");
@@ -189,7 +193,8 @@ internal sealed partial class AssistantSession
         if(id.StartsWith('e'))
         {
             var node=movie.Items[n];
-            return new{id,clip=node with{File=node.File==null?null:Handle(node.File),VideoSound=node.VideoSound?.Paths(path=>Handle(path))}};
+            return new{id,clip=node with{File=node.File==null?null:Handle(node.File),AttachedSound=node.AttachedSound==null?null:Handle(node.AttachedSound),
+                VideoSound=node.VideoSound?.Paths(path=>Handle(path))}};
         }
         var scene=movie.Scenes[n];
         return new{id,when.Start,when.End,scene.Edit.Speed,scene.Edit.Volume,scene.Edit.Channels,scene.Edit.DisableAutomatic,scene.Edit.In,

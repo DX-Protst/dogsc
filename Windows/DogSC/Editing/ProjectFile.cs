@@ -38,7 +38,7 @@ internal static partial class ProjectFile
         {
             VideoSound=cut.VideoSound?.Paths(p=>Relative(p)!),
             Style=cut.Style is {} style?style with {Decor=style.Decor with {Picture=Relative(style.Decor.Picture)}}:null,
-            Motion=cut.Motion is {} item?item with {File=Relative(item.File)}:null
+            Motion=cut.Motion is {} item?item with {File=Relative(item.File),AttachedSound=Relative(item.AttachedSound)}:null
         };
         var recordings=movie.RecordingSources();
         var sources=movie.Scenes.Select(s=>s.Source).Concat(recordings.Select(s=>s.Source)).Distinct().ToArray();
@@ -49,7 +49,7 @@ internal static partial class ProjectFile
             if(item.Kind==ElementKind.Title&&item.Title.Fitted&&item.Title.Plate is {} plate)
                 titles.TryAdd(plate.Id,plate.Bytes);
             else if(item.Title.ArtworkId!=null)item=item with{Title=item.Title.Editable};
-            return item with {File=Relative(item.File),VideoSound=item.VideoSound?.Paths(p=>Relative(p)!)};
+            return item with {File=Relative(item.File),AttachedSound=Relative(item.AttachedSound),VideoSound=item.VideoSound?.Paths(p=>Relative(p)!)};
         }
         var manifest = new Manifest(1, sources.Select(source => new Media(Relative(source.Video.Path)!,
                 source.Clicks, Relative(source.SystemAudio), Relative(source.Microphone), Relative(source.Camera),
@@ -182,7 +182,7 @@ internal static partial class ProjectFile
             {
                 if(motion.Kind!=ElementKind.Html||!SolidFrame.IsBlack(media.Video.Path))
                     throw new InvalidDataException("主轨动效引用无效。");
-                cut=cut with{Motion=motion with {File=Resolve(motion.File,false,true)}};
+                cut=cut with{Motion=motion with {File=Resolve(motion.File,false,true),AttachedSound=Resolve(motion.AttachedSound,true)}};
             }
             if(cut.Markers?.Any(m=>m.Id==Guid.Empty)==true)
                 cut=cut with{Markers=cut.Markers.Select(m=>m.Id==Guid.Empty?m with{Id=Guid.NewGuid()}:m).ToArray()};
@@ -218,7 +218,7 @@ internal static partial class ProjectFile
         {
             Items=(data.Items??[]).Select(e=>e with
                 {File=e.Origin!=null&&e.File!=null?AudioFile(e.File):Resolve(e.File,e.AudioOnly,e.Kind==ElementKind.Html),
-                    VideoSound=e.VideoSound?.Paths(AudioFile)}).ToArray(),
+                    AttachedSound=Resolve(e.AttachedSound,true),VideoSound=e.VideoSound?.Paths(AudioFile)}).ToArray(),
             Library=(data.Library??[]).Select(a=>a with {Path=Resolve(a.Path,Clip.Audio(a.Path),Clip.Html(a.Path))!}).ToArray(),
             Tracks=data.Tracks==null?new([],[]):data.Tracks with{Locked=[]},Name=data.Name??"",Output=data.Output is {Valid:true}?data.Output:null,
             Bookmarks=data.Bookmarks??[],Folders=data.Folders??[],LastEffects=data.LastEffects??new(),
@@ -243,6 +243,10 @@ internal static partial class ProjectFile
             }
         }
         ValidateComposition(movie);
+        foreach(var template in movie.Scenes.Select(s=>s.Edit.Motion).OfType<Element>()
+            .Concat(movie.Items.Where(e=>e.Kind==ElementKind.Html)).Select(e=>e.File!)
+            .Distinct(StringComparer.OrdinalIgnoreCase))
+            await MotionDocument.ReadAsync(template,token);
         return movie;
     }
 
