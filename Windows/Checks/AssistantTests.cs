@@ -220,6 +220,7 @@ internal static class AssistantTests
         await Rejected(()=>Call("audio_preview_cuts",cuts),"stale token IDs after ripple");
         Check(editor.AssistantUndoDepth==1&&session.CanUndo&&session.Undo(),"one undo for turn");
         Check(editor.Document.Items.Length==0&&editor.Document.Length==8&&editor.Document.Subtitles()[0].Text=="你好","undo restores media");
+        await SoundTools(editor,root);
         await Call("timeline_get",new{});
         var manual=editor.Document with{Tracks=editor.Document.Tracks.Toggle(Lane.Title,true)};
         editor.Apply(manual,0,"");
@@ -238,5 +239,47 @@ internal static class AssistantTests
         await Cli(locked);
         await ChatUi(editor,project,preview);
         editor.Close();Sky.Reduce=prior;
+    }
+
+    private static async Task SoundTools(MainWindow editor,string root)
+    {
+        var voices=new HashSet<string>();
+        foreach(var gesture in MotionFoley.Gestures)
+        foreach(var finish in MotionFoley.Finishes)
+        {
+            var take=MotionFoley.Get(gesture+"."+finish);
+            Check(take.Lead>0&&take.Lead<take.Samples.Length/2&&take.Samples.Max()>1000&&take.Samples[^1]==0,
+                "gesture peak, accent and tail");
+            voices.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Runtime.InteropServices.MemoryMarshal.AsBytes(take.Samples.AsSpan()))));
+        }
+        Check(voices.Count==24,"distinct palette voices");
+        foreach(var type in SoundSynth.Duration.Keys)
+        {
+            var fx=SoundSynth.Effect.Parse(AgentJson.Data(new{type,pan=-1}));
+            var sound=SoundSynth.Mix([fx],default);
+            Check(sound.All(x=>float.IsFinite(x)&&Math.Abs(x)<=1)&&sound.Max()>.001&&
+                sound.Where((_,i)=>i%2!=0).All(x=>x==0)&&sound[^2]==0,"effect balance "+type);
+        }
+        var session=new AssistantSession(editor,Path.Combine(root,"声音工作区"),false);
+        async Task<JsonElement> Call(string name,object args)=>AgentJson.Data((await session.Call(name,AgentJson.Data(args),default)).Value);
+        await Call("timeline_get",new{});
+        var before=editor.Document!;
+        await Rejected(()=>Call("sound_create",new{name="bad",events=new[]{new{type="dock.soft",pitch=880}}}),"invalid palette pitch");
+        await Rejected(()=>Call("sound_create",new{name="bad",events=new[]{new{type="click",rate=1}}}),"invalid synth rate");
+        await Rejected(()=>Call("sound_create",new{name="bad",events=new[]{new{type="tick",at=60}}}),"limit length");
+        var asset=await Call("sound_create",new{name="划入",start=1.2,volume=.42,events=new object[]{
+            new{type="slide.clear",at=0,rate=1.2},new{type="click",at=.3,pan=-.7},new{type="dock.deep",at=.36}}});
+        string file=editor.Document!.Items[^1].File!;
+        Check(asset.Text("clipId")=="e1"&&File.Exists(file)&&editor.Document.Items[^1].Audio.Gain==.42&&
+            Math.Abs(await MediaTools.Find().AudioDurationAsync(file,default)-asset.Number("duration"))<.04,"sound placement");
+        var first=await Call("audio_export",new{});
+        var second=await Call("audio_export",new{});
+        Check(!first.Flag("reused")&&second.Flag("reused")&&second.Text("path")==first.Text("path"),"mix reuse");
+        await Call("timeline_add_audio",new{path=asset.Text("path"),start=3});
+        var third=await Call("audio_export",new{});
+        Check(!third.Flag("reused")&&third.Text("path")!=second.Text("path"),"remix after changes");
+        Check(session.Undo()&&editor.Document!.Items.Length==before.Items.Length,"undo sound placement");
+        Console.WriteLine("PASS 24 gesture samples, 13 synthesized effects, stereo layers, placement, re-export and undo");
     }
 }

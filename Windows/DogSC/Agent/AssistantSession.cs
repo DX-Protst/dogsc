@@ -105,7 +105,7 @@ internal sealed partial class AssistantSession
             {
                 "timeline_cut" or "subtitles_set_from_words"=>SpeechChange(movie,name,args),
                 "subtitles_align_to_speech"=>await Align(movie,args,ct),
-                "media_import" or "timeline_add_video" or "timeline_add_audio" or "timeline_add_sticker" or "html_create" or "html_update"=>
+                "media_import" or "timeline_add_video" or "timeline_add_audio" or "timeline_add_sticker" or "html_create" or "html_update" or "sound_create"=>
                     await AssetEdit(movie,name,args,ct),
                 _=>Make(movie,name,args)
             };
@@ -125,9 +125,10 @@ internal sealed partial class AssistantSession
             Activity?.Invoke(new(edit.Message,edit.Times,edit.Lane,edit.Times.Length,edit.Times.Length,Finished:true));
             if(edit.Details!=null)
             {
-                var response=new Dictionary<string,object>{["revision"]=revision,["message"]=edit.Message,["duration"]=edit.Film.Length,
+                var response=new Dictionary<string,object>{["revision"]=revision,["message"]=edit.Message,["outputDuration"]=edit.Film.Length,
                     ["items"]=edit.Film.Items.Length,["media"]=files.Count};
                 foreach(var item in AgentJson.Data(edit.Details).EnumerateObject())response.TryAdd(item.Name,item.Value);
+                response.TryAdd("duration",edit.Film.Length);
                 return new(response);
             }
             return new(new{revision,message=edit.Message,duration=edit.Film.Length,

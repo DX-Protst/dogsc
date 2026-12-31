@@ -131,7 +131,8 @@ internal static class ToolCatalog
         new("audio_preview_cuts","预览剪切方案","Check wordRanges, pauses, pauseGroups or explicit ranges on the new clock. Use the same analysisId, inputs and output seconds for timeline_cut after reviewing joins.",Cut),
         new("subtitles_set_from_words","按口播写入字幕","Set all cues [{from,to,text?,secondary?,start?,end?,holdToNext?,keepInterjection?}] in order by inclusive global word ids. Split translations at breakBeforeWords. Omit text for cleaned transcript wording.","analysisId "+Cue,true),
         new("subtitles_align_to_speech","对齐口播与字幕","Trim measured silence just inside existing caption edges. Keeps wording and neighboring lines in place.","speechInput",true),
-        new("audio_export","导出音频","Write a new M4A in the assistant workspace, never overwrite media.","path"),
+        new("sound_create","制作音效","Render up to 256 local effect events [{type,at?,duration?,volume?,pan?,pitch?,rate?}] within 60 s. Motion gestures glyph, press, slide, push, dock, erase, reveal and bridge take a .soft, .clear or .deep finish and optional rate 0.75–1.25. Synth voices whoosh, swoosh_down, riser, hit, boom, click, tick, pop, ding, chime, shimmer, glitch, tone use pitch Hz instead. Optional start places the result.","name! events!:object[] start:number volume:number",true),
+        new("audio_export","导出音频","Export the current mix to the assistant workspace. Omit path to reuse an unchanged export. Path is a display name, no external file will be overwritten.","path"),
         new("app_help","查阅使用指南","Display Windows editor instructions.","topic")
     ];
     internal static readonly Dictionary<string,AgentTool> ByName=All.ToDictionary(t=>t.Name);

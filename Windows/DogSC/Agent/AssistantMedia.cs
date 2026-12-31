@@ -24,13 +24,45 @@ internal sealed partial class AssistantSession
         Directory.CreateDirectory(workspace);
         return Path.Combine(workspace,"DogSC-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N")[..8]+extension);
     }
+    private (Movie film,string file,double duration,DateTime stamp)? priorMix;
+    private async Task<AgentChange> CreateSound(Movie film,JsonElement args,CancellationToken ct)
+    {
+        string label=args.Text("name",max:120).Trim();
+        if(label.Length==0)label="音效";
+        bool place=args.Has("start");
+        double at=args.Number("start",0,0,film.Length);
+        double gain=args.Number("volume",1,0,4);
+        if(place&&(film.Length-at<.001||!film.Tracks.CanEdit(Lane.Audio)))
+            throw new InvalidOperationException("请在成片范围内放置音效，并解锁音频轨道。");
+        string dest=NewAsset(".m4a");
+        try
+        {
+            var tools=MediaTools.Find();
+            double seconds=await tools.CreateEffectAsync(args.List("events",256),dest,ct);
+            if(Math.Abs(await tools.AudioDurationAsync(dest,ct)-seconds)>.06)
+                throw new InvalidDataException("音效写入不完整。");
+            Verify(film,ct);
+            var added=AddFile(film,dest,label);
+            AgentChange change=place?AssistantEdits.Install(added,new(ElementKind.Audio,at,Math.Min(film.Length,at+seconds),UnitRect.Full)
+                {Name=label,File=dest,Audio=new(gain)},"已制作并放置音效"):new(added,"已将音效加入素材箱",[]);
+            string handle=Handle(dest);
+            CreatedFiles.Add(new(dest,label));
+            return change with{Details=new{path=handle,duration=seconds,clipId=place?"e"+change.Film.Items.Length:null}};
+        }
+        catch{TakeFiles.TryDelete(dest);throw;}
+    }
     private async Task<AgentReply> PreviewAsset(Movie film,string name,JsonElement args,CancellationToken ct)
     {
         if(name=="audio_export")
         {
+            if(!args.Has("path")&&priorMix is {} mix&&ReferenceEquals(film,mix.film)&&File.Exists(mix.file)&&
+                File.GetLastWriteTimeUtc(mix.file)==mix.stamp&&!film.Files.Any(f=>File.GetLastWriteTimeUtc(f)>mix.stamp))
+                return new(new{revision,path=Handle(mix.file),mix.duration,name=Path.GetFileName(mix.file),reused=true});
             string dest=NewAsset(".m4a");
             var result=await MediaTools.Find().RenderAsync(film,new(FormatKind.Audio),dest,null,ct);
-            return new(new{revision,path=Handle(dest),result.Duration,name=Path.GetFileName(dest)},Files:[new(dest)]);
+            priorMix=(film,dest,result.Duration,File.GetLastWriteTimeUtc(dest));
+            string label=Path.GetFileNameWithoutExtension(args.Text("path",Path.GetFileName(dest)));
+            return new(new{revision,path=Handle(dest),result.Duration,name=label+".m4a",reused=false},Files:[new(dest,label)]);
         }
         string file=Resolve(args.Text("path"));
         ProjectFile.ValidateMedia(file,false,true);
@@ -52,6 +84,7 @@ internal sealed partial class AssistantSession
     }
     private async Task<AgentChange> AssetEdit(Movie film,string name,JsonElement args,CancellationToken ct)
     {
+        if(name=="sound_create")return await CreateSound(film,args,ct);
         if(name=="media_import")
         {
             var selected=args.List("paths",200).Select(n=>Resolve(n.GetString()??"")).Distinct().ToArray();

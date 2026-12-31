@@ -62,7 +62,7 @@ internal static class Feedback
         ["FeltKeys","Walnut","Laptop","Typewriter"],["Slide","BassReturn"]];
     private static Take[] Read(string key)
     {
-        if(key=="Push"||key=="Slide")return [Air(key=="Push")];
+        if(key=="Push"||key=="Slide")return [MotionFoley.Get(key=="Push"?"push.soft":"slide.soft")];
         var (frames,count,centre)=key switch
         {
             "QuietSwitch"=>(3192,2,-1),"CrispSwitch"=>(2736,2,-1),"Trackpad"=>(3600,2,-1),
@@ -85,53 +85,6 @@ internal static class Feedback
         }
         if(data.Position!=data.Length)throw new InvalidDataException("音效素材长度不符。");
         return takes;
-    }
-    // The two synthesised air movements in MotionSoundPalette.swift, finish .soft.
-    private static Take Air(bool push)
-    {
-        double hit=push?.245:.12;
-        var mix=new double[(int)((push?.606:.39)*Rate)*2];
-        uint seed=0x1d0c5c;
-        void Layer(double start,double attack,double decay,double from,double to,double level,double noise=0,double pan=0,double travel=0)
-        {
-            int first=(int)(start*Rate),end=Math.Min(mix.Length/2,(int)((start+attack+decay*7)*Rate));
-            double phase=0,low=0,band=0;
-            for(int i=first;i<end;i++)
-            {
-                double t=(i-first)/(double)Rate,a=Math.Min(1,t/attack);
-                double u=noise>0?Math.Min(1,t/(attack+decay)):1-Math.Exp(-t/(attack+.013));
-                double hz=(from+(to-from)*u)*.91,signal;
-                if(noise>0)
-                {
-                    seed=unchecked(seed*1664525u+1013904223u);
-                    double white=seed/(double)uint.MaxValue*2-1,g=Math.Tan(Math.PI*hz/Rate);
-                    double v=(band+g*(white-low))/(1+g*(g+noise));
-                    band=2*v-band;low+=2*g*v;signal=v*Math.Sqrt(noise/g);
-                }
-                else{phase+=Math.Tau*hz/Rate;signal=Math.Sin(phase);}
-                double gain=level*a*a*(3-2*a)*Math.Exp(-Math.Max(0,t-attack)/decay),p=pan+travel*u;
-                mix[i*2]+=signal*gain*(1-p);mix[i*2+1]+=signal*gain*(1+p);
-            }
-        }
-        if(push)
-        {
-            Layer(0,hit,.075,185,590,.84,.72,-.11);Layer(.021,.228,.061,235,970,.63*.52,.85,.14);
-            Layer(.105,.14,.064,184,85,.54*.8);Layer(.174,.088,.057,2400,730,.19*.52,1);
-        }
-        else
-        {
-            Layer(0,hit,.048,380,1630,.8,.89,-.24,.46);Layer(.028,.067,.038,4200,1860,.32*.52,.81,-.14,.33);
-            Layer(.064,.055,.051,485,247,.45,.55,.11);
-        }
-        double[] floor=[0,0];double peak=.0001;
-        for(int i=0;i<mix.Length;i++)
-        {
-            floor[i%2]+=.011*(mix[i]-floor[i%2]);
-            mix[i]=(mix[i]-floor[i%2])*Math.Min(1,(mix.Length/2-1-i/2)/(.018*Rate));
-            peak=Math.Max(peak,Math.Abs(mix[i]));
-        }
-        double factor=(push?.225:.21)*short.MaxValue/peak;
-        return new(mix.Select(v=>(short)Math.Round(v*factor)).ToArray(),(int)Math.Round(hit*Rate));
     }
     private static Cue Make(int channel,int index,double time,double gain)
     {
