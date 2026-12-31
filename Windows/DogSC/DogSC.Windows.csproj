@@ -9,7 +9,7 @@
     <ApplicationIcon>DogSC.ico</ApplicationIcon>
     <Product>DogSC for Windows</Product>
     <Description>DogSC · Windows 录屏与剪辑</Description>
-    <Version>0.2.0-beta.1</Version>
+    <Version>0.4.3-win.beta.1</Version>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>embedded</DebugType>
   </PropertyGroup>

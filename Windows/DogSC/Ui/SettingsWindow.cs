@@ -169,6 +169,12 @@ internal sealed partial class SettingsWindow : Window
                 var library=Sky.LinkRow("保存位置",new DirectoryInfo(host.LibraryPath).Name,"folder",()=>{host.ChooseLibrary(this);Page(4);});
                 library.ToolTip=host.LibraryPath;Add(library);
                 Text("收藏时会保留副本。更换位置后可切回原文件夹，已保存的文件会留在原处。");
+                Section("录制与剪辑组件");
+                Add(Sky.LinkRow("FFmpeg 和 ffprobe",MediaTools.Available?"已找到":"准备组件","film",()=>
+                {
+                    new MediaSetup(false){Owner=this}.ShowDialog();
+                    Page(4);
+                }));
                 Section("最近项目");
                 Text("清空最近项目列表会保留所有原片和工程文件。");
                 Add(Sky.Button("清空最近项目列表",()=>{P.Recents.Clear();P.Save();Page(4);},"Soft","clock"));

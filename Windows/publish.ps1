@@ -21,7 +21,7 @@ try {
     Get-ChildItem -LiteralPath $stage -File | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
     if (-not (Get-ChildItem -LiteralPath $stage -Force)) { Remove-Item -LiteralPath $stage }
 }
-foreach ($name in 'README.md','THIRD-PARTY-NOTICES.txt') {
+foreach ($name in 'README.md','THIRD-PARTY-NOTICES.txt','preview.png') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $target -Force
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\LICENSE') -Destination $target -Force

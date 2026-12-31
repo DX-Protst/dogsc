@@ -20,14 +20,25 @@ internal sealed partial class MediaTools
     {
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
         var winget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Links");
-        foreach (string entry in path.Split(';').Prepend(AppContext.BaseDirectory).Append(winget))
+        return Locate(path.Split(';').Prepend(MediaEnginePackage.Target(MediaEnginePackage.Root))
+            .Prepend(AppContext.BaseDirectory).Append(winget))??
+            throw new FileNotFoundException("找不到 FFmpeg 和 ffprobe。请在「体验设置 → 通用」里准备录制与剪辑组件，或将两个程序放到 DogSC 同目录。");
+    }
+
+    internal static bool Available
+    {
+        get{try{_=Find();return true;}catch(FileNotFoundException){return false;}}
+    }
+    internal static MediaTools? Locate(IEnumerable<string> directories)
+    {
+        foreach (string entry in directories)
         {
             var directory = entry.Trim().Trim('"');
             if (!Path.IsPathFullyQualified(directory)) continue;
             var tools = new MediaTools(directory);
             if (File.Exists(tools.FFmpeg) && File.Exists(tools.ffprobe)) return tools;
         }
-        throw new FileNotFoundException("找不到 FFmpeg 和 ffprobe。请安装 Gyan.FFmpeg，或将两个程序放到 DogSC 同目录，然后重新打开。");
+        return null;
     }
 
     public async Task<Clip> ProbeAsync(string path)

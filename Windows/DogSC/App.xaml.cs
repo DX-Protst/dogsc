@@ -42,6 +42,7 @@ public partial class App : Application
         }
         var studio=new MainWindow();
         MainWindow=studio;
+        if(!MediaTools.Available)new MediaSetup(true).ShowDialog();
         studio.StartShell(e.Args);
     }
 }

@@ -9,13 +9,15 @@
 ## 开始使用
 
 1. 建议使用 Windows 11 x64。解压便携包，保留程序旁的 `models` 文件夹。自包含发行包已带 .NET 8，编译和运行源码另需 .NET 8 SDK。
-2. 程序使用外部 FFmpeg。可在 PowerShell 运行 `winget install --id Gyan.FFmpeg --exact`，重新启动程序。也可将同一完整版本的 `ffmpeg.exe` 与 `ffprobe.exe` 放在应用程序旁或 PATH 下。测试版本为 Gyan 9.0.2 full。离线转写需要 `whisper` 滤镜和本地模型，HTML 动效需要 Microsoft Edge WebView2 Runtime。
+2. 双击 `DogSC.Windows.exe`。如果缺少 FFmpeg，选择「下载并准备」即可。也可以下载[完整 ZIP](https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-full_build.zip)，在「选择 ZIP…」里打开原包。下载约 258 MB，准备时建议留出 1 GB 空间。程序按[微软 WinGet 清单](https://github.com/microsoft/winget-pkgs/blob/master/manifests/g/Gyan/FFmpeg/9.0.2/Gyan.FFmpeg.installer.yaml)验证 SHA-256，并将工具放在 `%LOCALAPPDATA%\DogSC\Windows\Tools`。日后可从「体验设置 → 通用」重新准备。已有完整版本时可直接使用。
 3. 打开 `DogSC.Windows.exe`，从欢迎页选择「示例项目」，先试着拖时间线、选运镜块、换背景，再按 Ctrl + E 导出。下次启动直接显示录制条，按住 Shift 启动可回欢迎页。也可把视频或 `.dogscwin` 文件拖到可执行文件上。
+
+程序依次查找应用旁、当前用户组件目录、PATH 和 WinGet 目录下成对的 `ffmpeg.exe` 与 `ffprobe.exe`。Windows x64 测试版本为 Gyan 9.0.2 full。也可以通过 `winget install --id Gyan.FFmpeg --exact` 安装。HTML 动效需要 Microsoft Edge WebView2 Runtime。
 
 ### 录制
 
 - 用录制条选择屏幕、窗口、区域、设备或摄像头。窗口录制使用 Windows Graphics Capture，区域录制可拖动、缩放和锁定比例。设备模式接收 Windows 能识别的摄像头或采集卡信号，可选择对应的音频输入。受保护内容和最小化窗口可能没有画面。
-- 确认声音来源。系统声音默认开启。按需打开麦克风、摄像头、提词器、倒计时、键盘提示。可录 H.264、HEVC 或 ProRes，30 或 60 fps。硬件编码可用性取决于设备、驱动、分辨率和编码格式。
+- 确认声音来源。系统声音默认开启。按需打开麦克风、摄像头、提词器、倒计时、键盘提示。窗口录制时可以选择全部系统声音，或只收录窗口所属应用及子进程的声音。应用收音要求 Windows 构建 20348 及以上，同一应用的其他标签页也可能被收录。可录 H.264、HEVC 或 ProRes，30 或 60 fps。硬件编码可用性取决于设备、驱动、分辨率和编码格式。
 - Ctrl + Shift + F9 停止，Ctrl + Shift + F10 暂停或继续，Ctrl + Alt + M 添加标记。快捷键冲突时用悬浮条。暂停会结束当前片段，继续后自动衔接。
 - 停止后在小窗回看、保留、重录或进入编辑。默认保存在「视频」目录的 DogSC 文件夹。每次录制单独建目录，内含原片、分轨、点击和指针数据及 Windows 工程。遇到录制中断，可从「打开」选择 `.recover.json` 尝试恢复已写入的片段。
 
@@ -24,9 +26,10 @@
 - Ctrl + O 打开，Ctrl + I 导入素材。拖入素材库后可预览，I / O 设置素材入点、出点。选择时间线的对象会切换右侧检查器。画布可在「继承全片」与单独调整片段之间切换。
 - 空格播放，左右键逐帧，Shift + 左右键步进 5 帧，上下键跳转到相邻剪辑点，F 显示完整时间线，Ctrl + Shift + F 专注预览，Tab 扩大监视器。A 选择、B 刀片、H 抓手、N 吸附，S 切分、Q / W 修剪、D 删除。Ctrl + Z / Y 撤销和重做。按 Ctrl + / 搜索或自定义快捷键。编辑台的标记键可自行指定。
 - 用运镜轨调整跟随、定点、缩放和屏幕 3D。可在画面中加入标题、图片、视频、HTML 动效、聚光或模糊。可分别编辑光标、提示键、摄像头、原声、配乐、旁白和交互音效。
+- 右击主轨或叠加视频选择「分离音频」。可独立剪短、调整音量和淡入淡出，重新关联时按原视频时间找回同步。配乐默认启用「有人说话时自动压低」。原声自适应用完整源文件校准，打开「统一导出响度」后另测一次本次导出范围的混音，目标约 −16 LUFS。短片、近乎静音及峰值很高的内容可能达不到目标。
 - 在字幕页导入 SRT，或用本地多语言模型转写。可以编辑各行和时间、导出 SRT 或把字幕合成到画面。英文翻译和自动找口误都可能出错，建议逐段核对。助手中的本机工具可按静音、重复句、指定词句查找待剪位置。
 - Ctrl + S 保存，Ctrl + Shift + S 另存。`.dogscwin` 引用原始素材，请将整个录制目录和外部引用的素材一起保留。移动后若提示缺失，选择对应文件重新关联。正常退出时可选择保存或放弃修改。异常中断后从欢迎页的「恢复未保存的剪辑」打开最近的恢复副本，另存为新工程。导出的视频可以单独分享。工程文件使用 Windows 自己的格式。
-- Ctrl + E 导出整片。选中主轨片段或按住 Shift 连选后，Alt + X 只导出选中段。可导出 H.264 或 HEVC MP4，也可单独导出 AAC 音频 M4A。播放预览会按显示尺寸缩放，最终导出使用所选分辨率。可在导出时选「在后台继续」。启用预渲染后，程序会在接通电源、暂停编辑时为至少 10 秒的普通项目准备成片，缓存仅限本会话。请为中间渲染文件和最终成片预留磁盘空间。
+- Ctrl + E 导出整片。选中主轨片段或按住 Shift 连选后，Alt + X 只导出选中段。可导出 H.264 或 HEVC MP4，也可单独导出 AAC 音频 M4A。播放预览会按显示尺寸缩放，最终导出使用所选分辨率。可在导出时选「在后台继续」。可选中时间线范围预渲染播放。启用后台预渲染后，程序会在接通电源、暂停编辑时准备成片，可在「体验设置 → 编辑与导出」中管理磁盘缓存。请为中间渲染文件和最终成片预留磁盘空间。
 
 ## 数据与差异
 
@@ -45,7 +48,7 @@ dotnet run --project Windows/Checks -c Release
 ./Windows/publish.ps1 -WithSpeech
 ```
 
-`publish.ps1` 默认发布自包含 x64 程序到 `Windows/publish/win-x64`。`-WithSpeech` 下载并校验 [whisper.cpp 多语言 small-q5_1 模型](https://huggingface.co/ggerganov/whisper.cpp)，可用 `-ModelPath 文件路径` 提供已下载的同一模型。省略两项可跳过模型。`-FrameworkDependent` 只适用于已安装 .NET 8 Desktop Runtime 的机器。FFmpeg 需另行提供。
+`publish.ps1` 默认发布自包含 x64 程序到 `Windows/publish/win-x64`。`-WithSpeech` 下载并校验 [whisper.cpp 多语言 small-q5_1 模型](https://huggingface.co/ggerganov/whisper.cpp)，可用 `-ModelPath 文件路径` 提供已下载的同一模型。省略两项可跳过模型。`-FrameworkDependent` 只适用于已安装 .NET 8 Desktop Runtime 的机器。应用内提供可选 FFmpeg 准备流程。执行命令行测试前请先准备组件。
 
 ```powershell
 # 测试用媒体由程序生成。窗口录制用独立的测试窗口，关闭声音、摄像头和输入采样。

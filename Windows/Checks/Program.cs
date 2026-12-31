@@ -97,6 +97,11 @@ internal static class Program
                 }
                 if (Array.IndexOf(args, "--preview") is int index && index >= 0)
                     await UiChecks.EditorAsync(args[index + 1], temp.FullName);
+                if(Array.IndexOf(args,"--engine") is int engine&&engine>=0)
+                {
+                    await EngineTests.Dialog(Directory.CreateDirectory(args[engine+2]).FullName);
+                    await EngineTests.Install(temp.FullName,args[engine+1]);
+                }
                 if (Array.IndexOf(args, "--example") is int example && example >= 0)
                     await UiChecks.ExampleAsync(args[example+1],args[example+2]);
                 exitCode = 0;

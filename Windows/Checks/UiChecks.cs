@@ -312,6 +312,7 @@ internal static class UiChecks
 
     internal static async Task ShellAsync(string output)
     {
+        await EngineTests.Dialog(Directory.CreateDirectory(output).FullName);
         Directory.CreateDirectory(output);
         var editor=await OpenEditor();
         await CheckShell(editor,output);
