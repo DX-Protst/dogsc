@@ -82,7 +82,7 @@ internal static class Subtitles
             await SaveAsync(Path.ChangeExtension(path,"secondary.srt"),secondary,token).ConfigureAwait(false);
     }
 
-    public static Task SaveAsync(string path, IEnumerable<Subtitle> cues, CancellationToken token = default)
+    public static Task SaveAsync(string path, IEnumerable<Subtitle> cues, CancellationToken token = default,bool replace=true)
     {
         if (!Path.GetExtension(path).Equals(".srt",StringComparison.OrdinalIgnoreCase))
             throw new IOException("请选择 .srt 文件。");
@@ -95,6 +95,6 @@ internal static class Subtitles
                 token.ThrowIfCancellationRequested();
                 await writer.WriteLineAsync($"{i++}\r\n{Stamp(c.Start)} --> {Stamp(c.End)}\r\n{c.Text.ReplaceLineEndings("\r\n")}\r\n");
             }
-        },true,token);
+        },replace,token);
     }
 }

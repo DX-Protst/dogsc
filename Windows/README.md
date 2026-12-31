@@ -70,6 +70,8 @@ dotnet run --project Windows/Checks -c Release -- --ui-only --example ./example 
 cd Windows/publish/win-x64
 ./DogSC.Windows.exe --example ./sample | Out-Null
 ./DogSC.Windows.exe --export './sample/山野来信 · 相册演示.dogscwin' ./demo.mp4 | Out-Null
+# 使用随附模型。输入可换为含口播的 .dogscwin 工程，语言可选 auto、zh、en 或 ja。
+./DogSC.Windows.exe --transcribe ./voice.mp4 ./voice.srt zh | Out-Null
 ```
 
 ## 来源与致谢
