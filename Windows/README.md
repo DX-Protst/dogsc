@@ -33,6 +33,16 @@
 - Ctrl + S 保存，Ctrl + Shift + S 另存。`.dogscwin` 引用原始素材，请将整个录制目录和外部引用的素材一起保留。移动后若提示缺失，选择对应文件重新关联。正常退出时可选择保存或放弃修改。异常中断后从欢迎页的「恢复未保存的剪辑」打开最近的恢复副本，另存为新工程。导出的视频可以单独分享。工程文件使用 Windows 自己的格式。
 - Ctrl + E 导出整片。选中主轨片段或按住 Shift 连选后，Alt + X 只导出选中段。可导出 H.264 或 HEVC MP4，也可单独导出 AAC 音频 M4A。播放预览会按显示尺寸缩放，最终导出使用所选分辨率。可在导出时选「在后台继续」。可选中时间线范围预渲染播放。启用后台预渲染后，程序会在接通电源、暂停编辑时准备成片，可在「体验设置 → 编辑与导出」中管理磁盘缓存。请为中间渲染文件和最终成片预留磁盘空间。
 
+### 剪辑助手
+
+打开工程后按 Ctrl + K。在助手设置中可选「本机剪辑工具」，或选择已安装、已登录的 [Codex](https://developers.openai.com/codex/noninteractive)、[Claude Code](https://code.claude.com/docs/en/cli-reference) 或 [Antigravity CLI](https://antigravity.google/docs/cli/headless/)。外部服务的可用模型、额度和数据处理取决于所用账号及客户端版本。发送请求时会把对话、选定附件和工具结果交给所选服务，助手可以直接修改工程。可在助手里撤回本次操作，落盘的素材副本保留。
+
+- 勾选「允许查看画面」后，助手可以按需获取视频帧和预览图。关闭这一项仍可读取时间线、字幕和口播分析结果。手动添加的附件随请求发送。
+- 「外部助手」使用标准输入输出 [MCP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) 和 Windows 当前用户专用的命名管道。确认后复制连接说明，只提供给信任的客户端。本次工程关闭后连接失效。
+- 内置 39 个与 Mac v0.4.3 同名的工具，另有 Windows 文字工具 `title_add`。可以请求按停顿剪口播、加字幕、编排运镜、插入画面、合成音效或生成 HTML 动画。可用 `sound_create` 在本地合成 24 种动作音效和 13 种合成音色。HTML 可内嵌 `dogsc-sound` 和 `dogsc-samples`，也可附上独立音效。
+- 导入在线图片或 CC0 音效时，程序先显示直链和来源页，确认后才下载。支持 HTTPS 直链，PNG、JPEG、WebP 或独立 SVG 图片上限 12 MiB，音效上限 64 MiB。SVG 导入后转为透明 PNG。导入音效前请核对来源页的实际许可，工具只能检查提交的 CC0 链接。不会自动下载配乐。
+- 下载会检查重定向和[实际连接地址](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler.connectcallback?view=net-8.0)，拒绝本机和内网目标。素材箱和共享素材库分别保留副本，可按来源及 SHA-256 复用。工程里保存的来源链接去掉查询参数和片段。分享前请检查素材、链接和授权。
+
 ## 数据与差异
 
 - 屏幕中可见的敏感内容和所选音源的声音会进入录制。记录指针时保存范围内的坐标、形态、按下状态和时间。可选键盘提示只记录编辑状态和受支持的组合键，不保存键入的文本。提示依赖 Windows 辅助功能，应用未暴露编辑事件时可能缺失。分享工程会包含这些数据。设置和最近项目保存在 `%LOCALAPPDATA%\DogSC\Windows`。

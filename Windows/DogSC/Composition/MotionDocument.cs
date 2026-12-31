@@ -126,11 +126,23 @@ internal static class MotionDocument
         int width=RenderPlan.Even(Math.Clamp(w*scale,480,4096));
         int height=RenderPlan.Even(Math.Clamp(width*(double)h/w,128,4096));
         double t=Math.Max(0,item.SourceIn+(projectTime-item.Start)*item.Speed);
+        return await Snapshot(doc,item.Html,t,width,height,inspect,ct).ConfigureAwait(false);
+    }
+    internal static async Task<byte[]> RasterizeIcon(byte[] svg,int width,int height,CancellationToken ct)
+    {
+        string html="<meta charset='utf-8'><style>html,body,img{margin:0;width:100%;height:100%;display:block}</style>"+
+            "<img src='data:image/svg+xml;base64,"+Convert.ToBase64String(svg)+"'>";
+        var doc=new MotionSource(html,"svg-"+Convert.ToHexString(SHA256.HashData(svg)),1,false);
+        return (await Snapshot(doc,new([],[]),0,width,height,false,ct).ConfigureAwait(false)).Png;
+    }
+    private static async Task<MotionSnapshot> Snapshot(MotionSource doc,MotionEdits edits,double t,int width,int height,
+        bool inspect,CancellationToken ct)
+    {
         var dispatcher=await ui.Value.WaitAsync(ct).ConfigureAwait(false);
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var job=dispatcher.InvokeAsync(()=>Frame(doc,item.Html,t,width,height,inspect,ct),DispatcherPriority.Normal,ct);
+            var job=dispatcher.InvokeAsync(()=>Frame(doc,edits,t,width,height,inspect,ct),DispatcherPriority.Normal,ct);
             return await job.Task.Unwrap().ConfigureAwait(false);
         }
         catch(WebView2RuntimeNotFoundException ex){throw new InvalidOperationException("使用 HTML 动效需要安装 Microsoft Edge WebView2 运行时。",ex);}

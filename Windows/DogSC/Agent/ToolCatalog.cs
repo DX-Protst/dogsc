@@ -119,6 +119,8 @@ internal static class ToolCatalog
         new("canvas_review","检查多个画面","Compare up to eight frames in timeline order.","times!:number[] revision"),
         new("media_list","查看素材箱","Return handles of existing project assets and attached files. Only use these handles in path fields.","kind scope"),
         new("media_import","导入素材","Add selected, explicitly attached media handles to the bin.","paths!:string[]",true),
+        new("image_download","导入网络图片","Import a direct HTTPS PNG, JPEG, WebP or self-contained SVG (as PNG) using its source page. New downloads are confirmed in DogSC. Reuse the returned path handle for placement.","url! sourceURL! name",true),
+        new("sound_download","导入 CC0 音效","Import a verified CC0 1.0 sound effect, supplying the direct HTTPS audio url, source page and CC0 license URL. New downloads are confirmed in DogSC. Place with timeline_add_audio or html_create soundPath.","url! sourceURL! licenseURL! name",true),
         new("timeline_add_audio","添加声音","Place existing audio handle with kind music, narration or audio.","path! start!:number kind volume:number fadeIn:number fadeOut:number ducking:boolean",true),
         new("timeline_add_video","添加视频叠加","Add a project video handle to the overlay track.","path! start!:number x:number y:number width:number volume:number",true),
         new("timeline_add_sticker","添加画面叠加","Overlay an existing project image handle.",Region+" path! opacity:number",true),

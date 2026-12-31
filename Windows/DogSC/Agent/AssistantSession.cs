@@ -109,6 +109,7 @@ internal sealed partial class AssistantSession
             {
                 "timeline_cut" or "subtitles_set_from_words"=>SpeechChange(movie,name,args),
                 "subtitles_align_to_speech"=>await Align(movie,args,ct),
+                "image_download" or "sound_download"=>await DownloadAsset(movie,name,args,ct),
                 "media_import" or "timeline_add_video" or "timeline_add_audio" or "timeline_add_sticker" or "html_create" or "html_update" or "sound_create"=>
                     await AssetEdit(movie,name,args,ct),
                 _=>Make(movie,name,args)
@@ -120,12 +121,15 @@ internal sealed partial class AssistantSession
             Activity?.Invoke(new(tool.Caption,edit.Times,edit.Lane));
             if(!Sky.Reduce&&edit.Times.Length>0)await Task.Delay(Math.Min(780,200+edit.Times.Length*65),ct);
             Verify(movie,ct);
-            bool group=!external&&ReferenceEquals(Written,movie)&&UndoDepth==host.AssistantUndoDepth;
-            host.WriteAssistant(movie,edit,group);
-            if(!group){Before=movie;UndoDepth=host.AssistantUndoDepth;}
-            Written=edit.Film;
-            Edits.Add(edit);
-            Observe(edit.Film);read=true;
+            if(!ReferenceEquals(movie,edit.Film))
+            {
+                bool group=!external&&ReferenceEquals(Written,movie)&&UndoDepth==host.AssistantUndoDepth;
+                host.WriteAssistant(movie,edit,group);
+                if(!group){Before=movie;UndoDepth=host.AssistantUndoDepth;}
+                Written=edit.Film;
+                Edits.Add(edit);
+                Observe(edit.Film);read=true;
+            }
             Activity?.Invoke(new(edit.Message,edit.Times,edit.Lane,edit.Times.Length,edit.Times.Length,Finished:true));
             if(edit.Details!=null)
             {

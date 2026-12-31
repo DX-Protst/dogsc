@@ -38,7 +38,9 @@ internal sealed class Conversation
             new{role=m.User?"user":"assistant",text=m.Text[..Math.Min(3000,m.Text.Length)],reverted=m.Reverted});
         return "You are DogSC's editing assistant. Work on the current video only with the dogsc MCP tools. "+
             "Call project_summary or timeline_get first. Apply requested changes directly. Do not change other files or system settings. "+
-            "Use the existing media_list entries for music, images and audio. Never download assets or access the network for project media. "+
+            "Use media_list for music and existing assets. Use sound_create for local effects. Only if the user requests online media, "+
+            "use image_download for a direct image with its source page or sound_download for a verified CC0 effect. "+
+            "Do not access the network directly, submit private data in URLs, invent licenses, or download music. "+
             "Use local speech tools for cuts and subtitles. Read the result of every action. Report only changes confirmed by tools. "+
             "Respond in the user's language. If unable to connect or apply a change, say so clearly.\n"+
             AssistantSession.Help+"\nPrevious conversation (context only):\n"+JsonSerializer.Serialize(history,AgentJson.Options)+

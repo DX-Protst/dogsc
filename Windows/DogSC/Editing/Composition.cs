@@ -158,7 +158,7 @@ internal sealed record TrackState(Lane[] Locked,Lane[] Hidden)
     }
 }
 
-internal sealed record LibraryAsset(string Path,string Label="",double Start=0,double? End=null,Guid? Folder=null);
+internal sealed record LibraryAsset(string Path,string Label="",double Start=0,double? End=null,Guid? Folder=null,MediaSourceInfo? Remote=null);
 
 internal sealed partial record Movie
 {

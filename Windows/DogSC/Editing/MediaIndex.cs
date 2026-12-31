@@ -18,6 +18,7 @@ internal sealed record MediaIndex(MediaFolder[] Folders,LibraryAsset[] Items)
         if(ids.Count!=Folders.Length||Items.Any(a=>a==null||string.IsNullOrWhiteSpace(a.Path)||
             a.Label==null||a.Label.Length>1024||a.Folder is {} id&&!ids.Contains(id)))
             throw new InvalidDataException("素材信息或所属文件夹有误。");
+        foreach(var asset in Items)asset.Remote?.Validate(asset.Path);
     }
     internal MediaIndex AddGroup(out Guid id,string? label=null)
     {
@@ -68,7 +69,7 @@ internal sealed record MediaIndex(MediaFolder[] Folders,LibraryAsset[] Items)
 internal sealed class FavoriteStore
 {
     private sealed record Saved(MediaFolder[] Folders,Entry[] Files);
-    private sealed record Entry(string Relative,string Origin,string Name,Guid? Group,bool Starred);
+    private sealed record Entry(string Relative,string Origin,string Name,Guid? Group,bool Starred,MediaSourceInfo? Remote=null);
     private readonly string root,index;
     private Saved catalog=new([],[]);
     private readonly SemaphoreSlim gate=new(1);
@@ -104,7 +105,7 @@ internal sealed class FavoriteStore
     }
     private MediaIndex ToMedia(Saved data)
     {
-        var items=data.Files.Where(e=>e.Starred).Select(e=>new LibraryAsset(Expand(e.Relative),e.Name,Folder:e.Group)).ToArray();
+        var items=data.Files.Where(e=>e.Starred).Select(e=>new LibraryAsset(Expand(e.Relative),e.Name,Folder:e.Group,Remote:e.Remote)).ToArray();
         var value=new MediaIndex(data.Folders,items);
         value.Validate();
         return value;
@@ -112,7 +113,11 @@ internal sealed class FavoriteStore
     private void Publish(Saved data)
     {
         var next=ToMedia(data);
-        foreach(var e in data.Files)_=Expand(e.Relative);
+        foreach(var e in data.Files)
+        {
+            var path=Expand(e.Relative);
+            if(!e.Starred)e.Remote?.Validate(path);
+        }
         catalog=data;Media=next;
     }
     private async Task CommitAsync(Saved proposed,CancellationToken ct)
@@ -152,9 +157,38 @@ internal sealed class FavoriteStore
                 copy=MediaCopy.Unique(parent,original);
                 await MediaCopy.OneAsync(original,copy,ct);added=copy;
             }
-            var replacement=new Entry(Path.GetRelativePath(root,copy),found?.Origin??original,name,group,true);
+            var replacement=new Entry(Path.GetRelativePath(root,copy),found?.Origin??original,name,group,true,found?.Remote);
             await CommitAsync(catalog with{Files=[replacement,..catalog.Files.Where(e=>e!=found)]},ct);
             return copy;
+        }
+        catch{if(added!=null)TakeFiles.TryDelete(added);throw;}
+        finally{gate.Release();}
+    }
+    internal LibraryAsset? Remote(string id,bool sound,string? hash=null)
+    {
+        var found=catalog.Files.FirstOrDefault(e=>e.Remote is {} source&&(source.UrlId==id||hash!=null&&source.Sha256==hash)&&
+            sound==Clip.Audio(e.Relative)&&File.Exists(Expand(e.Relative)));
+        return found==null?null:new(Expand(found.Relative),found.Name,Remote:found.Remote);
+    }
+    internal async Task<LibraryAsset> StoreRemote(LibraryAsset input,CancellationToken ct)
+    {
+        var info=input.Remote??throw new InvalidDataException("素材缺少来源。");
+        info.Validate(input.Path);
+        await gate.WaitAsync(ct);
+        string? added=null;
+        try
+        {
+            using var lease=Lock();
+            bool sound=Clip.Audio(input.Path);
+            var prior=Remote(info.UrlId,sound,info.Sha256);
+            if(prior!=null&&await RemoteMedia.Intact(prior,ct))return prior;
+            string folder=Directory.CreateDirectory(Path.Combine(root,sound?"音频":"图片")).FullName;
+            string copy=MediaCopy.Unique(folder,"DogSC-"+info.Sha256[..12]+Path.GetExtension(input.Path));
+            await MediaCopy.OneAsync(input.Path,copy,ct);
+            added=copy;
+            var entry=new Entry(Path.GetRelativePath(root,copy),copy,input.Label,null,false,info);
+            await CommitAsync(catalog with{Files=[entry,..catalog.Files]},ct);
+            return input with{Path=copy};
         }
         catch{if(added!=null)TakeFiles.TryDelete(added);throw;}
         finally{gate.Release();}
