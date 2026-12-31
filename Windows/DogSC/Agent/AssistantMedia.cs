@@ -125,6 +125,7 @@ internal sealed partial class AssistantSession
         else file=Resolve(args.Text("path"));
         var tools=MediaTools.Find();
         double at=args.Number("start",0,0,film.Length);
+        if(name=="timeline_add_video")at=Math.Min(at,Math.Max(0,film.Length-.25));
         double gain=args.Number("volume",1,0,4);
         var sound=new AudioStyle(gain,args.Number("fadeIn",0),args.Number("fadeOut",0));
         if(name=="timeline_add_audio")
@@ -182,14 +183,19 @@ internal sealed partial class AssistantSession
                 new{path=Handle(file),start=at,duration,segmentId="s"+(inserted.Locate(at).Index+1)});
         }
         if(film.Length-at<.001)throw new InvalidOperationException("请在成片内放置素材。");
-        double width=args.Number("width",html?1:.4,.001,3);
+        bool video=expected=="video",sticker=expected=="image";
         var (w,h)=RenderPlan.Canvas(film);
+        var framing=video?new VideoFraming(clip!.Width/(double)clip.Height,CameraAbove:host.Prefs.OverlayCameraAbove):null;
+        double width=args.Number("width",framing?.Fit(w/(double)h)??(html?1:.38),.001,3);
         double height=args.Number("height",clip==null?width:Math.Min(3,width*clip.Height*w/clip.Width/h),.001,3);
-        UnitRect box=new(args.Number("x",.5-width/2,-2,2),args.Number("y",.5-height/2,-2,2),width,height);
+        UnitRect box=new UnitRect(0,0,width,height).CenterAt(args.Number("x",.5,-2,2),args.Number("y",.5,-2,2));
         var kind=html?ElementKind.Html:clip!.IsPicture?ElementKind.Image:ElementKind.Video;
         var overlay=new Element(kind,at,Math.Min(film.Length,at+duration),box)
             {File=file,Name=label,Opacity=args.Number("opacity",1,0,1),HasSourceAudio=clip?.HasAudio==true,
-                Sound=clip?.HasAudio==true&&gain>0,Audio=sound,AttachedSound=attached,MotionGain=volume};
+                Sound=clip?.HasAudio==true&&gain>0,Audio=sound,AttachedSound=attached,MotionGain=volume,Framing=framing,
+                Width=0,Radius=sticker?18:0,Shadow=sticker?.24:0,BackgroundBlur=sticker?1d/3:0,
+                Transition=sticker?new(Animation.Pop,Animation.Pop,.45,.3,AutoExit:true):new()};
+        if(video)overlay=AssistantEdits.VideoLayout(film,overlay,args);
         var result=AssistantEdits.Install(AddFile(film,file),overlay,html?"已添加 HTML 动效":"已添加叠加素材");
         return result with{Details=new{path=Handle(file),start=at,duration=overlay.Length,clipId="e"+result.Film.Items.Length}};
     }

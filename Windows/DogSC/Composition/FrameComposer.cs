@@ -161,16 +161,21 @@ internal sealed partial class FrameComposer : IDisposable
                 c.DrawImage(underlay,0,0,replace);
             }
         }
-        foreach(var e in elements)
+        int cameraAt=camera!=null&&view.Camera?VideoFraming.CameraIndex(elements,time):elements.Length;
+        for(int i=0;i<elements.Length;i++)
         {
+            if(i==cameraAt)DrawCamera();
+            var e=elements[i];
             if(e.Sticker)
             {
                 if(stickers.At(e,time) is {} frame)Layer(surface,e,time,getFrame,frame);
             }
             else if(e.Kind!=ElementKind.ScreenEffect&&e.Active(time))Layer(surface,e,time,getFrame);
         }
-        if(camera!=null&&view.Camera&&treatment.Camera<1)
+        if(cameraAt==elements.Length)DrawCamera();
+        void DrawCamera()
         {
+            if(camera==null||!view.Camera||treatment.Camera>=1)return;
             bool filtered=treatment.Camera>0||treatment.CameraBlur>0;
             var sigma=(float)treatment.CameraBlur*60*unit;
             using var blur=sigma>0?SKImageFilter.CreateBlur(sigma,sigma):null;

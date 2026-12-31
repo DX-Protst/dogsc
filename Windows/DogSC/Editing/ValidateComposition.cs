@@ -81,7 +81,8 @@ internal static partial class ProjectFile
                 throw new InvalidDataException("HTML 动效编辑参数无效。");
             if(!Enum.IsDefined(e.Kind)||e.Start<-.0001||e.End<=e.Start||e.End>86400*2000d||
                 e.SourceIn is <0 or >86400||e.StillAt is <0 or >86400||e.Speed is <.25 or >4||!Text(e.Name,1024)||
-                !Rect(e.Bounds)||!Color(e.Color)||Math.Abs(e.Rotation)>3600||!Unit(e.Opacity)||!Unit(e.Strength)||
+                !Rect(e.Bounds)||e.Framing!=null&&(e.Kind!=ElementKind.Video||!e.Framing.Valid)||
+                !Color(e.Color)||Math.Abs(e.Rotation)>3600||!Unit(e.Opacity)||!Unit(e.Strength)||
                 !Unit(e.Shadow)||!Unit(e.BackgroundBlur)||e.Width is <0 or >200||e.Radius is <0 or >1024||!Enum.IsDefined(e.Shape)||
                 (e.AudioOnly||e.Lane==Lane.Overlay)&&string.IsNullOrWhiteSpace(e.File)||
                 e.Kind==ElementKind.Image&&!Clip.Picture(e.File!)||t==null||l==null||a==null||f==null)

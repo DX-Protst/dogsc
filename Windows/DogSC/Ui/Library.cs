@@ -261,13 +261,17 @@ public partial class MainWindow
                 _=>a.Type switch {3=>ElementKind.Image,5=>ElementKind.Html,_=>ElementKind.Video}};
             var size=RenderPlan.Canvas(movie);
             double ratio=a.Video==null?16d/9:a.Video.Width/(double)a.Video.Height;
-            double w=a.Type==5?1:.38,h=w*size.Width/size.Height/ratio;
-            if(h>.88&&a.Type!=5){w*=.88/h;h=.88;}
-            var box=a.Type==5?UnitRect.Full:new UnitRect(.5-w/2,.5-h/2,w,h);
+            double canvas=size.Width/(double)size.Height;
+            double w=a.Type==5?1:.38,h=w*canvas/ratio;
+            if(h>8){w*=8/h;h=8;}
+            var framing=kind==ElementKind.Video?new VideoFraming(ratio,CameraAbove:Prefs.OverlayCameraAbove):null;
+            var box=framing!=null?framing.Box(Shape.Frame,canvas,framing.Fit(canvas)):
+                a.Type==5?UnitRect.Full:new UnitRect(.5-w/2,.5-h/2,w,h);
             var e=new Element(kind,time,Math.Min(movie.Length,time+a.Length),box){File=a.File,SourceIn=a.Start,Name=a.Title,
-                Width=0,Radius=a.Type==5?0:18,Shadow=a.Type==5?0:.24,Layer=lane==Lane.Overlay?movie.NextArtworkLayer(time,time+a.Length):0,
+                Width=0,Radius=kind==ElementKind.Image?18:0,Shadow=kind==ElementKind.Image?.24:0,
+                BackgroundBlur=kind==ElementKind.Image?1d/3:0,Framing=framing,Layer=lane==Lane.Overlay?movie.NextArtworkLayer(time,time+a.Length):0,
                 Audio=AudioStyle.Defaults(kind,Math.Min(movie.Length-time,a.Length)),Sound=a.Video?.HasAudio==true,HasSourceAudio=a.Video?.HasAudio==true,Transition=kind==ElementKind.Image?
-                    new(Animation.Pop,Animation.Pop,.45,.3,AutoExit:true):lane==Lane.Overlay&&a.Type!=5?new(Animation.Pop,Animation.Fade):new()};
+                    new(Animation.Pop,Animation.Pop,.45,.3,AutoExit:true):new()};
             AddItem(e);
         }
         catch(OperationCanceledException){}

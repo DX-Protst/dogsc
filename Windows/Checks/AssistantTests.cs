@@ -222,6 +222,7 @@ internal static class AssistantTests
         Check(editor.Document.Items.Length==0&&editor.Document.Length==8&&editor.Document.Subtitles()[0].Text=="你好","undo restores media");
         await SoundTools(editor,root);
         await RemoteTests.Run(editor,root,art);
+        await OverlayTests.Run(editor,root,preview,media,art);
         await Call("timeline_get",new{});
         var manual=editor.Document with{Tracks=editor.Document.Tracks.Toggle(Lane.Title,true)};
         editor.Apply(manual,0,"");

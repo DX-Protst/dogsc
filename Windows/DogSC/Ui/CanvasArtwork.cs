@@ -17,6 +17,13 @@ internal readonly record struct ArtworkFrame(Rect Box,double Degrees)
     }
     public Point Turn=>Rotate(new(Center.X,Box.Top-20));
     public bool Contains(Point p)=>Box.Contains(Center+Rotate(p-Center,-Degrees));
+    public bool Contains(Point p,double radius)
+    {
+        Vector v=Rotate(p-Center,-Degrees);
+        double r=Math.Clamp(radius,0,Math.Min(Box.Width,Box.Height)*.5);
+        double x=Math.Max(0,Math.Abs(v.X)-Box.Width*.5+r),y=Math.Max(0,Math.Abs(v.Y)-Box.Height*.5+r);
+        return x*x+y*y<=r*r;
+    }
     public Point[] Corners()=>[Rotate(Box.TopLeft),Rotate(Box.TopRight),Rotate(Box.BottomRight),Rotate(Box.BottomLeft)];
     public double Angle(Point start,Point end,bool grid,bool free)
     {
@@ -50,6 +57,21 @@ internal readonly record struct ArtworkFrame(Rect Box,double Degrees)
 public partial class MainWindow
 {
     private ArtworkFrame originalFrame;
+    private bool HitsArtwork(Element e,Point p)
+    {
+        if(e.Hidden||e.Opacity<=0)return false;
+        var box=PixelBounds(VideoFraming.Bounds(e,previewWidth/Math.Max(1d,previewHeight)));
+        var art=new ArtworkFrame(box,e.Rotation);
+        if(e.Framing==null)return art.Contains(p);
+        double fraction=e.Shape switch{Shape.Circle=>.5,Shape.Rounded=>e.Framing.Radius,_=>0};
+        return art.Contains(p,Math.Min(box.Width,box.Height)*fraction);
+    }
+    private bool VideoInFront(Element? item)
+    {
+        if(item?.Framing?.CameraAbove!=false||movie==null)return false;
+        var videos=movie.Items.Where(e=>e.Kind==ElementKind.Video&&movie.Tracks.Visible(e.Lane)).OrderBy(e=>e.Layer).ToArray();
+        return Array.IndexOf(videos,item)>=VideoFraming.CameraIndex(videos,position);
+    }
     private FrameworkElement? quickTools;
     private static bool CanTurn(Element item)=>item.Kind is ElementKind.Title or ElementKind.Image or ElementKind.Video
         or ElementKind.Box or ElementKind.Arrow or ElementKind.Block;

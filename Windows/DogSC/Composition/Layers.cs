@@ -7,7 +7,7 @@ internal sealed partial class FrameComposer
     private void Layer(SKSurface surface,Element element,double time,Func<Element,SKImage?>? getFrame,StickerTrack.Frame? sticker=null)
     {
         var c=surface.Canvas;
-        var box=Box(element.Bounds);
+        var box=Box(VideoFraming.Bounds(element,Width/(double)Height));
         if(box.Width<=0||box.Height<=0)return;
         if(curvature>0&&element.Kind==ElementKind.Spotlight)
         {
@@ -17,6 +17,8 @@ internal sealed partial class FrameComposer
         }
         float r=element.Shape switch
         {
+            Shape.Frame when element.Framing!=null=>0,
+            Shape.Rounded when element.Framing is {} framing=>(float)framing.Radius*Math.Min(box.Width,box.Height),
             Shape.Circle=>Math.Max(box.Width,box.Height)/2,
             Shape.Squircle=>Math.Min(box.Width,box.Height)*.27f,
             _=>(float)element.Radius*unit
@@ -63,7 +65,9 @@ internal sealed partial class FrameComposer
                     if(element.Shadow>0)Shadow(c,box,r,element.Shadow);
                     c.Save();c.ClipRoundRect(path,SKClipOperation.Intersect,true);
                     if(element.Mirror){c.Translate(2*box.MidX,0);c.Scale(-1,1);}
-                    c.DrawImage(frame,element.LockAspect?Cover(box,frame.Width,frame.Height):box,Linear);
+                    var target=element.LockAspect?element.Framing?.Cover(box,frame.Width,frame.Height)??
+                        Cover(box,frame.Width,frame.Height):box;
+                    c.DrawImage(frame,target,Linear);
                     c.Restore();
                     if(element.Width>0)c.DrawRoundRect(path,edge);
                 }

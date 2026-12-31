@@ -156,7 +156,8 @@ internal sealed partial class AssistantSession
         return host.UndoAssistant(Before);
     }
     internal const string Help="""
-        DogSC Windows uses output seconds and normalized top-left coordinates. Begin with timeline_get.
+        DogSC Windows uses output seconds. Video, sticker and HTML x/y are normalized center coordinates.
+        Highlights use the top left. Begin with timeline_get.
         Return the latest revision on writes. Re-read ids after every structural edit. A manual change
         invalidates the previous revision. Keep simultaneous edits together in timeline_update.
         Main s: speed, volume, disableAutomatic. Element e: start/end, x/y, width/height, opacity,
@@ -197,7 +198,11 @@ internal sealed partial class AssistantSession
         if(id.StartsWith('e'))
         {
             var node=movie.Items[n];
-            return new{id,clip=node with{File=node.File==null?null:Handle(node.File),AttachedSound=node.AttachedSound==null?null:Handle(node.AttachedSound),
+            return new{id,position=new{x=node.Bounds.CenterX,y=node.Bounds.CenterY},width=node.Bounds.W,layerIndex=node.Layer,
+                maskShape=node.Kind!=ElementKind.Video?null:node.Shape switch{Shape.Circle=>"圆形",Shape.Rounded=>"圆角矩形",_=>"矩形"},
+                maskCornerRadius=node.Framing?.Radius,cameraMode=node.Kind!=ElementKind.Video?null:
+                    node.Framing?.CameraAbove==false?"videoInFront":"pictureInPicture",
+                clip=node with{File=node.File==null?null:Handle(node.File),AttachedSound=node.AttachedSound==null?null:Handle(node.AttachedSound),
                 VideoSound=node.VideoSound?.Paths(path=>Handle(path))}};
         }
         var scene=movie.Scenes[n];

@@ -116,6 +116,7 @@ internal sealed record Element(ElementKind Kind,double Start,double End,UnitRect
     public VideoSound? VideoSound {get;init;}
     public AudioOrigin? Origin {get;init;}
     public Shape Shape {get;init;}
+    public VideoFraming? Framing {get;init;}
     public Lens Lens {get;init;}=new();
     public Optics? Effects {get;init;}
     public TitleStyle Title {get;init;}=new();

@@ -79,7 +79,7 @@ public partial class MainWindow
     {
         Pane.Crop=>ViewAtHead.Decor.Crop??UnitRect.Full,
         Pane.Camera=>CameraBounds(),
-        _=>Selected is {EditableBox:true} item&&item.Active(position)?item.Bounds:null
+        _=>Selected is {EditableBox:true} item&&item.Active(position)?VideoFraming.Bounds(item,previewWidth/Math.Max(1d,previewHeight)):null
     };
     private Rect PixelBounds(UnitRect b)
     {
@@ -156,7 +156,7 @@ public partial class MainWindow
         int handle=HitGrip(pixel);
         var p=Normalized(pixel);
         var item=movie.Items.Select((it,i)=>(it,i)).Where(pair=>pair.it.EditableBox&&pair.it.Active(position)
-            &&movie.Tracks.Visible(pair.it.Lane)&&new ArtworkFrame(PixelBounds(pair.it.Bounds),pair.it.Rotation).Contains(pixel))
+            &&movie.Tracks.Visible(pair.it.Lane)&&HitsArtwork(pair.it,pixel))
             .OrderBy(pair=>pair.it.Layer).LastOrDefault();
         BoxTarget target;
         if(pane==Pane.Tilt&&StartSpatial(pixel,e.ClickCount)){e.Handled=true;return;}
@@ -171,7 +171,8 @@ public partial class MainWindow
             target=BoxTarget.Crop;
             if(handle<0&&ActiveBounds()?.Contains(p.X,p.Y)!=true)return;
         }
-        else if((handle>=0&&pane==Pane.Camera)||handle<0&&CameraBounds()?.Contains(p.X,p.Y)==true)
+        else if((handle>=0&&pane==Pane.Camera)||handle<0&&CameraBounds()?.Contains(p.X,p.Y)==true&&
+            !VideoInFront(item.it))
         {
             if(!movie.Tracks.CanEdit(Lane.Camera))return;
             if(pane!=Pane.Camera)PickObject(new(SelectKind.Camera,cursor.Index));

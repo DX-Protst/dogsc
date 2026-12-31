@@ -25,6 +25,31 @@ internal static class AssistantEdits
     }
     private static UnitRect Box(JsonElement a,UnitRect b)=>new(a.Number("x",b.X,-2,3),a.Number("y",b.Y,-2,3),
         a.Number("width",b.W,.001,4),a.Number("height",b.H,.001,4));
+    internal static Element VideoLayout(Movie movie,Element item,JsonElement a)
+    {
+        double canvas=VideoFraming.Canvas(movie);
+        var f=VideoFraming.Resolve(item,canvas);
+        var shape=a.Text("maskShape") switch
+        {
+            ""=>item.Shape,"矩形"=>Shape.Frame,"圆角矩形"=>Shape.Rounded,"圆形"=>Shape.Circle,
+            _=>throw new InvalidDataException("请选择矩形、圆角矩形或圆形蒙版。")
+        };
+        bool above=a.Text("cameraMode") switch
+        {
+            ""=>f.CameraAbove,"pictureInPicture"=>true,"videoInFront"=>false,
+            _=>throw new InvalidDataException("请检查摄像头叠放顺序。")
+        };
+        return VideoFraming.Set(item,f with{Radius=a.Number("maskCornerRadius",f.Radius,0,.5),CameraAbove=above},canvas,shape);
+    }
+    private static UnitRect Placement(JsonElement p,Element old)
+    {
+        if(old.IsLens)return old.Bounds;
+        if(old.Lane!=Lane.Overlay)return Box(p,old.Bounds);
+        var b=old.Bounds;
+        double width=p.Number("width",b.W,.001,8);
+        double height=p.Number("height",Math.Min(8,b.H*width/b.W),.001,8);
+        return new UnitRect(0,0,width,height).CenterAt(p.Number("x",b.CenterX,-8,8),p.Number("y",b.CenterY,-8,8));
+    }
     internal static AgentChange Install(Movie movie,Element item,string label)
     {
         if(!movie.Tracks.CanEdit(item.Lane))throw new InvalidOperationException("轨道已锁定。");
@@ -195,10 +220,10 @@ internal static class AssistantEdits
                     var items=movie.Items.ToArray();var old=items[i];
                     p.Only("start","end","x","y","width","height","rotation","opacity","volume","speed","hidden","muted",
                         "radius","shadow","text","secondary","color","scale","rotationX","rotationY","rotationZ","transition","leadIn","easeOut","strength",
-                        "soundVolume","fadeIn","fadeOut","ducking");
+                        "soundVolume","fadeIn","fadeOut","ducking","maskShape","maskCornerRadius","cameraMode");
                     var from=p.Number("start",old.Start,0,movie.Length);
                     var to=p.Number("end",Math.Min(movie.Length,from+old.Length),from+.001,movie.Length+.00001);
-                    items[i]=old with{Start=from,End=to,Bounds=old.IsLens?old.Bounds:Box(p,old.Bounds),
+                    items[i]=old with{Start=from,End=to,Bounds=Placement(p,old),
                         Rotation=p.Number("rotation",old.Rotation,-3600,3600),Opacity=p.Number("opacity",old.Opacity,0,1),
                         Speed=p.Number("speed",old.Speed,.25,4),Muted=p.Flag("muted",old.Muted),Hidden=p.Flag("hidden",old.Hidden),
                         MotionGain=old.Kind!=ElementKind.Html?null:p.Has("soundVolume")?p.Number("soundVolume",max:1):
@@ -210,6 +235,11 @@ internal static class AssistantEdits
                         Strength=p.Number("strength",old.Strength,0,1),Lens=old.IsLens?Lens(p,old.Lens):old.Lens,
                         Title=old.Title with{Text=p.Text("text",old.Title.Text),Secondary=p.Text("secondary",old.Title.Secondary),
                             Color=Color(p.Text("color",old.Title.Color))}};
+                    if(p.Has("maskShape")||p.Has("maskCornerRadius")||p.Has("cameraMode"))
+                    {
+                        if(old.Kind!=ElementKind.Video)throw new InvalidDataException("请选择叠加视频。");
+                        items[i]=VideoLayout(movie,items[i],p);
+                    }
                     movie=movie with{Items=items};
                     break;
                 case 'm':

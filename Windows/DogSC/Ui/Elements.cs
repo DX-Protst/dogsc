@@ -96,17 +96,7 @@ public partial class MainWindow
             if(item.Kind==ElementKind.Blur)Help("模糊后内容仍可能辨认。遮住敏感内容时，请选不透明遮挡并逐帧检查。");
         }
         else if(item.Kind==ElementKind.Html){HtmlControls(item);return;}
-        else if(item.Kind==ElementKind.Video)
-        {
-            if(item.VideoSound?.Detached!=null)Help("声音已分离到音频轨");
-            else
-            {
-                Check("播放原声",item.Sound,v=>AdjustElement(a=>a with{Sound=v,HasSourceAudio=a.HasSourceAudio||a.Sound}));
-                if(item.Sound)Percent("音量",item.Audio.Gain,1,x=>AdjustElement(e=>e with{Audio=e.Audio with{Gain=x}},"layerGain"),0,2);
-            }
-            AudioLink(picked);
-            Value("片段速度",item.Speed,.25,4,1,x=>AdjustElement(e=>e with{Speed=x},"layerSpeed"),"×",2,.05);
-        }
+        else if(item.Kind==ElementKind.Video){VideoInspector(item);return;}
         Percent("不透明度",item.Opacity,1,x=>AdjustElement(a=>a with{Opacity=x},"layerOpacity"));
         if(item.Kind!=ElementKind.Title)
         {
@@ -120,6 +110,21 @@ public partial class MainWindow
                 Percent("阴影",item.Shadow,.24,x=>AdjustElement(e=>e with {Shadow=x},"layerShadow"));
             }
         }
+        VisualBackground(item);
+        Rule();TitleLine("位置与尺寸");
+        var b=item.Bounds;
+        Append(PositionPad("位置",b.CenterX,b.CenterY,(x,y,key)=>AdjustElement(e=>e with{Bounds=e.Bounds.CenterAt(x,y)},key),
+            item.Sticker?.15:0));
+        Percent(item.Sticker?"大小":"宽度",b.W,.38,x=>ResizeItem(x,true),.02,2);
+        if(!item.Sticker||!item.LockAspect)Percent("高度",b.H,.25,x=>ResizeItem(x,false),.01,2);
+        if(!item.Sticker)Check("锁定宽高比",item.LockAspect,on=>AdjustElement(e=>e with{LockAspect=on}));
+        Value("旋转",item.Rotation,-180,180,0,x=>AdjustElement(a=>a with{Rotation=x},"layerAngle"),"°");
+        ArtworkOrder();
+        ArtworkAnimations(item);
+        if(item.Sticker)ActionButton("trash",item.Kind==ElementKind.Title?"删除标题":"删除贴图",()=>DeleteObject(this,new()));
+    }
+    private void VisualBackground(Element item)
+    {
         if(item.Lane is Lane.Overlay or Lane.Title)
         {
             Rule();TitleLine("背景");
@@ -131,17 +136,15 @@ public partial class MainWindow
             Check("隐藏录屏",item.HideScreen,on=>AdjustElement(e=>e with{HideScreen=on}));
             Check("隐藏摄像头",item.HideCamera,on=>AdjustElement(e=>e with{HideCamera=on}));
         }
-        Rule();TitleLine("位置与尺寸");
-        var b=item.Bounds;
-        Append(PositionPad("位置",b.CenterX,b.CenterY,(x,y,key)=>AdjustElement(e=>e with{Bounds=e.Bounds.CenterAt(x,y)},key),
-            item.Sticker?.15:0));
-        Percent(item.Sticker?"大小":"宽度",b.W,.38,x=>ResizeItem(x,true),.02,2);
-        if(!item.Sticker||!item.LockAspect)Percent("高度",b.H,.25,x=>ResizeItem(x,false),.01,2);
-        if(!item.Sticker)Check("锁定宽高比",item.LockAspect,on=>AdjustElement(e=>e with{LockAspect=on}));
-        Value("旋转",item.Rotation,-180,180,0,x=>AdjustElement(a=>a with{Rotation=x},"layerAngle"),"°");
+    }
+    private void ArtworkOrder()
+    {
         Rule();TitleLine("图层顺序");
         Append(Tiles(4,new[]{("layerTop","置顶",2),("layerUp","上移",1),("layerDown","下移",-1),("layerBottom","置底",-2)}
             .Select(v=>Sky.Icon(v.Item1,v.Item2,()=>ChangeOrder(v.Item3),18,36))));
+    }
+    private void ArtworkAnimations(Element item)
+    {
         Rule();TitleLine("动画");
         var tr=item.Transition;
         if(item.Sticker)StickerControls(item);
@@ -155,7 +158,6 @@ public partial class MainWindow
         }
         TimingControls();
         ActionButton("play","预览动画",()=>{Pause();Seek(item.Start);auditionEnd=item.End;StartPlayback();});
-        if(item.Sticker)ActionButton("trash",item.Kind==ElementKind.Title?"删除标题":"删除贴图",()=>DeleteObject(this,new()));
     }
     private void ResizeItem(double v,bool horizontal)
     {
