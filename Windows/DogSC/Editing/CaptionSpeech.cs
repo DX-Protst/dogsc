@@ -120,6 +120,14 @@ internal sealed class CaptionSpeech
 
 internal sealed partial class MediaTools
 {
+    internal async Task<Transcript> MeasureCuesAsync(Movie movie,bool mic,CancellationToken ct)
+    {
+        var speech=SpeechSource(movie,mic);
+        var analyzer=new CaptionSpeech();
+        if(speech.HasAudio)await SpeechPcmAsync(speech,analyzer,null,null,ct).ConfigureAwait(false);
+        return Transcript.FromCues(movie.Subtitles(),analyzer.Finish(),ct);
+    }
+
     public async Task<Subtitle[]> AlignCaptionsAsync(Movie movie,bool microphoneOnly,IProgress<RenderProgress>? progress,CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -143,7 +151,7 @@ internal sealed partial class MediaTools
             var graph=new RenderGraph(speech,plan,part,Path.GetTempPath(),ct);
             var args=graph.Build(options,new(EncoderKind.Software,FormatKind.Audio),false,"pipe:1",speechSamples:true);
             long read=0;
-            await ReadPcmAsync(args,data=>
+            await ReadRawAsync(args,data=>
             {
                 analyzer.Measure(data.Span);
                 read+=data.Length;

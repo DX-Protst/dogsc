@@ -30,7 +30,7 @@ internal sealed partial class MediaTools
     private static string[] SourcePcm(string file)=>["-v","error","-nostdin","-protocol_whitelist","file",
         ..WaveInput(file),"-i",file,"-vn","-dn","-sn","-map","0:a:0","-ac","2","-ar","48000","-c:a","pcm_f32le","-f","f32le","pipe:1"];
 
-    private async Task<long> ReadPcmAsync(string[] args,Func<Memory<byte>,ValueTask> consume,CancellationToken ct,string? folder=null)
+    private async Task<long> ReadRawAsync(string[] args,Func<Memory<byte>,ValueTask> consume,CancellationToken ct,string? folder=null)
     {
         ct.ThrowIfCancellationRequested();
         var info=new ProcessStartInfo(FFmpeg){WorkingDirectory=folder??Path.GetTempPath(),
@@ -67,7 +67,7 @@ internal sealed partial class MediaTools
     internal async Task<Loudness> MeasureSourceAsync(string file,CancellationToken ct)
     {
         var meter=new Loudness();
-        await ReadPcmAsync(SourcePcm(file),data=>{meter.Read(data.Span);return ValueTask.CompletedTask;},ct).ConfigureAwait(false);
+        await ReadRawAsync(SourcePcm(file),data=>{meter.Read(data.Span);return ValueTask.CompletedTask;},ct).ConfigureAwait(false);
         return meter;
     }
 
@@ -88,7 +88,7 @@ internal sealed partial class MediaTools
         var smooth=new SourceLevel(profile.gain);
         await RunAsync(FFmpeg,["-v","error","-nostdin","-n","-f","f32le","-ar","48000","-ac","2","-i","pipe:0",
             "-map","0:a","-c:a","flac","-compression_level","2","-sample_fmt","s32",output],_=>{},ct,
-            feed:(pipe,token)=>ReadPcmAsync(SourcePcm(file),data=>
+            feed:(pipe,token)=>ReadRawAsync(SourcePcm(file),data=>
             {
                 smooth.Apply(data.Span);
                 return pipe.WriteAsync(data,token);
@@ -151,7 +151,7 @@ internal sealed partial class MediaTools
             ct.ThrowIfCancellationRequested();
             var graph=new RenderGraph(movie,plan,part,folder,ct,result);
             var args=graph.Build(options,new(EncoderKind.Software,FormatKind.Audio),false,"pipe:1",measureMix:true);
-            long read=await ReadPcmAsync(args,data=>{meter.Read(data.Span);return ValueTask.CompletedTask;},ct,folder).ConfigureAwait(false);
+            long read=await ReadRawAsync(args,data=>{meter.Read(data.Span);return ValueTask.CompletedTask;},ct,folder).ConfigureAwait(false);
             if(read!=part.Samples*8)throw new InvalidDataException("响度测量未读到完整混音。");
             double fraction=(part.Offset+part.Length-plan.Parts[0].Offset)/plan.Duration;
             progress?.Report(new(.06+.06*fraction,"测量导出范围的混音响度"));

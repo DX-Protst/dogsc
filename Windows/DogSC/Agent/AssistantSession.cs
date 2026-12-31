@@ -123,6 +123,13 @@ internal sealed partial class AssistantSession
             Edits.Add(edit);
             Observe(edit.Film);read=true;
             Activity?.Invoke(new(edit.Message,edit.Times,edit.Lane,edit.Times.Length,edit.Times.Length,Finished:true));
+            if(edit.Details!=null)
+            {
+                var response=new Dictionary<string,object>{["revision"]=revision,["message"]=edit.Message,["duration"]=edit.Film.Length,
+                    ["items"]=edit.Film.Items.Length,["media"]=files.Count};
+                foreach(var item in AgentJson.Data(edit.Details).EnumerateObject())response.TryAdd(item.Name,item.Value);
+                return new(response);
+            }
             return new(new{revision,message=edit.Message,duration=edit.Film.Length,
                 items=edit.Film.Items.Length,media=files.Count});
         }

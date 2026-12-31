@@ -62,6 +62,7 @@ internal static class SpeechTests
         Check(text.Contains("recording",StringComparison.OrdinalIgnoreCase) && result.All(c=>c.Start>=0 && c.End<=6),
             "speech recognition: "+text);
         Console.WriteLine($"PASS local Whisper: {en.Words.Length} words, {result.Length} lines. "+text);
+        await WordTools(folder,speech,model);
         if(chinese==null)return;
         string mandarin=Path.Combine(folder,"中文分词测试.mp4");
         await FF("-f","lavfi","-i","color=black:s=320x180:r=30","-i",chinese,"-c:v","libx264","-c:a","aac","-shortest",mandarin);
@@ -76,5 +77,38 @@ internal static class SpeechTests
         Check(string.Concat(cues.Select(c=>CaptionText.Lines(c.Text).secondary)).Replace(" ","")==
             string.Concat(translations.Select(t=>t.Text)).Replace(" ",""),"translation duplicated or dropped");
         Console.WriteLine($"PASS Chinese Whisper: {cn.Words.Length} words, {cues.Length} lines. "+string.Join(" · ",cues.Select(c=>c.Text)));
+    }
+
+    private static async Task WordTools(string folder,string path,string model)
+    {
+        var host=await UiChecks.OpenEditor();
+        bool reduce=Sky.Reduce;Sky.Reduce=true;
+        try
+        {
+            await host.LoadVideoAsync(path);
+            await UiChecks.WaitFor(()=>host.Transport.IsEnabled,"speech fixture");
+            host.Prefs.SpeechModel=Path.GetFullPath(model);
+            var session=new AssistantSession(host,folder,false);
+            async Task<System.Text.Json.JsonElement> Call(string name,object args)=>
+                AgentJson.Data((await session.Call(name,AgentJson.Data(args),default)).Value);
+            await Call("timeline_get",new{});
+            var transcript=await Call("audio_transcribe",new{language="en-US",fromWord=0});
+            string analysisId=transcript.Text("analysisId");
+            Check(transcript.Text("granularity")=="word"&&transcript.List("words").Length>=8,"live MCP tokens");
+            var second=await Call("audio_transcribe",new{analysisId,fromWord=4});
+            Check(second.Flag("reused")&&second.List("words")[0].Number("i")==4,"pinned word ids");
+            var detail=await Call("audio_analyze_edits",new{analysisId,includeWords=true,includeWaveform=true});
+            Check(detail.Flag("reused")&&detail.List("words").Length==transcript.List("words").Length,"cross-tool reuse");
+            await Call("marker_add",new{start=.3,name="词序不变"});
+            var cue=await Call("subtitles_set_from_words",new{analysisId,cues=new[]{new{from=0,to=2,secondary="开头"}}});
+            Check(cue.Number("count")==1&&host.Document!.Subtitles()[0].Text.EndsWith("\n开头"),"live partial word caption");
+            var cut=new{analysisId,wordRanges=new[]{new{from=1,to=2}}};
+            var preview=await Call("audio_preview_cuts",cut);
+            var applied=await Call("timeline_cut",cut);
+            Check(preview.Number("duration")==applied.Number("duration")&&session.Undo()&&host.Document!.Subtitles().Length==0,
+                "live token edit preview and one undo");
+            Console.WriteLine("PASS timed transcription, paged reads, stale checking, word cue and cut on a real model");
+        }
+        finally{Sky.Reduce=reduce;host.Close();}
     }
 }

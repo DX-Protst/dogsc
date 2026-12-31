@@ -147,7 +147,7 @@ internal static class AssistantTests
         bool prior=Sky.Reduce;Sky.Reduce=true;
         string media=Path.Combine(root,"现场.mp4"),project=Path.Combine(root,"助手.dogscwin"),art=Path.Combine(root,"附件.png");
         await FF("-f","lavfi","-i","testsrc2=s=640x360:r=30:d=4","-f","lavfi","-i","sine=frequency=660:duration=4",
-            "-af","volume=0:enable='between(t,1,2.4)'","-c:v","libx264","-preset","ultrafast","-c:a","aac",media);
+            "-af","volume=0:enable='between(t,.90,2.49)'","-c:v","libx264","-preset","ultrafast","-c:a","aac",media);
         await FF("-f","lavfi","-i","color=green:s=320x200:d=1","-frames:v","1",art);
         var film=Movie.From(new(await MediaTools.Find().ProbeAsync(media),[new(.4,.3,.4)]))
             .WithSubtitles([new(.1,.86,"你好"),new(2.5,3.8,"这是演示")]).PlaceMark(.6,.2,name:"开头").Duplicate(0);
@@ -191,11 +191,33 @@ internal static class AssistantTests
         var speech=AgentJson.Data((await Call("audio_analyze_edits",new{})).Value);
         Check(speech.List("pauses").Length>=2&&speech.List("words").Length==4,"voice analysis");
         var analysisId=speech.Text("analysisId");
+        var details=AgentJson.Data((await Call("audio_analyze_edits",new{analysisId,includeWaveform=true,includeWords=true})).Value);
+        Check(details.Flag("reused")&&details.Field("waveform").List("dbFS",1000).Length==800&&
+            details.List("pauseGroups").Length>=2&&details.List("joins").Length==1&&details.List("takeAnchors").Length>0,
+            "speech windows, levels, joins and repeats");
+        var take=AgentJson.Data((await Call("audio_analyze_edits",new{analysisId,speechReview=true,includeWords=true})).Value);
+        Check(take.List("wordRows").Length==4&&take.List("edgeRows").Length>=3&&
+            take.List("screenReview").Length==2&&take.List("screenReview").All(v=>v.List("changedPercent").Length==3),
+            "retake review and four source frames per long pause");
+        await Rejected(()=>Call("audio_analyze_edits",new{analysisId,refresh=true}),"pinned refresh");
+        await Rejected(()=>Call("audio_preview_cuts",new{analysisId,wordRanges=new[]{new{from=.1,to=2}}}),"fractional id");
+        await Rejected(()=>Call("audio_preview_cuts",new{analysisId,pauses=new[]{new{id=0},new{id=0}}}),"duplicate pause");
+        await Rejected(()=>Call("subtitles_set_from_words",new{analysisId,cues=new[]{new{from=0,to=1,secondary="wrong span"}}}),
+            "translated line across measured break");
+        var pace=AgentJson.Data((await Call("audio_preview_cuts",new{analysisId,tightenPausesIn=new[]{new{start=0,end=4}}})).Value);
+        Check(pace.List("pacing").Length>0&&pace.List("ranges").All(r=>r.Number("end")<=4)&&pace.List("cutReview").Length>0,
+            "tighten in approved scope only");
+        var group=AgentJson.Data((await Call("audio_preview_cuts",new{analysisId,pauseGroups=new[]{new{id=0,keep=.4}},
+            tightenPausesIn=new[]{new{start=0,end=4}}})).Value);
+        Check(group.List("ranges").Length==1&&group.List("remainingPauses").Any(r=>Math.Abs(r.Number("end")-r.Number("start")-.4)<.001),
+            "manual keep honored after tightening");
         var cuts=new{analysisId,pauses=new[]{new{id=0,keep=.35}}};
         var review=AgentJson.Data((await Call("audio_preview_cuts",cuts)).Value);
         Check(review.Number("duration")<8&&editor.Document.Length==8,"read-only preview");
-        await Call("timeline_cut",cuts);
+        var applied=AgentJson.Data((await Call("timeline_cut",cuts)).Value);
         Check(Math.Abs(editor.Document.Length-review.Number("duration"))<.0001,"applied range");
+        Check(applied.List("appliedRanges").Length==1&&applied.List("cutReview").Length==1,"cut evidence returned");
+        await Rejected(()=>Call("audio_preview_cuts",cuts),"stale token IDs after ripple");
         Check(editor.AssistantUndoDepth==1&&session.CanUndo&&session.Undo(),"one undo for turn");
         Check(editor.Document.Items.Length==0&&editor.Document.Length==8&&editor.Document.Subtitles()[0].Text=="你好","undo restores media");
         await Call("timeline_get",new{});
@@ -208,6 +230,8 @@ internal static class AssistantTests
         await Rejected(()=>session.Call("timeline_cut",AgentJson.Data(new{ranges=new[]{new{start=.5,end=1.25}}}),stop.Token),"cancel");
         var locked=new AssistantSession(editor,root,false);
         await Rejected(()=>locked.Call("canvas_snapshot",AgentJson.Data(new{time=.2}),default),"opt-in for frames");
+        var privateReview=AgentJson.Data((await locked.Call("audio_analyze_edits",AgentJson.Data(new{speechReview=true}),default)).Value);
+        Check(!privateReview.Has("screenReview")&&privateReview.Has("screenReviewUnavailable"),"no frame permission");
         Check(editor.Document==manual,"no change on blocked operation");
         Console.WriteLine($"PASS {available.Length} tool schemas, scoped media, frames, voice, markers, graphics, transactional edits, one undo, stale data and locks");
         await Pipe(editor,root);
