@@ -7,7 +7,7 @@ internal sealed partial class MediaTools
     public async Task<double> AudioDurationAsync(string path, CancellationToken ct)
     {
         var lines = new List<string>();
-        await RunAsync(ffprobe, ["-v","error","-protocol_whitelist","file","-select_streams","a:0","-show_entries",
+        await RunAsync(ffprobe, ["-v","error","-protocol_whitelist","file",..WaveInput(path),"-select_streams","a:0","-show_entries",
             "stream=codec_type:format=duration","-of","default=noprint_wrappers=1:nokey=1",path],
             lines.Add, ct).ConfigureAwait(false);
         if (!lines.Contains("audio") || !double.TryParse(lines.LastOrDefault(), NumberStyles.Float,
@@ -103,6 +103,8 @@ internal sealed partial class MediaTools
     private async Task RenderPartsAsync(Movie movie, RenderPlan plan, ExportOptions options, VideoEncoding codec,
         string folder, string output, IProgress<RenderProgress>? progress, CancellationToken token)
     {
+        var sound=await PrepareAudioAsync(movie,plan,folder,progress,token).ConfigureAwait(false);
+        double initial=movie.Sound.MatchLoudness?.12:movie.Sound.Adaptive?.06:0;
         bool combine = plan.Parts.Length > 1;
         bool video = options.Format != FormatKind.Audio;
         var join = new List<string> { "ffconcat version 1.0" };
@@ -113,13 +115,13 @@ internal sealed partial class MediaTools
             string file = combine ? Path.Combine(folder,name) : output;
             double elapsed=part.Offset-plan.Parts[0].Offset;
             string label = $"{(video ? codec.Name : "音频")}   ·   片段 {part.Index+1-plan.Parts[0].Index} / {plan.Parts.Length}";
-            progress?.Report(new(.94 * elapsed / plan.Duration,label));
-            var graph = new RenderGraph(movie,plan,part,folder,token);
+            progress?.Report(new(initial+(.94-initial) * elapsed / plan.Duration,label));
+            var graph = new RenderGraph(movie,plan,part,folder,token,sound);
             var args = await Task.Run(() => graph.Build(options,codec,combine,file),token).ConfigureAwait(false);
             await RunAsync(FFmpeg,args,line =>
             {
                 if (line.StartsWith("out_time_us=") && long.TryParse(line.AsSpan(12),out long time))
-                    progress?.Report(new(.94*(elapsed+Math.Clamp(time/1e6,0,part.Length))/plan.Duration,label));
+                    progress?.Report(new(initial+(.94-initial)*(elapsed+Math.Clamp(time/1e6,0,part.Length))/plan.Duration,label));
             },token,folder,feed:graph.Composed?(pipe,ct)=>ComposeAsync(pipe,movie,plan,part,ct):null).ConfigureAwait(false);
             if (combine)
             {

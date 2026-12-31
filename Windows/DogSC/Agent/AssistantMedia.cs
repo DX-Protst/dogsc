@@ -100,6 +100,10 @@ internal sealed partial class AssistantSession
             double seconds=await tools.AudioDurationAsync(file,ct);
             ElementKind type=args.Text("kind") switch{"music"=>ElementKind.Music,"narration"=>ElementKind.Narration,_=>ElementKind.Audio};
             if(film.Length-at<.001)throw new InvalidOperationException("请在成片内添加音频。");
+            var defaults=AudioStyle.Defaults(type,Math.Min(seconds,film.Length-at));
+            sound=defaults with{Gain=args.Number("volume",defaults.Gain,0,4),
+                FadeIn=args.Number("fadeIn",defaults.FadeIn,0,86400),FadeOut=args.Number("fadeOut",defaults.FadeOut,0,86400),
+                Duck=type!=ElementKind.Narration&&args.Flag("ducking",defaults.Duck>0)?.7:0};
             return AssistantEdits.Install(AddFile(film,file),new(type,at,Math.Min(film.Length,at+seconds),UnitRect.Full)
                 {File=file,Audio=sound},"已添加声音片段");
         }

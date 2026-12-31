@@ -18,8 +18,8 @@ internal sealed partial class MediaTools
         {
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true
         };
-        foreach (var arg in new[] {"-nostdin","-v","error","-protocol_whitelist","file","-i",clip.Path,
-            "-vn","-map","0:a:0","-ac","1","-ar","6000","-f","s16le","pipe:1"}) info.ArgumentList.Add(arg);
+        foreach (var arg in (string[])["-nostdin","-v","error","-protocol_whitelist","file",..WaveInput(clip.Path),"-i",clip.Path,
+            "-vn","-map","0:a:0","-ac","1","-ar","6000","-f","s16le","pipe:1"]) info.ArgumentList.Add(arg);
         token.ThrowIfCancellationRequested();
         using var process=Process.Start(info)!;
         using var registration=token.Register(()=>

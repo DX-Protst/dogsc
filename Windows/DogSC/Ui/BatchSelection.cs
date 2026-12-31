@@ -157,6 +157,8 @@ public partial class MainWindow
                 {
                     Numeric("音量",items.Select(e=>e.Audio.Gain*100).ToArray(),0,200,100,"%",v=>EachItem(e=>e with{Audio=e.Audio with{Gain=v/100}},"gain"));
                     Check("静音",items.All(e=>e.Muted),v=>EachItem(e=>e with{Muted=v},null));
+                    if(items.All(e=>e.Kind!=ElementKind.Narration))Check("人声出现时降低音量",items.All(SpeechDips.Ducks),
+                        v=>EachItem(e=>e with{Audio=e.Audio with{Duck=v?.7:0}},null));
                 }
                 else
                 {

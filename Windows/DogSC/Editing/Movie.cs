@@ -8,6 +8,7 @@ internal sealed record Mix(double SystemVolume = 1, double MicVolume = 1, string
     double ExtraVolume = .4, double ExtraStart = 0, bool Mute = false, double MicDelay = 0)
 {
     public bool Adaptive {get;init;}
+    public bool MatchLoudness {get;init;}
     public SoundFx Fx {get;init;}=new();
 }
 internal sealed record Layout(double Zoom = 1.6, bool Camera = true, Corner CameraCorner = Corner.BottomRight,

@@ -86,19 +86,22 @@ public partial class MainWindow
         ElementKind[] kinds=[ElementKind.Music,ElementKind.Narration,ElementKind.Audio];
         Append(Sky.Segments(["音乐","旁白","音效"],Array.IndexOf(kinds,item.Kind),i=>
         {
-            var next=item with {Kind=kinds[i]};
+            var next=item with {Kind=kinds[i],Audio=item.Audio with{Voice=kinds[i]==ElementKind.Narration,
+                Duck=kinds[i]==ElementKind.Narration?0:item.Audio.Duck}};
             if(movie!.Tracks.CanEdit(next.Lane)){Rail.Collapsed.Remove(next.Lane);AdjustElement(_=>next);}
             else {Notify("目标轨道已锁定。");RebuildInspector();}
         },30));
         void Edit(Func<AudioStyle,AudioStyle> change,string? merge=null)=>AdjustElement(e=>e with {Audio=change(e.Audio)},merge);
+        var defaults=AudioStyle.Defaults(item.Kind,item.Length);
         Rule();TitleLine("音量");
-        Percent("音量",item.Audio.Gain,item.Kind==ElementKind.Music?.25:1,v=>Edit(a=>a with {Gain=v},"soundLevel"),0,2);
+        Percent("音量",item.Audio.Gain,defaults.Gain,v=>Edit(a=>a with {Gain=v},"soundLevel"),0,2);
         Check("静音",item.Muted,b=>AdjustElement(e=>e with {Muted=b}));
+        if(item.Kind!=ElementKind.Narration)Check("人声出现时降低音量",item.Audio.Duck>0,b=>Edit(a=>a with{Duck=b?.7:0}),"有字幕或旁白时降至 30%。");
         Percent("声像",item.Audio.Pan,0,v=>Edit(a=>a with {Pan=v},"pan"),-1,1);
         Rule();TitleLine("播放");
         Check("循环播放",item.Audio.Loop,b=>Edit(a=>a with {Loop=b}),"延长音频片段后，自动从头播放。");
-        Value("淡入",item.Audio.FadeIn,0,Math.Min(60,item.Length),0,v=>Edit(a=>a with {FadeIn=v},"fadeIn")," s",2);
-        Value("淡出",item.Audio.FadeOut,0,Math.Min(60,item.Length),0,v=>Edit(a=>a with {FadeOut=v},"fadeOut")," s",2);
+        Value("淡入",item.Audio.FadeIn,0,Math.Min(60,item.Length/2),defaults.FadeIn,v=>Edit(a=>a with {FadeIn=v},"fadeIn")," s",2);
+        Value("淡出",item.Audio.FadeOut,0,Math.Min(60,item.Length/2),defaults.FadeOut,v=>Edit(a=>a with {FadeOut=v},"fadeOut")," s",2);
         Value("速度",item.Speed,.25,4,1,x=>AdjustElement(e=>e with{Speed=x},"soundRate"),"×",2,.05);
         TimingControls();
     }
@@ -123,6 +126,7 @@ public partial class MainWindow
             v=>Change(f=>f with{Typing=v}),i=>Change(f=>f with{KeyStyle=i}),v=>Change(f=>f with{KeyLevel=v},"fxKey"));
         Rule();
         Check("声音响度自适应",mix.Adaptive,SetAdaptive,"提升偏轻的录音并保护混音峰值。");
+        Check("统一导出响度",mix.MatchLoudness,b=>AdjustSound(s=>s with{MatchLoudness=b}),"按导出范围的最终混音统一调整，目标约 −16 LUFS。");
         Check("全片静音",mix.Mute,v=>AdjustSound(a=>a with {Mute=v}));
         if(movie.Scenes.Any(s=>s.Source.SystemAudio!=null||s.Source.Video.HasAudio&&!s.Source.HasSeparateAudio))
             Percent("原声",mix.SystemVolume,1,v=>AdjustSound(a=>a with {SystemVolume=v},"sysVolume"),0,2);

@@ -81,7 +81,7 @@ internal sealed record Lens(LensMode Mode=LensMode.Fixed,double Amount=1.65,doub
     bool InheritMotion=false,bool DynamicTilt=false,Flight Flight=Flight.None,
     bool OwnDepth=false,bool OwnVignette=false,bool AutoDirection=true,Glass? Texture=null);
 
-internal sealed record AudioStyle(double Gain=1,double FadeIn=0,double FadeOut=0,bool Loop=false,
+internal sealed partial record AudioStyle(double Gain=1,double FadeIn=0,double FadeOut=0,bool Loop=false,
     double Pan=0,bool Voice=false,double Duck=0);
 internal sealed record Transition(Animation In=Animation.None,Animation Out=Animation.None,double Enter=.42,double Exit=.32,
     Timing Curve=Timing.Ease,bool AutoExit=false);

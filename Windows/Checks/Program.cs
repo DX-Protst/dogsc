@@ -50,7 +50,11 @@ internal static class Program
                     await CaptureTests.CheckHardware(temp.FullName);
                 }
                 }
-                if(!args.Contains("--ui-only")||args.Contains("--mix"))await MotionAndAudioTests.Mix(temp.FullName);
+                if(!args.Contains("--ui-only")||args.Contains("--mix"))
+                {
+                    await MotionAndAudioTests.Mix(temp.FullName);
+                    await AudioLevelTests.Run(temp.FullName);
+                }
                 if(Array.IndexOf(args,"--html") is int html&&html>=0)
                     await MotionAndAudioTests.Html(temp.FullName,html+1<args.Length?args[html+1]:null);
                 if (!args.Contains("--ui-only")||args.Contains("--composition"))

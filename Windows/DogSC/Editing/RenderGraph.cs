@@ -17,13 +17,16 @@ internal sealed class RenderGraph
     private readonly string folder;
     private readonly CancellationToken token;
     internal bool Composed {get;private set;}
+    private readonly AudioPreparation? preparation;
+    private bool measuring;
     private int inputCount;
     private int sourceInput = -1;
     private string Id => part.Index.ToString("D4",CultureInfo.InvariantCulture);
 
-    public RenderGraph(Movie movie,RenderPlan plan, RenderPart part, string folder, CancellationToken token)
+    public RenderGraph(Movie movie,RenderPlan plan, RenderPart part, string folder, CancellationToken token, AudioPreparation? preparation=null)
     {
         this.movie = movie;
+        this.preparation = preparation;
         this.plan = plan;
         this.part = part;
         this.folder = folder;
@@ -33,8 +36,9 @@ internal sealed class RenderGraph
     }
 
     public string[] Build(ExportOptions options, VideoEncoding codec, bool intermediate, string destination,
-        bool speechSamples=false)
+        bool speechSamples=false,bool measureMix=false)
     {
+        measuring=measureMix;
         bool video = options.Format != FormatKind.Audio;
         bool audio = movie.HasAudio && !movie.Sound.Mute;
         if (!audio && !video) throw new InvalidOperationException("当前工程没有可导出的声音，或已打开全片静音。");
@@ -46,7 +50,8 @@ internal sealed class RenderGraph
             filters.Add("[0:v:0]format=yuv420p[video]");
             inputCount++;
         }
-        if ((video&&!Composed) || (!scene.Source.HasSeparateAudio && scene.Source.Video.HasAudio && audio&&cut.FreezeAt==null))
+        if ((video&&!Composed) || (!scene.Source.HasSeparateAudio && scene.Source.Video.HasAudio && audio&&cut.FreezeAt==null
+            &&(preparation==null||preparation.For(scene.Source.Video.Path)==scene.Source.Video.Path)))
             sourceInput = Input(scene.Source.Video.Path,cut.In,cut.Out-cut.In);
         if (video&&!Composed) BuildVideo();
         if (audio) BuildAudio();
@@ -54,11 +59,11 @@ internal sealed class RenderGraph
         var args = new List<string> { "-nostdin", "-hide_banner", "-v", "error", "-n", "-stats_period", "0.2" };
         args.AddRange(inputs);
         args.AddRange(["-filter_complex",string.Join(';',filters)]);
-        if(speechSamples)
+        if(speechSamples||measureMix)
         {
             // The output clock and mix must match playback, including freezes, fades, and speed changes.
             if(video||!audio)throw new InvalidOperationException("语音分析需要独立的声音轨道。");
-            args.AddRange(["-map","[sound]","-ar","48000","-ac","2","-c:a","pcm_s16le","-f","s16le","pipe:1"]);
+            args.AddRange(["-map","[sound]","-ar","48000","-ac","2","-c:a",measureMix?"pcm_f32le":"pcm_s16le","-f",measureMix?"f32le":"s16le","pipe:1"]);
             return args.ToArray();
         }
         if (video)
@@ -81,6 +86,7 @@ internal sealed class RenderGraph
     private int Input(string file, double start, double duration)
     {
         inputs.AddRange(["-protocol_whitelist","file"]);
+        inputs.AddRange(WaveInput(file));
         if (start > 0) inputs.AddRange(["-ss",Number(start)]);
         inputs.AddRange(["-t", Number(duration+.15), "-i",file]);
         return inputCount++;
@@ -137,10 +143,11 @@ internal sealed class RenderGraph
         List<string> channels = [];
         var mix = movie.Sound;
 
-        void Add(string path, double time, double speed, double volume, int known = -1)
+        void Add(string path, double time, double speed, double volume, int known = -1,bool normalize=false)
         {
             if (volume <= 0 || time <= -part.Length * speed) return;
-            int i = known < 0 ? Input(path, Math.Max(0,time),part.Length*speed) : known;
+            string source=normalize?preparation?.For(path)??path:path;
+            int i = known < 0 || source!=path ? Input(source, Math.Max(0,time),part.Length*speed) : known;
             string label = $"a{channels.Count}";
             // Pad only after retiming. Every segment, including a muted one, gets an exact sample count.
             string chain = $"[{i}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB";
@@ -151,7 +158,6 @@ internal sealed class RenderGraph
                 if (factor < .5) { chain += ",atempo=0.5"; factor *= 2; }
                 chain += ",atempo="+Number(factor);
             }
-            if(mix.Adaptive&&path!=mix.ExtraAudio)chain+=",dynaudnorm=f=100:g=7:p=0.92:m=4:r=0.16:b=1:t=0.001";
             if (time < 0) chain += $",adelay={Math.Round(-time/speed*48000)}S:all=1";
             chain += $",volume={Number(volume)},apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[{label}]";
             filters.Add(chain);
@@ -159,10 +165,10 @@ internal sealed class RenderGraph
         }
 
         var src = scene.Source;
-        if (cut.FreezeAt==null&&src.SystemAudio != null) Add(src.SystemAudio,cut.In,cut.Speed,mix.SystemVolume*cut.Volume);
-        if (cut.FreezeAt==null&&src.Microphone != null) Add(src.Microphone,cut.In-mix.MicDelay,cut.Speed,mix.MicVolume*cut.Volume);
+        if (cut.FreezeAt==null&&src.SystemAudio != null) Add(src.SystemAudio,cut.In,cut.Speed,mix.SystemVolume*cut.Volume,normalize:src.Microphone==null);
+        if (cut.FreezeAt==null&&src.Microphone != null) Add(src.Microphone,cut.In-mix.MicDelay,cut.Speed,mix.MicVolume*cut.Volume,normalize:true);
         if (cut.FreezeAt==null&&!src.HasSeparateAudio && src.Video.HasAudio)
-            Add(src.Video.Path,cut.In,cut.Speed,mix.SystemVolume*cut.Volume,sourceInput);
+            Add(src.Video.Path,cut.In,cut.Speed,mix.SystemVolume*cut.Volume,sourceInput,true);
         if (mix.ExtraAudio != null) Add(mix.ExtraAudio,part.Offset-mix.ExtraStart,1,mix.ExtraVolume);
         foreach(var item in movie.SoundItems)
         {
@@ -172,7 +178,8 @@ internal sealed class RenderGraph
             var style=item.Audio;
             // Input seeking before a stream loop would skip the intro again on every repetition.
             if(style.Loop)inputs.AddRange(["-stream_loop","-1"]);
-            int i=Input(item.File!,style.Loop?0:seek,(end-start)*item.Speed+(style.Loop?seek:0));
+            string file=(item.Kind==ElementKind.Narration||style.Voice)?preparation?.For(item.File!)??item.File!:item.File!;
+            int i=Input(file,style.Loop?0:seek,(end-start)*item.Speed+(style.Loop?seek:0));
             string label=$"a{channels.Count}";
             string chain=$"[{i}:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
             if(style.Loop&&seek>0)chain+=$",atrim=start_sample={Math.Round(seek*48000)}";
@@ -181,23 +188,32 @@ internal sealed class RenderGraph
             if(speed>2){chain+=",atempo=2";speed/=2;}
             if(speed<.5){chain+=",atempo=0.5";speed*=2;}
             if(speed!=1)chain+=",atempo="+Number(speed);
-            if(mix.Adaptive&&(item.Kind==ElementKind.Narration||style.Voice))
-                chain+=",dynaudnorm=f=100:g=7:p=0.92:m=4:r=0.16:b=1:t=0.001";
             chain+=$",atrim=end_sample={Math.Round((end-start)*48000)},asetpts=N/SR/TB";
             if(style.Pan!=0)chain+=$",pan=stereo|c0={Number(Math.Min(1,1-style.Pan))}*c0|c1={Number(Math.Min(1,1+style.Pan))}*c1";
             string level=Number(style.Gain);
             // Envelopes use project time. A picture cut in the middle of a fade must not restart it.
-            if(style.FadeIn>0)level+=$"*clip((t+{Number(elapsed)})/{Number(style.FadeIn)},0,1)";
-            if(style.FadeOut>0)level+=$"*clip(({Number(item.Length-elapsed)}-t)/{Number(style.FadeOut)},0,1)";
+            if(style.FadeIn>0)level+=$"*clip((t+{Number(elapsed)})/{Number(Math.Min(style.FadeIn,item.Length/2))},0,1)";
+            if(style.FadeOut>0)level+=$"*clip(({Number(item.Length-elapsed)}-t)/{Number(Math.Min(style.FadeOut,item.Length/2))},0,1)";
             if(level!=Number(style.Gain))chain+=",asetnsamples=n=240:p=0";
             chain+=$",volume='{level}':eval=frame";
+            if(SpeechDips.Ducks(item))
+            {
+                string envelope=Path.Combine(folder,$"duck-{Id}-{label}.f32");
+                if(SpeechDips.For(movie).Write(item,start,end,envelope,token))
+                {
+                    int n=inputCount++;
+                    inputs.AddRange(["-f","f32le","-ar","1000","-ac","1","-protocol_whitelist","file","-i",envelope]);
+                    filters.Add($"[{n}:a:0]aresample=48000:filter_size=8,pan=stereo|c0=c0|c1=c0,asetpts=N/SR/TB[env{label}]");
+                    chain+=$"[base{label}];[base{label}][env{label}]amultiply";
+                }
+            }
             if(start>part.Offset)chain+=$",adelay={Math.Round((start-part.Offset)*48000)}S:all=1";
             filters.Add($"{chain},apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[{label}]");
             channels.Add($"[{label}]");
         }
         if(mix.Fx.Enabled)
         {
-            string file=Path.Combine(folder,$"feedback-{Id}.wav");
+            string file=Path.Combine(folder,$"feedback-{(measuring?"measure-":"")}{Id}.wav");
             if(Feedback.Write(Feedback.Score(movie),(long)Math.Round(part.Offset*Feedback.Rate),part.Samples/2,file,token))
             {
                 int i=Input(file,0,part.Length);
@@ -213,6 +229,7 @@ internal sealed class RenderGraph
             1 => channels[0],
             _ => string.Concat(channels)+$"amix=inputs={channels.Count}:normalize=0:dropout_transition=0,"
         };
-        filters.Add($"{master}{Limiter},apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[sound]");
+        string processing=measuring?"anull":preparation is {OutputGain:var gain}&&gain!=1?$"volume={Number(gain)},{Limiter}":Limiter;
+        filters.Add($"{master}{processing},apad,atrim=end_sample={part.Samples},asetpts=N/SR/TB[sound]");
     }
 }

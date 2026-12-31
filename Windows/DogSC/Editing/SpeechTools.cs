@@ -22,9 +22,10 @@ internal sealed partial class MediaTools
             microphoneOnly && s.Source.Microphone != null && movie.Sound.MicVolume>0
                 ? s with {Source = s.Source with {SystemAudio = null}}
                 : s).ToArray();
-        var narration=movie.Items.Where(e=>e.Kind==ElementKind.Narration||e.Audio.Voice).ToArray();
+        var narration=movie.Items.Where(e=>e.Kind==ElementKind.Narration||e.Audio.Voice)
+            .Select(e=>e with{Audio=e.Audio with{Duck=0}}).ToArray();
         return movie with {Scenes=scenes,Items=narration,
-            Sound=movie.Sound with {ExtraAudio=null,Mute=false,Fx=new(),Adaptive=false}};
+            Sound=movie.Sound with {ExtraAudio=null,Mute=false,Fx=new(),Adaptive=false,MatchLoudness=false}};
     }
 
     public async Task<Subtitle[]> RecognizeAsync(Movie movie, string model, string language, bool bilingual,

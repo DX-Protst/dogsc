@@ -98,7 +98,8 @@ internal static class AssistantEdits
                     Pointer=v.Pointer with{Visible=p.Flag("pointerVisible",v.Pointer.Visible),Size=p.Number("pointerSize",v.Pointer.Size,.2,6)},
                     Decor=v.Decor with{Radius=p.Number("radius",v.Decor.Radius,0,512),Shadow=p.Number("shadow",v.Decor.Shadow,0,2),
                         Border=p.Number("border",v.Decor.Border,0,150)}};
-                sound=sound with{SystemVolume=p.Number("systemVolume",sound.SystemVolume,0,2),MicVolume=p.Number("micVolume",sound.MicVolume,0,2)};
+                sound=sound with{SystemVolume=p.Number("systemVolume",sound.SystemVolume,0,2),MicVolume=p.Number("micVolume",sound.MicVolume,0,2),
+                    Adaptive=p.Flag("adaptive",sound.Adaptive),MatchLoudness=p.Flag("matchLoudness",sound.MatchLoudness)};
                 return new(movie with{View=v,Sound=sound},"已更新项目设置",[new(0,length)]);
         }
         var span=a.Span(length);
@@ -197,7 +198,9 @@ internal static class AssistantEdits
                     items[i]=old with{Start=from,End=to,Bounds=old.IsLens?old.Bounds:Box(p,old.Bounds),
                         Rotation=p.Number("rotation",old.Rotation,-3600,3600),Opacity=p.Number("opacity",old.Opacity,0,1),
                         Speed=p.Number("speed",old.Speed,.25,4),Muted=p.Flag("muted",old.Muted),Hidden=p.Flag("hidden",old.Hidden),
-                        Audio=old.Audio with{Gain=p.Number("volume",old.Audio.Gain,0,4)},Color=Color(p.Text("color",old.Color)),
+                        Audio=old.Audio with{Gain=p.Number("volume",old.Audio.Gain,0,4),
+                            FadeIn=p.Number("fadeIn",old.Audio.FadeIn,0,86400),FadeOut=p.Number("fadeOut",old.Audio.FadeOut,0,86400),
+                            Duck=old.Kind!=ElementKind.Narration&&p.Flag("ducking",old.Audio.Duck>0)?.7:0},Color=Color(p.Text("color",old.Color)),
                         Shadow=p.Number("shadow",old.Shadow,0,1),Radius=p.Number("radius",old.Radius,0,1024),
                         Strength=p.Number("strength",old.Strength,0,1),Lens=old.IsLens?Lens(p,old.Lens):old.Lens,
                         Title=old.Title with{Text=p.Text("text",old.Title.Text),Secondary=p.Text("secondary",old.Title.Secondary),

@@ -7,7 +7,7 @@ namespace DogSC.Windows;
 [Flags] internal enum AttributeSet
 {
     None=0,Canvas=1,Pointer=2,Camera=4,Motion=8,Level=16,Geometry=32,Appearance=64,Animation=128,
-    Lens=256,Focus=512,Text=1024,Fade=2048
+    Lens=256,Focus=512,Text=1024,Fade=2048,Ducking=4096
 }
 internal sealed class AttributeDialog:FloatingCard
 {
@@ -71,6 +71,7 @@ internal static class Attributes
         if(groups.HasFlag(AttributeSet.Text))result=result with{Title=source.Title with{Text=dest.Title.Text,Secondary=dest.Title.Secondary}};
         if(groups.HasFlag(AttributeSet.Level))result=result with {Audio=result.Audio with{Gain=source.Audio.Gain,Pan=source.Audio.Pan},Muted=source.Muted};
         if(groups.HasFlag(AttributeSet.Fade))result=result with {Audio=result.Audio with{FadeIn=source.Audio.FadeIn,FadeOut=source.Audio.FadeOut}};
+        if(groups.HasFlag(AttributeSet.Ducking)&&dest.Kind!=ElementKind.Narration)result=result with{Audio=result.Audio with{Duck=source.Audio.Duck}};
         if(groups.HasFlag(AttributeSet.Lens))result=result with{Lens=source.Lens with {Mode=dest.Lens.Mode,X=dest.Lens.X,Y=dest.Lens.Y,
             FromPrevious=dest.Lens.FromPrevious,Threshold=dest.Lens.Threshold,Continuous=dest.Lens.Continuous}};
         if(groups.HasFlag(AttributeSet.Focus))result=result with{Lens=result.Lens with{Mode=source.Lens.Mode,X=source.Lens.X,Y=source.Lens.Y}};
@@ -114,6 +115,7 @@ public partial class MainWindow
             {
                 options.Add((AttributeSet.Level,"音量与静音"));
                 options.Add((AttributeSet.Fade,"淡入与淡出"));
+                if(item.AudioOnly&&item.Kind!=ElementKind.Narration)options.Add((AttributeSet.Ducking,"人声避让"));
             }
         }
         if(chosen==AttributeSet.None)

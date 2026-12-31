@@ -104,7 +104,7 @@ public partial class MainWindow
             if(len<.034){TakeFiles.TryDelete(recording.Path);Notify("录音过短，未添加到时间线。");return;}
             var asset=GetAsset(recording.Path,"旁白");asset.Duration=asset.End=duration;
             AddItem(new(ElementKind.Narration,voiceStart,voiceStart+len,UnitRect.Full)
-                {File=recording.Path,SourceIn=start,Name="旁白",Audio=new(Voice:true)});
+                {File=recording.Path,SourceIn=start,Name="旁白",Audio=AudioStyle.Defaults(ElementKind.Narration,0)});
             Rail.SetWave(recording.Path,voicePeaks.ToArray(),duration);
             if(!recording.HeardAudio)Notify("未检测到声音。请检查麦克风和系统权限。");
         }

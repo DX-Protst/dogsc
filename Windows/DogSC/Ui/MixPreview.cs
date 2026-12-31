@@ -13,7 +13,9 @@ public partial class MainWindow
     private readonly HashSet<Asset> wavesPending=[];
     private static bool SameMix(Movie a,Movie b)
     {
-        if(a.Sound!=b.Sound||a.Scenes.Length!=b.Scenes.Length||a.Tracks!=b.Tracks)return false;
+        if((a.Sound with{MatchLoudness=false})!=(b.Sound with{MatchLoudness=false})||a.Scenes.Length!=b.Scenes.Length||a.Tracks!=b.Tracks)return false;
+        if(a.SoundItems.Any(SpeechDips.Ducks)&&!a.Subtitles().Select(c=>(c.Start,c.End))
+            .SequenceEqual(b.Subtitles().Select(c=>(c.Start,c.End))))return false;
         bool fx=a.Sound.Fx.Enabled;
         if(fx&&(a.View.Zoom!=b.View.Zoom||a.View.ContinuousMotion!=b.View.ContinuousMotion||a.View.Decor.Crop!=b.View.Decor.Crop))return false;
         for(int i=0;i<a.Scenes.Length;i++)
@@ -70,7 +72,7 @@ public partial class MainWindow
             if(!await Task.Run(()=>film.HasAudio,cts.Token))return;
             previewFolder??=Directory.CreateTempSubdirectory("dogsc-preview-");
             temp=Path.Combine(previewFolder.FullName,$"monitor-{Guid.NewGuid():N}.m4a");
-            await Tools.RenderAsync(film,new(FormatKind.Audio),temp,null,cts.Token);
+            await Tools.RenderAsync(film with{Sound=film.Sound with{MatchLoudness=false}},new(FormatKind.Audio),temp,null,cts.Token);
             cts.Token.ThrowIfCancellationRequested();
             monitorFile=temp;temp=null;
             SyncAux(true);
@@ -105,8 +107,9 @@ public partial class MainWindow
                 double t=position-e.Start;
                 var audio=e.Audio;
                 double gain=t>=0?listen*audio.Gain:0;
-                if(audio.FadeIn>0)gain*=Math.Clamp(t/audio.FadeIn,0,1);
-                if(audio.FadeOut>0)gain*=Math.Clamp((e.Length-t)/audio.FadeOut,0,1);
+                if(audio.FadeIn>0)gain*=Math.Clamp(t/Math.Min(e.Length/2,audio.FadeIn),0,1);
+                if(audio.FadeOut>0)gain*=Math.Clamp((e.Length-t)/Math.Min(e.Length/2,audio.FadeOut),0,1);
+                if(SpeechDips.Ducks(e))gain*=SpeechDips.For(movie).At(e,position);
                 player.Sync(e.File,e.SourceIn+Math.Max(0,t)*e.Speed,viewRate*e.Speed,gain,run&&t>=0,force,audio.Pan,audio.Loop);
             }
         }
