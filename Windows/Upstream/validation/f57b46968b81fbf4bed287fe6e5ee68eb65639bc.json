@@ -152,5 +152,159 @@
         "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-101604-242/assistant.log"
       }
     ]
+  },
+  {
+    "windowsCommit": "d4d5932a1846084cb73733ccff7c2f43f6367592",
+    "target": "f57b46968b81fbf4bed287fe6e5ee68eb65639bc",
+    "when": "2026-12-31T11:20:54.1352699+00:00",
+    "suites": [
+      {
+        "name": "build",
+        "passed": true,
+        "seconds": 6,
+        "assertions": 0,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/build.log"
+      },
+      {
+        "name": "core",
+        "passed": true,
+        "seconds": 45,
+        "assertions": 23,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/core.log"
+      },
+      {
+        "name": "window",
+        "passed": true,
+        "seconds": 46,
+        "assertions": 24,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/window.log"
+      },
+      {
+        "name": "desktop",
+        "passed": true,
+        "seconds": 0,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/desktop.log"
+      },
+      {
+        "name": "session",
+        "passed": true,
+        "seconds": 8,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/session.log"
+      },
+      {
+        "name": "camera-monitor",
+        "passed": true,
+        "seconds": 2,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/camera-monitor.log"
+      },
+      {
+        "name": "mix",
+        "passed": true,
+        "seconds": 17,
+        "assertions": 6,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/mix.log"
+      },
+      {
+        "name": "composition",
+        "passed": true,
+        "seconds": 6,
+        "assertions": 3,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/composition.log"
+      },
+      {
+        "name": "preview",
+        "passed": true,
+        "seconds": 33,
+        "assertions": 9,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/preview.log"
+      },
+      {
+        "name": "prerender",
+        "passed": true,
+        "seconds": 6,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/prerender.log"
+      },
+      {
+        "name": "export",
+        "passed": true,
+        "seconds": 2,
+        "assertions": 2,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/export.log"
+      },
+      {
+        "name": "shell",
+        "passed": true,
+        "seconds": 4,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/shell.log"
+      },
+      {
+        "name": "style",
+        "passed": true,
+        "seconds": 7,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/style.log"
+      },
+      {
+        "name": "motion",
+        "passed": true,
+        "seconds": 6,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/motion.log"
+      },
+      {
+        "name": "optics",
+        "passed": true,
+        "seconds": 9,
+        "assertions": 7,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/optics.log"
+      },
+      {
+        "name": "titles",
+        "passed": true,
+        "seconds": 8,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/titles.log"
+      },
+      {
+        "name": "html",
+        "passed": true,
+        "seconds": 2,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/html.log"
+      },
+      {
+        "name": "opening",
+        "passed": true,
+        "seconds": 5,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/opening.log"
+      },
+      {
+        "name": "captions",
+        "passed": true,
+        "seconds": 8,
+        "assertions": 2,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/captions.log"
+      },
+      {
+        "name": "bin",
+        "passed": true,
+        "seconds": 8,
+        "assertions": 1,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/bin.log"
+      },
+      {
+        "name": "assistant",
+        "passed": true,
+        "seconds": 29,
+        "assertions": 7,
+        "logFile": "Windows/checks-out/upstream/f57b46968b81/20261231-112054-135/assistant.log"
+      }
+    ]
   }
 ]
