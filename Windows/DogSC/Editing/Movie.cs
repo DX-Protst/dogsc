@@ -19,7 +19,7 @@ internal sealed record Layout(double Zoom = 1.6, bool Camera = true, Corner Came
     public Decoration Decor {get;init;}=new();
     public CameraStyle Pip {get;init;}=new();
     public CaptionStyle Caption {get;init;}=new();
-    public Opening Opening {get;init;}=new();
+    public Opening Opening {get;init;}=Opening.Default;
     public PointerLook Pointer {get;init;}=new();
     public HintLook Hints {get;init;}=new();
 }

@@ -33,6 +33,7 @@ internal sealed partial class FrameComposer : IDisposable
         Width=width;Height=height;
         unit=Math.Min(width,height)/1080f;
         full=new(0,0,width,height);
+        if(view.Opening.Enabled&&offset<view.Opening.Duration)openingFocus=FocusAtStart(movie,width,height);
     }
 
     internal static bool Required(Movie movie,int index)
@@ -126,9 +127,13 @@ internal sealed partial class FrameComposer : IDisposable
             if(e.Active(time))Layer(surface,e,time,getFrame);
         if(camera!=null&&view.Camera&&!elements.Any(e=>e.HideCamera&&e.Active(time)))Camera(c,camera,pose);
         double instant=scene.Edit.ToSource(local);
-        if(view.ShowCaptions&&scene.Edit.Captions.Length>0)Captions(c,instant);
         if(view.Hints.Visible&&scene.Edit.HintBlocks.Length>0)Hints(c,instant);
-        if(view.Opening.Enabled&&time<view.Opening.Duration)Intro(c,time);
+        if(view.Opening.Enabled&&time<view.Opening.Duration)
+        {
+            if(view.Opening.Kind==OpeningKind.Classic)Intro(c,time);
+            else DrawOpening(surface,time);
+        }
+        if(view.ShowCaptions&&scene.Edit.Captions.Length>0)Captions(c,instant);
         c.Restore();
     }
 

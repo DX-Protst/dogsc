@@ -29,7 +29,7 @@ internal static partial class ProjectFile
             !Unit(c.Alpha)||c.TranslationSize is <.3 or >2||c.Radius is <0 or >200||c.Width is <.1 or >1||
             c.LineHeight is <.5 or >4||c.Stroke is <0 or >50||!Enum.IsDefined(c.Alignment)||!Enum.IsDefined(c.Entrance)||
             !Text(o.Title,1024)||!Text(o.Subtitle,2048)||o.Duration is <.1 or >120||!Enum.IsDefined(o.Animation)||
-            !Color(o.Color)||!Color(o.Background)||!Unit(o.Opacity))
+            !Color(o.Color)||!Color(o.Background)||!Unit(o.Opacity)||!Enum.IsDefined(o.Kind))
             throw new InvalidDataException("字幕或开场设置无效。");
     }
     internal static void ValidateComposition(Movie movie)

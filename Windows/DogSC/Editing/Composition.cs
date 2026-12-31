@@ -39,9 +39,14 @@ internal sealed record CaptionStyle(string Family="Microsoft YaHei UI",bool Bold
     double Margin=.0625,double Alpha=.65,string Fill="10141D",double Radius=10,double Width=.9,
     double LineHeight=1.2,bool Shadow=true,double Stroke=0,string Outline="000000",TextAlign Alignment=TextAlign.Center,Animation Entrance=Animation.None);
 
+internal enum OpeningKind { Classic,Spotlight,Triptych,Headline }
 internal sealed record Opening(bool Enabled=false,string Title="DogSC",string Subtitle="",double Duration=2,
     Animation Animation=Animation.Rise,string Color="FFFFFF",string Background="11264A",double Opacity=.88,
-    bool ShowLogo=true);
+    bool ShowLogo=true,OpeningKind Kind=OpeningKind.Classic)
+{
+    internal static readonly Opening Default=new(Title:"",Duration:1.5,Kind:OpeningKind.Spotlight);
+    internal OpeningKind Effective=>Kind==OpeningKind.Headline&&string.IsNullOrWhiteSpace(Title)?OpeningKind.Spotlight:Kind;
+}
 
 /// <summary>Style properties that can be detached from the project for one main clip.</summary>
 internal sealed record SceneStyle(Decoration Decor,PointerLook Pointer,double Inset,string Background,bool ClickRings,

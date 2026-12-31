@@ -191,20 +191,4 @@ public partial class MainWindow
         Percent("最大宽度",s.Width,.9,x=>Style(a=>a with{Width=x},"cueWidth"),.2);
         Append(Sky.Segments(["左对齐","居中","右对齐"],(int)s.Alignment,i=>Style(a=>a with{Alignment=(TextAlign)i})));
     }
-    private void OpeningPage()
-    {
-        var o=movie!.View.Opening;
-        void Intro(Func<Opening,Opening> f,string? key=null)=>Global(v=>v with{Opening=f(v.Opening)},key);
-        Check("启用开场",o.Enabled,b=>Intro(a=>a with{Enabled=b}));
-        if(!o.Enabled)return;
-        TitleLine("标题");Append(Input(o.Title,t=>Intro(a=>a with{Title=t})));
-        TitleLine("副标题");Append(Input(o.Subtitle,t=>Intro(a=>a with{Subtitle=t})));
-        Check("显示 DogSC 图标",o.ShowLogo,b=>Intro(a=>a with{ShowLogo=b}));
-        Value("持续时间",o.Duration,.25,15,2,x=>Intro(a=>a with{Duration=x},"introLength"),"s",2,.05);
-        EnumChoice("入场",AnimationNames,(int)o.Animation,i=>Intro(a=>a with{Animation=(Animation)i}));
-        Append(Swatch("文字颜色",o.Color,x=>Intro(a=>a with{Color=x})));
-        Append(Swatch("背景",o.Background,x=>Intro(a=>a with{Background=x})));
-        Percent("不透明度",o.Opacity,.88,x=>Intro(a=>a with{Opacity=x},"introAlpha"));
-        ActionButton("play","预览开场",()=>{Pause();Seek(0);auditionEnd=o.Duration;StartPlayback();});
-    }
 }

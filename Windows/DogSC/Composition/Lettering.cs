@@ -214,7 +214,7 @@ internal sealed partial class FrameComposer
         c.DrawLine(icon.Left+13*u,icon.Top+24*u,icon.Right-13*u,icon.Top+24*u,paint);
     }
 
-    private void Intro(SKCanvas c,double time)
+    internal void Intro(SKCanvas c,double time)
     {
         var o=view.Opening;
         double k=SceneCamera.Ease(Math.Min(time/.58,(o.Duration-time)/.4),Timing.Ease);

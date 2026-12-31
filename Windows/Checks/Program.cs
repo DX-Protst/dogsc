@@ -58,6 +58,8 @@ internal static class Program
                     await LibraryTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[bin+1]).FullName);
                 if (Array.IndexOf(args,"--style") is int style&&style>=0)
                     await PresetTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[style+1]).FullName);
+                if (Array.IndexOf(args,"--opening") is int intro&&intro>=0)
+                    await OpeningTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[intro+1]).FullName);
                 if (Array.IndexOf(args, "--editing") is int editing && editing >= 0)
                 {
                     var editor=await UiChecks.OpenEditor();
