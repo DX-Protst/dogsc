@@ -18,7 +18,7 @@ public partial class MainWindow
     private Slider? level;
     private static readonly (string Name,double Value)[] Ratios=
         [("适应",0),("16:9",16d/9),("4:3",4d/3),("9:16",9d/16),("1:1",1),("3:4",.75),("2.39:1",2.39),("1:2.39",1/2.39)];
-    private static string RatioText(double aspect)=>Ratios.FirstOrDefault(a=>Math.Abs(a.Value-aspect)<.0001).Name??"自定义";
+    internal static string RatioText(double aspect)=>Ratios.FirstOrDefault(a=>Math.Abs(a.Value-aspect)<.0001).Name??"自定义";
     private void SetupMonitor()
     {
         void Frame(UIElement e)=>Framing.Children.Add(e);

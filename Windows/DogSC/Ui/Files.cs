@@ -94,7 +94,7 @@ public partial class MainWindow
         movie=next;
         undo.Clear();redo.Clear();
         position=0;
-        activePreset="";SceneName.Text="场景预设";
+        activePreset=null;snapshot=null;SceneName.Text="场景预设";
         ResetStudio();
         EnterEditor();
         RefreshMovie(0,true);

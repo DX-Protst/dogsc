@@ -40,6 +40,7 @@ internal sealed record Cut(double In, double Out, double Speed, double Volume, C
     public bool DisableAutomatic {get;init;}
     public double? FreezeAt {get;init;}
     public SceneStyle? Style {get;init;}
+    public Guid? PresetId {get;init;}
     public HintBlock[] HintBlocks {get;init;}=[];
     [JsonIgnore] public double Length => (Out - In) / Speed;
     public double ToSource(double local) => Math.Clamp(In + local * Speed, In, Out);

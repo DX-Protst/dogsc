@@ -63,6 +63,7 @@ internal sealed class Preferences
     public ExportOptions DefaultExport {get;set;}=new();
     public List<ScenePreset> Presets {get;set;}=[];
     public string Starred {get;set;}="";
+    public Guid? UsePresetCrop {get;set;}
     public string SpeechModel {get;set;}="";
     public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DogSC","Windows");
     private static string Location=>Path.Combine(Root,"settings.json");

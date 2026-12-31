@@ -48,7 +48,8 @@ internal static class StudioExample
         var input=Input();
         var clicks=input.Pointer.Where(p=>p.Click).Select(p=>new ClickPoint(p.Time,p.X,p.Y)).ToArray();
         var source=new Footage(await tools.ProbeAsync(src).ConfigureAwait(false),clicks,Input:input);
-        var view=Looks.Factory[2].View;
+        var view=Looks.Default() with{Background="061633",Aspect=16d/9,Decor=new(Backdrop.Fluid,"146BF5","14D4F5",-29,1,
+            Radius:16,Shadow:.56,Frame:Mockup.Mac)};
         view=view with {Zoom=1.66,Pointer=view.Pointer with {Style=PointerStyle.Rounded,Size=2.5},
             Decor=view.Decor with {Frame=Mockup.Mac,Title="Wander",Toolbar=1.42,Outside=18,Inside=0,Radius=0,Shadow=.56}};
         var scene=Scene.Full(source);

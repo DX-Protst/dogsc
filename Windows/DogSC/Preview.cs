@@ -183,6 +183,7 @@ public partial class MainWindow
         position=Math.Clamp(time,0,movie.Length);
         var old=cursor.Index;
         cursor=movie.Locate(position);
+        if(refresh||old!=cursor.Index)UpdatePresetLabel();
         Scene scene=movie.Scenes[cursor.Index];
         var file=scene.Source.Video;
         bool loading=activePath!=file.Path;

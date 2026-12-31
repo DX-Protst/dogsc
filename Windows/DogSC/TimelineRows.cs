@@ -5,7 +5,13 @@ namespace DogSC.Windows;
 
 public sealed partial class TimelineView
 {
-    private bool Highlighted(Pick pick)=>lasso.HasValue?highlighted.Contains(pick):selection==pick||group.Contains(pick);
+    private HashSet<int>? presetPreview;
+    internal void PreviewChoice(int[]? indices)
+    {
+        presetPreview=indices?.ToHashSet();InvalidateVisual();
+    }
+    private bool Highlighted(Pick pick)=>presetPreview!=null?pick.Kind==SelectKind.Scene&&presetPreview.Contains(pick.Index):
+        lasso.HasValue?highlighted.Contains(pick):selection==pick||group.Contains(pick);
     private void DrawRow(DrawingContext g,Row row,double y)
     {
         double padding=row.Lane==Lane.Picture?5:4;

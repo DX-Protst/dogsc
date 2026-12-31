@@ -130,7 +130,7 @@ public partial class MainWindow
         var choice=Sky.Button(Current.Edit.Style==null?"继承全片":"独立外观",()=>{},"Bare");
         choice.Content=Sky.Row(Sky.Label((string)choice.Content,11,"Body",true),new Symbol("chevronDown",11,"Muted").Space(6));
         choice.Click+=(_,_)=>Options(choice,[
-            new("继承全片",()=>AdjustCut(c=>c with {Style=null}),"layers",Selected:Current.Edit.Style==null),
+            new("继承全片",()=>AdjustCut(c=>c with {Style=null,PresetId=null}),"layers",Selected:Current.Edit.Style==null),
             new("独立外观",()=>AdjustCut(c=>c with {Style=SceneStyle.From(ViewAtHead)}),"scene",Selected:Current.Edit.Style!=null),
             new("应用到全片…",ApplyToAll,"refresh")],236);
         Append(Sky.Pair(Sky.Row(badge,duration),choice,30).Space(0,1,0,9));
@@ -140,7 +140,7 @@ public partial class MainWindow
         if(movie==null)return;
         if(MessageBox.Show(this,"把当前段的画面样式应用到全片？其他段的独立外观将被覆盖，可撤销。","DogSC",
             MessageBoxButton.OKCancel,MessageBoxImage.Question)!=MessageBoxResult.OK)return;
-        Apply(movie with {View=ViewAtHead,Scenes=movie.Scenes.Select(s=>s with {Edit=s.Edit with {Style=null}}).ToArray()},position,"已应用到全片。");
+        Apply(movie with {View=ViewAtHead,Scenes=movie.Scenes.Select(s=>s with {Edit=s.Edit with {Style=null,PresetId=null}}).ToArray()},position,"已应用到全片。");
     }
     private void Expand(string label,string value,string icon,Pane section,Action controls)
     {
