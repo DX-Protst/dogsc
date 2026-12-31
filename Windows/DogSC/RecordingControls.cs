@@ -183,7 +183,8 @@ public partial class MainWindow
         return new(current,Prefs.Fps,Prefs.CollectPointer && !target.IsCamera,Prefs.Encoder,
             !solo && Prefs.SystemSound ? (mobile?Prefs.DeviceAudioId:Prefs.SystemId):null,
             Prefs.Mic?Prefs.MicId:null, !solo&&Prefs.Cam?Prefs.Camera:null, Prefs.Codec, mobile,
-            Prefs.SystemSound&&current.IsWindow&&Prefs.ApplicationSound);
+            Prefs.SystemSound&&current.IsWindow&&Prefs.ApplicationSound,Prefs.CameraResolution,
+            Prefs.Beauty?Prefs.BeautyStrength:0,Prefs.ShowCameraBubble&&(solo||Prefs.Cam));
     }
 
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(nint window,int id,uint mods,uint key);

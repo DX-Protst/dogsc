@@ -27,6 +27,8 @@ internal sealed class Preferences
     public bool Adaptive {get;set;}
     public bool Mic {get;set;}
     public bool Cam {get;set;}
+    public bool ShowCameraBubble {get;set;}=true;
+    public CameraShape BubbleShape {get;set;}
     public bool SystemSound {get;set;}=true;
     public bool ApplicationSound {get;set;}
     public string SystemId {get;set;}="";
@@ -94,6 +96,7 @@ internal sealed class Preferences
                 JsonSerializer.Deserialize<Preferences>(File.ReadAllText(Location)) is {} p)
             {
                 if(!Enum.IsDefined(p.Mode))p.Mode=SourceMode.Display;
+                if(!Enum.IsDefined(p.BubbleShape))p.BubbleShape=CameraShape.Circle;
                 if(!Enum.IsDefined(p.Assistant))p.Assistant=AssistantKind.None;
                 p.CliPaths??=[];p.CliModels??=[];p.CliEfforts??=[];
                 if(!Enum.IsDefined(p.Encoder))p.Encoder=EncoderKind.Automatic;

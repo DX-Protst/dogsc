@@ -208,6 +208,7 @@ internal sealed partial class RecorderIsland : FloatingCard
         speaker.ToolTip=solo?"美颜":P.Mode==SourceMode.Device?"设备声音":"系统声音";
         ((Border)take.Content).Child=new Symbol(solo?"arrowRight":"record",22,"Inverse");
         take.ToolTip=solo?"打开相机预览":"开始录制    回车或空格";
+        UpdateCameraMonitor();
     }
 
     private void ResizeTo(double w,double h,bool clockAnchor=false)
@@ -257,6 +258,7 @@ internal sealed partial class RecorderIsland : FloatingCard
         Standby();
         if(!IsVisible)Show();
         if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
+        UpdateCameraMonitor();
         ShowShortcut();
         Activate();
         if(!P.SeenRecorder)Tour(0);
@@ -348,6 +350,8 @@ internal sealed partial class RecorderIsland : FloatingCard
     internal void Retreat()
     {
         Dismiss();CloseShortcut();EndGuide();memo?.Close();memo=null;
+        cameraRequested=false;
+        _=ReleaseMonitor();
         Hide();
     }
     internal void Finish()

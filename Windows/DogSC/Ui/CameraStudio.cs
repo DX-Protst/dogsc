@@ -18,18 +18,21 @@ internal sealed class CameraPreview:Grid
     private Task work=Task.CompletedTask;
     private readonly SemaphoreSlim gate=new(1);
     private int version;
-    private const int WidthPx=768,HeightPx=432;
-    public CameraPreview()
+    internal CameraTap? Tap {get;private set;}
+    internal string Status=>status.Text;
+    private (string Camera,double Beauty,int Resolution)? last;
+    public CameraPreview(bool transient=true)
     {
         Background=Brushes.Black;
         status.Foreground=Brushes.White;status.TextWrapping=TextWrapping.Wrap;status.Margin=new Thickness(14);
         status.HorizontalAlignment=HorizontalAlignment.Center;
         Children.Add(image);Children.Add(status);
-        Unloaded+=async (_,_)=>await StopAsync();
+        if(transient)Unloaded+=async (_,_)=>await StopAsync();
     }
     public async Task StopAsync()
     {
         version++;
+        last=null;
         cancellation?.Cancel();
         await gate.WaitAsync();
         try{await Finish();}
@@ -40,10 +43,13 @@ internal sealed class CameraPreview:Grid
         cancellation?.Cancel();
         try{await work;}catch(OperationCanceledException){}
         cancellation?.Dispose();cancellation=null;
-        image.Source=null;
+        image.Source=null;Tap=null;
     }
     public async void Start(string camera,bool mirror,double beauty,int resolution)
     {
+        image.RenderTransformOrigin=new Point(.5,.5);
+        image.RenderTransform=new ScaleTransform(mirror?-1:1,1);
+        if(last==(camera,beauty,resolution)&&!work.IsCompleted&&cancellation?.IsCancellationRequested==false)return;
         int token=++version;
         await gate.WaitAsync();
         try
@@ -53,8 +59,7 @@ internal sealed class CameraPreview:Grid
             if(string.IsNullOrWhiteSpace(camera)){status.Text="请选择摄像头";return;}
             cancellation=new();
             status.Text="正在打开摄像头…";
-            image.RenderTransformOrigin=new Point(.5,.5);
-            image.RenderTransform=new ScaleTransform(mirror?-1:1,1);
+            last=(camera,beauty,resolution);
             work=PreviewAsync(camera,beauty,resolution,cancellation.Token);
         }
         finally{gate.Release();}
@@ -64,34 +69,33 @@ internal sealed class CameraPreview:Grid
         try
         {
             var info=new ProcessStartInfo(MediaTools.Find().FFmpeg){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-            string filter=$"fps=20,scale={WidthPx}:{HeightPx}:force_original_aspect_ratio=decrease,pad={WidthPx}:{HeightPx}:(ow-iw)/2:(oh-ih)/2";
-            if(beauty>0)filter+=","+CaptureTarget.BeautyFilter(beauty);
             string[] dimensions=resolution==0?[]:["-video_size",$"{resolution*16/9}x{resolution}"];
             string[] args=["-nostdin","-v","error","-f","dshow","-rtbufsize","96M",..dimensions,"-i","video="+name,
-                "-an","-vf",filter,"-pix_fmt","bgra","-f","rawvideo","pipe:1"];
+                ..CameraTap.Output(beauty,768)];
             foreach(var a in args)info.ArgumentList.Add(a);
             using var job=ScreenRecording.CreateRecorderJob();
             using var process=Process.Start(info)??throw new IOException("无法打开摄像头");
             if(!ScreenRecording.AssignProcessToJobObject(job,process.SafeHandle)){process.Kill();throw new IOException("无法管理摄像头进程。");}
             using var registration=cancel.Register(()=>{try{if(!process.HasExited)process.Kill();}catch(InvalidOperationException){}});
             var messages=process.StandardError.ReadToEndAsync();
-            var bmp=new WriteableBitmap(WidthPx,HeightPx,96,96,PixelFormats.Bgra32,null);
-            byte[] frame=new byte[WidthPx*HeightPx*4];
+            var tap=Tap=new CameraTap();
             try
             {
-                while(!cancel.IsCancellationRequested)
+                var frames=tap.DrainAsync(process.StandardOutput.BaseStream,cancel);
+                while(!frames.IsCompleted)
                 {
-                    await process.StandardOutput.BaseStream.ReadExactlyAsync(frame,cancel);
-                    cancel.ThrowIfCancellationRequested();
-                    bmp.WritePixels(new Int32Rect(0,0,WidthPx,HeightPx),frame,WidthPx*4,0);
-                    status.Text="";
-                    image.Source=bmp;
+                    await Task.WhenAny(frames,Task.Delay(42,cancel));
+                    if(cancel.IsCancellationRequested)break;
+                    if(tap.Newest() is {} source)
+                    {
+                        image.Source=source;
+                        status.Text="";
+                    }
                 }
-            }
-            catch(EndOfStreamException)
-            {
+                await frames;
                 if(!cancel.IsCancellationRequested)
                 {
+                    Tap=null;image.Source=null;
                     status.Text="无法取景，请关闭占用设备的程序，或将分辨率改为自动。";
                     status.ToolTip=await messages;
                 }

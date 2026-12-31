@@ -112,6 +112,7 @@ public partial class MainWindow
                     }
                     skipDelay=null;
                 }
+                if(bar!=null)await bar.ReleaseMonitor();
                 if(studio!=null)await studio.ReleaseForRecordingAsync();
             }
             cancel.Token.ThrowIfCancellationRequested();
@@ -129,6 +130,7 @@ public partial class MainWindow
             if(Interactive||TestIsland)
             {
                 Island.ShowLive(run.MicrophoneOn);
+                Island.Watch(run.CameraMonitor);
                 studio?.Close();
             }
             Notify("正在录制。"+SessionHelp);
@@ -211,6 +213,7 @@ public partial class MainWindow
         if(phase is not (Phase.Recording or Phase.Paused))return;
         SetBusy(Phase.Saving,pause?"暂停并保存这一段":"保存原片与工程","正在对齐分轨，原片无需重新编码。");
         bar?.Display(beforePause+(run?.Elapsed??TimeSpan.Zero),run,false,true);
+        bar?.Watch(null);
         Exception? problem=null;
         if(run!=null)
         {
@@ -288,7 +291,9 @@ public partial class MainWindow
     {
         var film=NewFilm(new(sessionTakes.Select(t=>Scene.Full(t.Media,t.Markers)).ToArray(),new(),new()));
         bool enabled=Prefs.CollectPointer&&liveRequest?.TrackClicks!=false;
-        return film.WithRecordingSources() with {View=film.View with {Zoom=enabled?film.View.Zoom:1,Mirror=Prefs.Mirror,
+        var pip=film.View.Pip;
+        if(liveRequest?.CameraInput!=null&&Prefs.Beauty)pip=pip with{Beauty=Prefs.BeautyStrength};
+        return film.WithRecordingSources() with {View=film.View with {Zoom=enabled?film.View.Zoom:1,Mirror=Prefs.Mirror,Pip=pip,
             ClickRings=enabled&&Prefs.ShowPointer&&film.View.ClickRings,
             Pointer=film.View.Pointer with {Visible=enabled&&Prefs.ShowPointer}}};
     }

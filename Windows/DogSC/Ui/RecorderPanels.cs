@@ -82,7 +82,8 @@ internal sealed partial class RecorderIsland
         string title=isMic?"麦克风":isCam?"摄像头":device?"设备声音":"系统声音";
         var card=NewCard(type switch{0=>mic,1=>camera,_=>speaker},isCam?332:312);
         var meter=new InputMeter();
-        var monitor=new CameraPreview{Height=160};
+        var monitor=waitingCamera;
+        if(isCam){cameraMenu=true;cameraRequested=true;}
         bool enabled=isMic?P.Mic:isCam?P.Cam:P.SystemSound;
         void Show()
         {
@@ -101,8 +102,6 @@ internal sealed partial class RecorderIsland
                     if(isCam)
                     {
                         monitor.Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
-                        if(enabled)monitor.Start(P.Camera,P.Mirror,P.Beauty?P.BeautyStrength:0,P.CameraResolution);
-                        else _=monitor.StopAsync();
                     }
                 }
                 p.Children.Add(Sky.Option("录制"+title,enabled,on=>
@@ -179,7 +178,13 @@ internal sealed partial class RecorderIsland
             });
         }
         Show();
-        card.Closed+=async (_,_)=>{meter.Dispose();await monitor.StopAsync();};
+        card.Closed+=(_,_)=>{
+            meter.Dispose();
+            if(!isCam)return;
+            if(monitor.Parent is Panel container)container.Children.Remove(monitor);
+            cameraMenu=false;cameraRequested=P.Cam;
+            UpdateCameraMonitor();
+        };
         card.Present();
     }
 
@@ -269,6 +274,8 @@ internal sealed partial class RecorderIsland
             var mark=Sky.LinkRow("添加标记","Ctrl+Alt+M","bookmark",()=>{card.Close();host.AddLiveMark();});
             mark.IsEnabled=!paused;
             p.Children.Add(mark);
+            if(liveFeed!=null)p.Children.Add(Sky.Option("摄像头悬浮窗",P.ShowCameraBubble,
+                b=>{P.ShowCameraBubble=b;P.Save();UpdateCameraMonitor();}));
             p.Children.Add(Sky.LinkRow("重新录制","","replay",()=>Confirm(true)));
             p.Children.Add(Sky.LinkRow("放弃录制","","trash",()=>Confirm(false)));
         });

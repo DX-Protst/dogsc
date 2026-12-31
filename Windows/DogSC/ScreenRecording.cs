@@ -32,6 +32,7 @@ public sealed class ScreenRecording : IAsyncDisposable
     private Task exited = Task.CompletedTask;
     private Task polling = Task.CompletedTask;
     private Task? windowPump;
+    private Task? previewPump;
     private Task<IReadOnlyList<ClickPoint>>? stopping;
     private TimeSpan initialDuration;
     private double packetClock;
@@ -58,12 +59,13 @@ public sealed class ScreenRecording : IAsyncDisposable
             new(EncoderKind.Software, FormatKind.H264), CancellationToken.None);
     }
 
-    private ScreenRecording(ProcessStartInfo startInfo)
+    private ScreenRecording(ProcessStartInfo startInfo,bool preview)
     {
         job = CreateRecorderJob();
         encoder = new Process { StartInfo = startInfo };
         encoder.ErrorDataReceived += (_, e) =>
         {
+            if(preview&&ReadProgress(e.Data))return;
             if (e.Data is not { Length: > 0 } line) return;
             if (line.Contains("Input #0,", StringComparison.Ordinal)) inputSeen = MediaClock.Now;
             int start = line.IndexOf("start: ", StringComparison.Ordinal);
@@ -77,17 +79,19 @@ public sealed class ScreenRecording : IAsyncDisposable
             errors.AppendLine(line);
             if (errors.Length > 3000) errors.Remove(0, errors.Length - 3000);
         };
-        encoder.OutputDataReceived += (_, e) =>
+        if(!preview)encoder.OutputDataReceived += (_, e) =>ReadProgress(e.Data);
+        bool ReadProgress(string? line)
         {
-            if (e.Data == null) firstFrame.TrySetResult(TimeSpan.Zero);
-            else if (e.Data.StartsWith("out_time_us=", StringComparison.Ordinal) &&
-                     long.TryParse(e.Data.AsSpan(12), out long us) && us > 0)
+            if (line == null) firstFrame.TrySetResult(TimeSpan.Zero);
+            else if (line.StartsWith("out_time_us=", StringComparison.Ordinal) &&
+                     long.TryParse(line.AsSpan(12), out long us) && us > 0)
                 firstFrame.TrySetResult(TimeSpan.FromMicroseconds(us));
-        };
+            return line!=null&&!line.StartsWith('[')&&line.IndexOf('=')>0;
+        }
     }
 
     internal static async Task<ScreenRecording> OpenAsync(string ffmpeg, string output, int fps,
-        CaptureTarget target, bool trackClicks, VideoEncoding profile, CancellationToken ct)
+        CaptureTarget target, bool trackClicks, VideoEncoding profile, CancellationToken ct, CameraTap? preview=null,double previewBeauty=0)
     {
         ct.ThrowIfCancellationRequested();
         if (fps is not (30 or 60)) throw new ArgumentOutOfRangeException(nameof(fps));
@@ -106,7 +110,7 @@ public sealed class ScreenRecording : IAsyncDisposable
         WindowFrames? frames = null;
         string rate = fps.ToString(CultureInfo.InvariantCulture);
         Add("-hide_banner", "-nostats", "-loglevel", "level+info", "-n", "-stats_period", "0.05",
-            "-progress", "pipe:1", "-use_wallclock_as_timestamps", "1");
+            "-progress", preview==null?"pipe:1":"pipe:2", "-use_wallclock_as_timestamps", "1");
         var filters=new List<string>();
         if (target.IsCamera)
         {
@@ -146,7 +150,8 @@ public sealed class ScreenRecording : IAsyncDisposable
             "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-frag_duration", "2000000",
             "-flush_packets", "1", "-f", profile.Format==FormatKind.ProRes?"mov":"mp4", output);
 
-        var recording = new ScreenRecording(info);
+        if(preview!=null)Add(CameraTap.Output(previewBeauty,crop:frames?.Filter));
+        var recording = new ScreenRecording(info,preview!=null);
         var process = recording.encoder;
         bool started = false;
         try
@@ -156,7 +161,8 @@ public sealed class ScreenRecording : IAsyncDisposable
             if (!AssignProcessToJobObject(recording.job, process.SafeHandle))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             process.BeginErrorReadLine();
-            process.BeginOutputReadLine();
+            if(preview==null)process.BeginOutputReadLine();
+            else recording.previewPump=recording.DrainPreviewAsync(preview,process.StandardOutput.BaseStream);
             recording.exited = process.WaitForExitAsync();
             if (frames != null)
             {
@@ -200,6 +206,18 @@ public sealed class ScreenRecording : IAsyncDisposable
             }
             throw;
         }
+    }
+
+    private async Task DrainPreviewAsync(CameraTap tap,Stream stream)
+    {
+        try{await tap.DrainAsync(stream).ConfigureAwait(false);}
+        catch(Exception error) when(error is IOException or InvalidDataException)
+        {
+            // A broken preview must not block the camera recording on a full stdout pipe.
+            try{await stream.CopyToAsync(Stream.Null).ConfigureAwait(false);}
+            catch(Exception ex) when(ex is IOException or ObjectDisposedException){}
+        }
+        catch(ObjectDisposedException){}
     }
 
     private static int Buttons() =>
@@ -276,6 +294,7 @@ public sealed class ScreenRecording : IAsyncDisposable
                 catch (IOException) { unexpected = true; }
             }
             await exited.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+            if(previewPump!=null)await previewPump.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             if (unexpected || encoder.ExitCode != 0)
                 throw new IOException($"录制意外结束（FFmpeg {encoder.ExitCode}）。{errors}");
             return clicks.AsReadOnly();

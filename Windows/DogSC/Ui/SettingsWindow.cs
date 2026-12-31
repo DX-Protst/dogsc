@@ -105,6 +105,14 @@ internal sealed partial class SettingsWindow : Window
                 Option("隐藏桌面图标",P.HideDesktop,on=>P.HideDesktop=on,"仅替换录制画面中露出的桌面。半透明窗口可能透出图标。");
                 Option("隐藏任务栏",P.HideTaskbar,on=>P.HideTaskbar=on,"用壁纸覆盖录制画面中的任务栏。");
                 Section("相机");
+                var shape=new ComboBox{ItemsSource=new[]{"圆形","圆角方形","画面比例"},SelectedIndex=(int)P.BubbleShape,
+                    IsEnabled=P.ShowCameraBubble,Width=105,Height=30,ToolTip="悬浮窗形状"};
+                shape.SelectionChanged+=(_,_)=>{P.BubbleShape=(CameraShape)shape.SelectedIndex;P.Save();host.Island.UpdateCameraMonitor();};
+                var visible=Sky.Toggle(P.ShowCameraBubble,on=>{
+                    P.ShowCameraBubble=shape.IsEnabled=on;P.Save();host.Island.UpdateCameraMonitor();
+                },"摄像头悬浮窗");
+                Add(Sky.Pair(Sky.Column(Sky.Label("摄像头悬浮窗"),Sky.Hint("录制时在屏幕上显示自己。")),
+                    Sky.Row(shape.Space(0,0,10),visible),48));
                 Option("镜像",P.Mirror,on=>P.Mirror=on);
                 Option("美颜",P.Beauty,on=>P.Beauty=on);
                 Option("自动打开提词器",P.Teleprompter,on=>P.Teleprompter=on);

@@ -5,7 +5,11 @@ namespace DogSC.Windows;
 /// <summary>Null disables an input. An empty endpoint ID selects the Windows default.</summary>
 internal sealed record CaptureRequest(CaptureTarget Target, int Fps, bool TrackClicks, EncoderKind Encoder,
     string? SystemId = null, string? MicrophoneId = null, string? CameraName = null, FormatKind Codec = FormatKind.H264,
-    bool DeviceAudio=false,bool ApplicationOnly=false);
+    bool DeviceAudio=false,bool ApplicationOnly=false, int PipHeight=0, double PipBeauty=0, bool ShowCamera=false)
+{
+    public CaptureTarget? CameraInput=>string.IsNullOrWhiteSpace(CameraName)||CameraName==Target.Camera?null:
+        new(default,Camera:CameraName,CameraHeight:PipHeight);
+}
 
 /// <summary>One uninterrupted take. Pausing closes all physical inputs and resuming creates a new take.</summary>
 internal sealed class CaptureRun : IAsyncDisposable
@@ -16,6 +20,7 @@ internal sealed class CaptureRun : IAsyncDisposable
     private readonly List<Marker> markers = [];
     private ScreenRecording? video;
     private ScreenRecording? camera;
+    internal CameraTap? CameraMonitor {get;private set;}
     private EndpointCapture? system, mic;
     private TakeClocks? clocks;
     private bool fallback;
@@ -52,10 +57,15 @@ internal sealed class CaptureRun : IAsyncDisposable
             throw new IOException("录制名称已存在，请另存新录制。");
         try
         {
-            if (settings.CameraName != null && !settings.Target.IsCamera)
+            if (settings.CameraInput is {} source)
+            {
+                if(settings.ShowCamera)run.CameraMonitor=new();
                 run.camera = await ScreenRecording.OpenAsync(tools.FFmpeg, files.RawCamera, 30,
-                    new(default, Camera: settings.CameraName, CameraHeight:settings.Target.CameraHeight), false, new(EncoderKind.Software, FormatKind.H264), ct)
+                    source,false,new(EncoderKind.Software,FormatKind.H264),ct,run.CameraMonitor,settings.PipBeauty)
                     .ConfigureAwait(false);
+            }
+            else if(settings.ShowCamera&&settings.Target.IsCamera&&!settings.DeviceAudio)
+                run.CameraMonitor=new();
             if (settings.SystemId != null)
                 run.system = await EndpointCapture.StartAsync(files.RawSystem, !settings.DeviceAudio, settings.SystemId, ct,
                     settings.ApplicationOnly?settings.Target.AudioProcess():0).ConfigureAwait(false);
@@ -64,7 +74,8 @@ internal sealed class CaptureRun : IAsyncDisposable
 
             if (run.WindowChanged) throw new InvalidOperationException("录制窗口已关闭、最小化或改变大小，请重新选择。");
             Task<ScreenRecording> StartScreen(VideoEncoding encoding) => ScreenRecording.OpenAsync(
-                tools.FFmpeg, files.RawVideo, settings.Fps, settings.Target, settings.TrackClicks, encoding, ct);
+                tools.FFmpeg, files.RawVideo, settings.Fps, settings.Target, settings.TrackClicks, encoding, ct,
+                run.camera==null?run.CameraMonitor:null,settings.Target.Beauty);
             try { run.video = await StartScreen(profile).ConfigureAwait(false); }
             catch (Exception e) when ((e is IOException or TimeoutException) && profile.Engine != EncoderKind.Software)
             {

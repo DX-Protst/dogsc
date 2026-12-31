@@ -59,6 +59,8 @@ internal static class Program
                 if (args.Contains("--codecs")) await CaptureTests.CheckHardware(temp.FullName);
                 if (args.Contains("--ui-only")&&args.Contains("--export")) await ExportTests.RunAsync(temp.FullName);
                 if (args.Contains("--session")) await UiChecks.RecordingAsync(temp.FullName);
+                if(Array.IndexOf(args,"--camera-monitor") is int bubble&&bubble>=0)
+                    await CameraMonitorTests.Run(temp.FullName,Directory.CreateDirectory(args[bubble+1]).FullName);
                 if (Array.IndexOf(args,"--bin") is int bin&&bin>=0)
                     await LibraryTests.RunAsync(temp.FullName,Directory.CreateDirectory(args[bin+1]).FullName);
                 if (Array.IndexOf(args,"--style") is int style&&style>=0)
