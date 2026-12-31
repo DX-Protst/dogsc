@@ -10,13 +10,15 @@ public partial class MainWindow
     private bool voiceBusy,finishingVoice;
     private double voiceStart,voiceBegan,voiceRate;
     private string? dubEndpoint;
-    private readonly List<float> voicePeaks=[];
+    private NarrationMeter? voiceMeter;
+    private CancellationTokenSource? voicePreparing;
+    private double voiceRefresh;
 
     internal void VoiceMenu(FrameworkElement anchor)
     {
         if(movie==null||!Idle)return;
         if(!movie.Tracks.CanEdit(Lane.Narration)){Notify("旁白轨已锁定。");return;}
-        if(position>=movie.Length-.08){Notify("请将播放头移到片尾之前，为旁白留出时间。");return;}
+        if(position>=movie.Length-.25){Notify("请将播放头移到片尾之前，为旁白留出时间。");return;}
         Pause();CloseAssetPreview();StopSkim();
         var panel=MenuAt(anchor,310,true);
         panel.Page("",stack=>
@@ -54,15 +56,32 @@ public partial class MainWindow
         if(movie==null||!Idle||!Interactive)return;
         if(!ready){Notify("正在准备画面，请稍后再试。");return;}
         Pause();CloseAssetPreview();StopEffect();
-        voiceStart=position;voiceRate=viewRate;viewRate=1;voicePeaks.Clear();
+        voiceStart=position;voiceRate=viewRate;viewRate=1;voiceRefresh=0;
         VoiceLabel.Text="准备麦克风";VoiceTime.Text=Stamp(0);VoiceControls(true);
+        DiscardVoice.IsEnabled=true;
+        using var preparing=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        voicePreparing=preparing;
         string? path=null;
+        EndpointCapture? pending=null;
         try
         {
             var dir=projectPath==null?Path.Combine(folder,"旁白"):Path.Combine(Path.GetDirectoryName(projectPath)!,"旁白");
             Directory.CreateDirectory(dir);
             path=Path.Combine(dir,$"旁白-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.wav");
-            voiceRecording=await EndpointCapture.StartAsync(path,false,device,lifetime.Token);
+            var maximum=movie.Length-voiceStart+5;
+            voiceMeter=new(maximum);
+            pending=await EndpointCapture.StartAsync(path,false,device,preparing.Token,meter:voiceMeter);
+            if(await voiceMeter.NeedsRetry(preparing.Token))
+            {
+                var original=pending.DeviceId;
+                await pending.DisposeAsync();pending=null;
+                preparing.Token.ThrowIfCancellationRequested();
+                File.Delete(path);
+                voiceMeter=new(maximum);
+                pending=await EndpointCapture.StartAsync(path,false,original,preparing.Token,meter:voiceMeter);
+            }
+            preparing.Token.ThrowIfCancellationRequested();
+            voiceRecording=pending;pending=null;
             Rail.VoiceStart(voiceStart);
             VoiceLabel.Text="正在录制旁白";
             KeepVoice.IsEnabled=DiscardVoice.IsEnabled=true;
@@ -70,19 +89,27 @@ public partial class MainWindow
         }
         catch(Exception ex)
         {
+            if(pending!=null)await pending.DisposeAsync();
             if(voiceRecording!=null){await voiceRecording.DisposeAsync();voiceRecording=null;}
             if(path!=null)TakeFiles.TryDelete(path);
-            viewRate=voiceRate;VoiceControls(false);Problem(ex);
+            voiceMeter=null;viewRate=voiceRate;VoiceControls(false);
+            if(ex is OperationCanceledException)Notify("已放弃本次录音。");else Problem(ex);
         }
+        finally{voicePreparing=null;}
     }
     private void SampleVoice()
     {
         if(voiceRecording is not {} recording||movie==null||finishingVoice)return;
         double seconds=MediaClock.Now-voiceBegan;
-        voicePeaks.Add(Math.Clamp(recording.Peak,0,1));
-        VoiceLabel.Text=seconds>1.5&&!recording.HeardAudio?"未检测到声音":"正在录制旁白";
+        var meter=voiceMeter!;
+        double trim=Math.Max(0,voiceBegan-recording.Origin);
+        VoiceLabel.Text=seconds-Math.Max(0,meter.LastSignal-trim)>1.5?"未检测到声音":"正在录制旁白";
         VoiceTime.Text=Stamp(seconds);
-        if(voicePeaks.Count%2==1)Rail.VoiceLevel(Math.Min(movie.Length,voiceStart+seconds),voicePeaks.ToArray());
+        if(seconds>=voiceRefresh)
+        {
+            voiceRefresh=seconds+.04;
+            Rail.VoiceLevel(Math.Min(movie.Length,voiceStart+seconds),meter,trim);
+        }
         if(voiceStart+seconds>=movie.Length||recording.Ended||!playing){_=FinishVoiceAsync(true);return;}
         // The audio device keeps running during a video decoder switch. Keep the picture on its clock.
         if(ready&&MediaClock.Now>ignorePlayerUntil&&Math.Abs(position-voiceStart-seconds)>.18)Seek(voiceStart+seconds);
@@ -91,7 +118,9 @@ public partial class MainWindow
     private async void KeepDub(object sender,RoutedEventArgs e)=>await FinishVoiceAsync(true);
     private async Task FinishVoiceAsync(bool keep)
     {
+        if(!keep&&voicePreparing!=null){voicePreparing.Cancel();return;}
         if(voiceRecording is not {} recording||movie==null||finishingVoice)return;
+        double spoken=Math.Max(0,MediaClock.Now-voiceBegan);
         finishingVoice=true;KeepVoice.IsEnabled=DiscardVoice.IsEnabled=false;
         Pause();VoiceLabel.Text="正在停止录音";
         try
@@ -100,13 +129,18 @@ public partial class MainWindow
             if(!keep){TakeFiles.TryDelete(recording.Path);Notify("已放弃本次录音。");return;}
             double start=Math.Max(0,voiceBegan-recording.Origin);
             double duration=await Tools.AudioDurationAsync(recording.Path,lifetime.Token);
-            double len=Math.Min(movie.Length-voiceStart,duration-start);
-            if(len<.034){TakeFiles.TryDelete(recording.Path);Notify("录音过短，未添加到时间线。");return;}
+            double len=Math.Min(spoken,Math.Min(movie.Length-voiceStart,duration-start));
+            if(len<.25){TakeFiles.TryDelete(recording.Path);Notify("录音过短，未添加到时间线。");return;}
+            if(!await Task.Run(()=>NarrationMeter.HasSignal(recording.Path,start,len,lifetime.Token),lifetime.Token))
+            {
+                TakeFiles.TryDelete(recording.Path);
+                Notify("麦克风没有收到声音，未添加旁白。请检查麦克风是否静音，或换一个输入设备。");
+                return;
+            }
             var asset=GetAsset(recording.Path,"旁白");asset.Duration=asset.End=duration;
             AddItem(new(ElementKind.Narration,voiceStart,voiceStart+len,UnitRect.Full)
                 {File=recording.Path,SourceIn=start,Name="旁白",Audio=AudioStyle.Defaults(ElementKind.Narration,0)});
-            Rail.SetWave(recording.Path,voicePeaks.ToArray(),duration);
-            if(!recording.HeardAudio)Notify("未检测到声音。请检查麦克风和系统权限。");
+            Rail.SetWave(recording.Path,voiceMeter!.Read(0,duration),duration);
         }
         catch(Exception ex)
         {
@@ -116,7 +150,7 @@ public partial class MainWindow
         }
         finally
         {
-            await recording.DisposeAsync();voiceRecording=null;finishingVoice=false;
+            await recording.DisposeAsync();voiceRecording=null;voiceMeter=null;finishingVoice=false;
             viewRate=voiceRate;VoiceControls(false);Seek(voiceStart,true);
         }
     }

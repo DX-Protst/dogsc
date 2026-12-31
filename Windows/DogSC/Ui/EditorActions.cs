@@ -182,7 +182,8 @@ public partial class MainWindow
     {
         if(voiceBusy)
         {
-            if(e.Key is Key.Space or Key.Enter&&voiceRecording!=null)_=FinishVoiceAsync(true);
+            if(e.Key==Key.Escape)_=FinishVoiceAsync(false);
+            else if(e.Key is Key.Space or Key.Enter&&voiceRecording!=null)_=FinishVoiceAsync(true);
             e.Handled=true;return;
         }
         if(e.Key==Key.Escape&&movingLine!=null)

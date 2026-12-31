@@ -43,6 +43,8 @@ internal sealed class EndpointCapture : IAsyncDisposable
     private readonly TaskCompletionSource initialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task completed;
     private float peak;
+    private readonly NarrationMeter? meter;
+    internal string DeviceId {get;private set;}="";
     public volatile bool Muted;
     private int disposed;
     public string Path { get; }
@@ -52,8 +54,9 @@ internal sealed class EndpointCapture : IAsyncDisposable
     public bool HeardAudio { get; private set; }
     public Exception? Failure => completed.Exception?.GetBaseException();
 
-    private EndpointCapture(string path, bool system, string deviceId,uint process)
+    private EndpointCapture(string path, bool system, string deviceId,uint process,NarrationMeter? meter)
     {
+        this.meter=meter;
         Path = path;
         completed = Task.Factory.StartNew(() =>
         {
@@ -68,11 +71,11 @@ internal sealed class EndpointCapture : IAsyncDisposable
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
-    public static async Task<EndpointCapture> StartAsync(string path, bool system, string deviceId, CancellationToken ct,uint process=0)
+    public static async Task<EndpointCapture> StartAsync(string path, bool system, string deviceId, CancellationToken ct,uint process=0,NarrationMeter? meter=null)
     {
         ct.ThrowIfCancellationRequested();
         if(process!=0&&!system)throw new ArgumentException("应用声音只适用于窗口录制。");
-        var endpoint = new EndpointCapture(path, system, deviceId,process);
+        var endpoint = new EndpointCapture(path, system, deviceId,process,meter);
         try
         {
             await endpoint.initialized.Task.WaitAsync(TimeSpan.FromSeconds(12), ct).ConfigureAwait(false);
@@ -98,6 +101,7 @@ internal sealed class EndpointCapture : IAsyncDisposable
         using var devices = new MMDeviceEnumerator();
         using var device = string.IsNullOrEmpty(id) ? devices.GetDefaultAudioEndpoint(flow, Role.Multimedia) : devices.GetDevice(id);
         if (device.DataFlow != flow) throw new InvalidOperationException("设备类型已改变。");
+        DeviceId=device.ID;
         using var client = device.AudioClient;
         Capture(client,client.MixFormat,system,false);
     }
@@ -114,7 +118,7 @@ internal sealed class EndpointCapture : IAsyncDisposable
         if(wake!=null)client.SetEventHandle(wake.SafeWaitHandle.DangerousGetHandle());
         var packets = client.AudioCaptureClient;
         var bytes = new byte[checked(client.BufferSize * format.BlockAlign)];
-        using var target = new PcmTimeline(Path, format.SampleRate, format.Channels, format.BitsPerSample, floating, !system);
+        using var target = new PcmTimeline(Path, format.SampleRate, format.Channels, format.BitsPerSample, floating, !system,meter);
         if (stop.IsCancellationRequested) return;
         Origin = MediaClock.Now;
         client.Start();

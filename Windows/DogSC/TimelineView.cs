@@ -189,17 +189,19 @@ public sealed partial class TimelineView:FrameworkElement
     }
     internal void VoiceStart(double? start)
     {
-        recordingStart=start;samples.Remove(RecordingWave);
+        recordingStart=start;samples.Remove(RecordingWave);waveDuration.Remove(RecordingWave);
         if(start!=null)Collapsed.Remove(Lane.Narration);
         BuildTracks();
         if(start!=null)vertical=MaxVertical;
     }
-    internal void VoiceLevel(double end,float[] peaks)
+    internal void VoiceLevel(double end,NarrationMeter meter,double trim)
     {
         if(recordingStart is not {} start||rows.FirstOrDefault(r=>r.Lane==Lane.Narration) is not {} row)return;
         row.Parts.RemoveAll(p=>p.Path==RecordingWave);
-        row.Parts.Add(new(new(SelectKind.Element,-1),start,end,"旁白",new(ElementKind.Narration,start,end,UnitRect.Full),RecordingWave));
-        SetWave(RecordingWave,peaks);
+        double first=Math.Max(0,ViewStart-start),last=Math.Min(end-start,ViewStart+ViewDuration-start);
+        if(last<=first){InvalidateVisual();return;}
+        row.Parts.Add(new(new(SelectKind.Element,-1),start,end,"旁白",new(ElementKind.Narration,start,end,UnitRect.Full),RecordingWave,-first));
+        SetWave(RecordingWave,meter.Read(trim+first,trim+last),last-first);
     }
     internal void SetHead(double time,int index,bool follow)
     {

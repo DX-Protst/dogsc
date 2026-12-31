@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,6 +12,7 @@ internal static class AudioLevelTests
 {
     internal static async Task Run(string root,string? preview=null)
     {
+        await VoicePackets(root);
         var meter=new Loudness();
         float[] silence=new float[48000*4];
         meter.Read(silence);
@@ -83,6 +85,33 @@ internal static class AudioLevelTests
         Check(mixed.meter.Lufs is >-16.4 and <-15.6,"master with voice calibration and ducking");
         await Controls(silent,mix,preview);
         Console.WriteLine($"PASS loudness {profile.Lufs:F2} → {boosted.meter.Lufs:F2} LUFS, programme {mastered.meter.Lufs:F2}, selection {section.meter.Lufs:F2}, ratio {ratio:F2}, duck {Relative(1.88):P1}");
+    }
+    private static async Task VoicePackets(string root)
+    {
+        var trace=new NarrationMeter(6);
+        var path=Path.Combine(root,"voice-preroll.wav");
+        Check(!await trace.NeedsRetry(default),"no packets must not trigger microphone reset");
+        using(var writer=new PcmTimeline(path,48000,1,16,false,true,trace))
+        {
+            var packet=new short[4800];
+            void Send(double time,bool silent)=>writer.Push(MemoryMarshal.AsBytes(packet.AsSpan()),time,silent);
+            Send(0,true);Send(.1,false);
+            Check(!trace.SilentPreroll,"initial silent buffer");
+            Send(.2,true);
+            Check(await trace.NeedsRetry(default),"silent preroll reconnect");
+            packet[2]=1;packet[4799]=short.MinValue;
+            Send(.3,false);
+            Check(!await trace.NeedsRetry(default)&&Math.Abs(trace.LastSignal-.4)<1e-5,"one quiet sample cancels retry");
+            Array.Clear(packet);Send(.4,true);
+            packet[0]=23;Send(2.2,false);
+        }
+        var values=trace.Read(.3,2.3);
+        Check(values.Length==200&&values[0]>0&&values[9]==1&&values[190]>0&&values[135]==0,"time-indexed microphone waveform");
+        Check(NarrationMeter.HasSignal(path,.3,.05,default)&&NarrationMeter.HasSignal(path,2.2,.09,default)
+            &&!NarrationMeter.HasSignal(path,.4,1.8,default),"exclude signal before/after retained take");
+        trace.Append([],48000L*999,5,48000);
+        Check(trace.LastSignal<3&&trace.Read(5.5,999).Length==50,"reject invalid mic clock");
+        Console.WriteLine("PASS 100 Hz voice peaks, zero-packet retry, silence and retained-range check");
     }
     private static async Task Controls(string silent,Movie film,string? preview)
     {

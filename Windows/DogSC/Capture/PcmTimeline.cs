@@ -9,16 +9,18 @@ internal sealed class PcmTimeline : IDisposable
     private readonly FileStream file;
     private readonly int sampleRate, channels, outputChannels, bytesPerSample;
     private readonly bool floating;
+    private readonly NarrationMeter? meter;
     private long frames, nextCheckpoint;
     private short[] converted = [];
     public long Frames => frames;
 
-    public PcmTimeline(string path, int rate, int inputs, int bits, bool isFloat, bool voice)
+    public PcmTimeline(string path, int rate, int inputs, int bits, bool isFloat, bool voice,NarrationMeter? meter=null)
     {
         if (bits is not (16 or 24 or 32) || (isFloat && bits != 32) ||
             inputs is < 1 or > 32 || rate is < 8000 or > 768000)
             throw new InvalidDataException("音频设备的采样格式不受支持。");
         (sampleRate, channels, bytesPerSample, floating) = (rate, inputs, bits / 8, isFloat);
+        this.meter=voice?meter:null;
         outputChannels = voice || inputs == 1 ? 1 : 2;
         file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 65536);
         Checkpoint();
@@ -35,6 +37,7 @@ internal sealed class PcmTimeline : IDisposable
         if (skip >= count) return 0;
         if (silent)
         {
+            meter?.Append([],frames,count-skip,sampleRate);
             Pad(frames + count - skip);
             return 0;
         }
@@ -64,6 +67,7 @@ internal sealed class PcmTimeline : IDisposable
             if (outputChannels == 2) converted[output++] = Quantize(r);
         }
         file.Write(MemoryMarshal.AsBytes(converted.AsSpan(0, size)));
+        meter?.Append(converted.AsSpan(0,size),frames,count-skip,sampleRate);
         frames += count - skip;
         if (frames >= nextCheckpoint) Checkpoint();
         return Math.Min(1, peak);
