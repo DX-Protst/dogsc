@@ -92,13 +92,6 @@ internal sealed class RenderGraph
         var clip = scene.Source.Video;
         string stream = $"[{sourceInput}:v:0]crop={clip.Width}:{clip.Height}:0:0,setpts=(PTS-STARTPTS)/{Number(cut.Speed)}," +
             $"tpad=stop_mode=clone:stop_duration=0.25,fps={part.Fps}:start_time=0,trim=end_frame={part.Frames},setsar=1";
-        var clicks = scene.Clicks();
-        if (clicks.Length != 0 && view.ClickRings)
-        {
-            string ring = $"ring{Id}.ass";
-            Subtitles.WriteRings(Path.Combine(folder,ring),clicks,view,clip.Width,clip.Height);
-            stream += $",ass={ring}";
-        }
         var zoom = scene.Plan(view.Zoom);
         if (zoom.Count > 0)
         {
@@ -136,12 +129,6 @@ internal sealed class RenderGraph
             stream = $"[canvas][pip]overlay=x={x}:y={y}:eof_action=pass:repeatlast=0";
         }
 
-        if (view.ShowCaptions && cut.Captions.Length > 0)
-        {
-            string ass = $"sub{Id}.ass";
-            Subtitles.WriteAss(Path.Combine(folder,ass),scene,view,w,h);
-            stream += $",ass={ass}";
-        }
         filters.Add(stream+",format=yuv420p[video]");
     }
 

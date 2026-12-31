@@ -50,6 +50,8 @@ internal sealed partial class FrameComposer : IDisposable
         double start=movie.Start(index);
         return v.Effects.Any||scene.Source.Video.IsPicture||scene.Edit.FreezeAt.HasValue||scene.Edit.Style!=null||
             (v.Pointer.Visible&&scene.Source.Input?.Pointer is {Length:>0})||
+            (v.ClickRings&&(scene.Source.Clicks.Length!=0||scene.Edit.Added.Length!=0||
+                index>0&&CameraPlan.SameSource(movie.Scenes[index-1],scene)))||
             (v.Hints.Visible&&scene.Edit.HintBlocks.Length!=0)||v.Decor!=new Decoration()||
             v.Pip!=new CameraStyle()||v.Opening.Enabled||v.Caption!=new CaptionStyle()||v.ShowCaptions&&scene.Edit.Captions.Length>0||
             v.Aspect>0||v.Pointer!=new PointerLook()||movie.Tracks.Hidden.Length!=0||CameraPlan.For(movie).NeedsSceneCamera(index)||

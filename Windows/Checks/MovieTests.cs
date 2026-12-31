@@ -13,7 +13,7 @@ internal static class MovieTests
         string next = FileAt("第二段.mp4");
         await FF("-f","lavfi","-i","color=green:s=320x240:r=60:d=2","-c:v","libx264",next);
         var other = new Footage(await tools.ProbeAsync(next),[]);
-        var movie = new Movie([Scene.Full(take.Media,take.Markers)],new(ClickRings:true),new());
+        var movie = new Movie([Scene.Full(take.Media,take.Markers)],new(ClickRings:true){Pointer=new(Tint:"FFE74D",ClickOpacity:1,ClickScale:2)},new());
         var captions = Subtitles.Parse("1\n00:00:00,200 --> 00:00:01,600\n上午好！\nHello\n\n2\n00:00:02,000 --> 00:00:02,700\n第二行\n");
         Check(captions.Length == 2 && captions[0].Text == "上午好！\nHello", "bilingual SRT");
         movie = movie.WithSubtitles(captions);
@@ -58,10 +58,16 @@ internal static class MovieTests
         for(int y=0;y<360;y++) for(int x=0;x<640;x++)
         {
             if(y>=260 && x>110 && x<500 && Color(1,x,y,0)>190 && Color(1,x,y,1)>190) bright++;
-            if(y<260 && Color(1,x,y,0)>130 && Color(1,x,y,1)>130 && Color(1,x,y,2)<180) gold++;
+            if(y<260 && x<320 && Color(1,x,y,0)>130 && Color(1,x,y,1)>130 && Color(1,x,y,2)<180) gold++;
         }
         Check(bright>30,"caption pixels missing");
         Check(gold>5,"click ring pixels missing");
+        var plain=Movie.From(take.Media) with{View=new(Zoom:1,Camera:false,ClickRings:true)};
+        var plainFile=FileAt("默认蓝色点击圈.mp4");
+        await tools.RenderAsync(plain,options,plainFile,null,default);
+        var blue=await FF("-i",plainFile,"-an","-vf","select='eq(n,18)'","-frames:v","1","-pix_fmt","rgb24","-f","rawvideo","pipe:1");
+        Check(Enumerable.Range(0,blue.Length/3).Count(i=>blue[i*3]<60&&blue[i*3+1]>30&&blue[i*3+2]>165)>12,
+            "default blue ring on simple, uncaptioned clip");
         float[] mixed = await DecodeAudio(output);
         Check(Level(mixed,.34)>.08 && Level(mixed,1.44)>.08 && Level(mixed,2.4)<.002,"ripple audio alignment");
         Console.WriteLine("PASS real H.264, camera composite, timed Chinese subtitle, click ring and decoded frame/audio checks");

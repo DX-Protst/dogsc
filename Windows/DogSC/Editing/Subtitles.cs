@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace DogSC.Windows;
 
-/// <summary>Times on disk are integer milliseconds. ASS text and drawing data are generated separately.</summary>
+/// <summary>Times on disk are integer milliseconds. The shared canvas renders both subtitle languages.</summary>
 internal static class Subtitles
 {
     private static readonly Regex Timing = new(
@@ -96,54 +96,5 @@ internal static class Subtitles
                 await writer.WriteLineAsync($"{i++}\r\n{Stamp(c.Start)} --> {Stamp(c.End)}\r\n{c.Text.ReplaceLineEndings("\r\n")}\r\n");
             }
         },true,token);
-    }
-
-    private static string AssTime(double t)
-    {
-        var cs = (long)Math.Round(Math.Max(0,t)*100);
-        return $"{cs/360000}:{cs/6000%60:00}:{cs/100%60:00}.{cs%100:00}";
-    }
-
-    private static StreamWriter AssFile(string filename, int width, int height, Layout view)
-    {
-        var output = new StreamWriter(filename,false,new UTF8Encoding(true));
-        int size = Math.Max(9,(int)Math.Round(height * view.CaptionSize * 1.15));
-        string rgb = view.CaptionColor;
-        string bgr = rgb[4..6]+rgb[2..4]+rgb[0..2];
-        int outline = Math.Max(1, (int)Math.Round(size * (view.CaptionBox ? .15 : .055)));
-        string outlineColor = view.CaptionBox ? "&H720A0A0A" : "&H10080808";
-        output.WriteLine("[Script Info]\nScriptType: v4.00+");
-        output.WriteLine($"PlayResX: {width}\nPlayResY: {height}\nScaledBorderAndShadow: yes\nWrapStyle: 0");
-        output.WriteLine("[V4+ Styles]");
-        output.WriteLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding");
-        output.WriteLine($"Style: Text,Microsoft YaHei,{size},&H00{bgr},&H00FFFFFF,{outlineColor},&H55000000,0,0,0,0,100,100,0,0,{(view.CaptionBox?3:1)},{outline},0,2,{width/20},{width/20},{height/16},1");
-        output.WriteLine("Style: Ring,Arial,24,&HFFF5B44D,&HFFFFFFFF,&H004DE7FF,&H00000000,0,0,0,0,100,100,0,0,1,2,0,7,0,0,0,1");
-        output.WriteLine("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text");
-        return output;
-    }
-
-    public static void WriteAss(string file, Scene scene, Layout view, int width, int height)
-    {
-        using var writer = AssFile(file,width,height,view);
-        foreach (var cue in scene.Edit.Captions)
-        {
-            // Subtitle text cannot introduce ASS override tags or drawing commands.
-            string safe = cue.Text.Replace("\\","＼").Replace("{","｛").Replace("}","｝")
-                .ReplaceLineEndings("\\N").Replace("\0","");
-            writer.WriteLine($"Dialogue: 0,{AssTime(scene.Edit.ToLocal(cue.Start))},{AssTime(scene.Edit.ToLocal(cue.End))},Text,,0,0,0,,{safe}");
-        }
-    }
-
-    public static void WriteRings(string file, IEnumerable<ClickPoint> clicks, Layout layout, int width, int height)
-    {
-        using var writer = AssFile(file,width,height,layout);
-        int r = Math.Max(6, (int)Math.Round(height*.024)), k = (int)Math.Round(r*.55228475);
-        string circle = $"m 0 {-r} b {k} {-r} {r} {-k} {r} 0 b {r} {k} {k} {r} 0 {r} b {-k} {r} {-r} {k} {-r} 0 b {-r} {-k} {-k} {-r} 0 {-r}";
-        foreach (var point in clicks)
-        {
-            int x = (int)Math.Round(point.X*width), y=(int)Math.Round(point.Y*height);
-            string style = $@"{{\an7\pos({x},{y})\p1\bord{Math.Max(2,r/7)}\fad(0,230)}}";
-            writer.WriteLine($"Dialogue: 0,{AssTime(point.Time)},{AssTime(point.Time+.38)},Ring,,0,0,0,,{style}{circle}");
-        }
     }
 }
