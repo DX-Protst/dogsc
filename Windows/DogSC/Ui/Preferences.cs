@@ -38,7 +38,19 @@ internal sealed class Preferences
     public bool Mirror {get;set;}=true;
     public bool Beauty {get;set;}
     public double BeautyStrength {get;set;}=.35;
-    public bool ShowPointer {get;set;}=true;
+    public bool? PointerOverride {get;set;}
+    private bool DefaultPointer=>Presets.Find(p=>p.Name==Starred)?.View.Pointer.Visible??true;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ShowPointer
+    {
+        get=>PointerOverride??DefaultPointer;
+        set=>PointerOverride=value==DefaultPointer?null:value;
+    }
+    // Older profiles saved the default unconditionally. Only carry over an explicit "off".
+    [System.Text.Json.Serialization.JsonPropertyName("ShowPointer")]
+    public bool LegacyPointer {set{if(!value&&PointerOverride==null)PointerOverride=false;}}
+    public bool HideDesktop {get;set;}
+    public bool HideTaskbar {get;set;}
     public bool CollectPointer {get;set;}=true;
     public bool Keys {get;set;}
     public int Fps {get;set;}=60;

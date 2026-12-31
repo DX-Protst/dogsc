@@ -118,7 +118,7 @@ public sealed class ScreenRecording : IAsyncDisposable
             if(target.Beauty>0)filters.Add(CaptureTarget.BeautyFilter(target.Beauty));
             if(target.MaxHeight>0)filters.Add($"scale=w='min(iw,{target.MaxHeight*16/9})':h='min(ih,{target.MaxHeight})':force_original_aspect_ratio=decrease:force_divisible_by=2");
         }
-        else if (target.IsWindow)
+        else if (target.IsWindow||target.MaskDesktop)
         {
             frames = await Task.Run(()=>new WindowFrames(target),ct).ConfigureAwait(false);
             Add("-f","rawvideo","-pixel_format","bgra","-video_size",frames.Size,"-framerate",rate,

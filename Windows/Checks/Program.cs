@@ -27,6 +27,7 @@ internal static class Program
             MotionDocument.DataFolder=Path.Combine(temp.FullName,"motion");
             try
             {
+                if(!args.Contains("--ui-only")||args.Contains("--desktop"))DesktopTests.Run();
                 if (Array.IndexOf(args,"--soak") is int soak && soak>=0)
                     await SoakTests.RunAsync(temp.FullName,Math.Clamp(int.Parse(args[soak+1]),5,3600));
                 else if (!args.Contains("--ui-only"))

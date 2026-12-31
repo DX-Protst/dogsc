@@ -194,11 +194,15 @@ internal sealed partial class RecorderIsland
                 p.Children.Add(Sky.LinkRow("提词器",P.Teleprompter?"已开启":"关闭","recNote",Prompt));
                 p.Children.Add(Sky.Rule(10));
                 p.Children.Add(CaptureChoices.Countdown(P));
-                p.Children.Add(CaptureChoices.FrameRate(P));
                 if(P.Mode is not (SourceMode.Device or SourceMode.Camera))
                 {
+                    p.Children.Add(CaptureChoices.FrameRate(P));
                     p.Children.Add(Sky.Option("显示鼠标与点击",P.ShowPointer,on=>P.ShowPointer=on));
-                    p.Children.Add(Sky.Option("记录键盘提示",P.Keys,on=>P.Keys=on));
+                    if(P.Mode!=SourceMode.Window)
+                    {
+                        p.Children.Add(Sky.Option("隐藏桌面文件",P.HideDesktop,on=>P.HideDesktop=on));
+                        p.Children.Add(Sky.Option("隐藏任务栏",P.HideTaskbar,on=>P.HideTaskbar=on));
+                    }
                 }
                 p.Children.Add(Sky.Option("录完直接进入剪辑台",P.OpenEditor,on=>P.OpenEditor=on));
                 p.Children.Add(Sky.Rule(9));

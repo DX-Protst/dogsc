@@ -98,10 +98,12 @@ internal sealed partial class SettingsWindow : Window
                 Add(CaptureChoices.Countdown(P));
                 Add(CaptureChoices.FrameRate(P));
                 CaptureChoices.Encoding(panel,P);
+                Option("记录键盘提示",P.Keys,on=>P.Keys=on,"仅记录支持的快捷键和输入节奏，跳过密码框，不保存输入的文字。");
                 Section("桌面与指针");
                 Option("显示鼠标与点击",P.ShowPointer,on=>P.ShowPointer=on,"保留指针轨迹时可在剪辑台更改显示方式。");
                 Option("保留指针轨迹",P.CollectPointer,on=>P.CollectPointer=on,"关闭后不生成自动运镜。");
-                Option("记录键盘提示",P.Keys,on=>P.Keys=on,"只在录制时显示受支持的操作，不保存输入的文字。");
+                Option("隐藏桌面图标",P.HideDesktop,on=>P.HideDesktop=on,"仅替换录制画面中露出的桌面。半透明窗口可能透出图标。");
+                Option("隐藏任务栏",P.HideTaskbar,on=>P.HideTaskbar=on,"用壁纸覆盖录制画面中的任务栏。");
                 Section("相机");
                 Option("镜像",P.Mirror,on=>P.Mirror=on);
                 Option("美颜",P.Beauty,on=>P.Beauty=on);

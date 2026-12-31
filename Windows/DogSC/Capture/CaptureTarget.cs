@@ -6,8 +6,10 @@ using System.Text.RegularExpressions;
 namespace DogSC.Windows;
 
 internal sealed record CaptureTarget(Rectangle Bounds, nint Window = 0, string? Camera = null, bool Cursor = true,
-    uint ProcessId = 0, int MaxHeight = 0, int Quality = 18, int CameraHeight = 0, bool MirrorCamera = false, double Beauty = 0, bool Keyboard=false)
+    uint ProcessId = 0, int MaxHeight = 0, int Quality = 18, int CameraHeight = 0, bool MirrorCamera = false, double Beauty = 0, bool Keyboard=false,
+    bool HideDesktop=false,bool HideTaskbar=false)
 {
+    public bool MaskDesktop=>!IsCamera&&!IsWindow&&(HideDesktop||HideTaskbar);
     public Size OutputSize()
     {
         Size size=IsCamera ? new Size(CameraHeight>0 ? CameraHeight*16/9:1920,CameraHeight>0?CameraHeight:1080) : CurrentBounds().Size;

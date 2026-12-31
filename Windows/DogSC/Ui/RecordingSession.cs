@@ -290,7 +290,7 @@ public partial class MainWindow
         bool enabled=Prefs.CollectPointer&&liveRequest?.TrackClicks!=false;
         return film.WithRecordingSources() with {View=film.View with {Zoom=enabled?film.View.Zoom:1,Mirror=Prefs.Mirror,
             ClickRings=enabled&&Prefs.ShowPointer&&film.View.ClickRings,
-            Pointer=film.View.Pointer with {Visible=enabled&&Prefs.ShowPointer&&film.View.Pointer.Visible}}};
+            Pointer=film.View.Pointer with {Visible=enabled&&Prefs.ShowPointer}}};
     }
 
     internal ReviewWindow? LastReview=>review;

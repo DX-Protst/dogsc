@@ -11,7 +11,7 @@ using WinRT;
 namespace DogSC.Windows;
 
 /// <summary>
-/// Windows Graphics Capture targets just the selected HWND, including its GPU-composited content.
+/// Windows Graphics Capture targets the selected HWND or the monitor used for desktop masking.
 /// WGC only emits frames when something changes. Feed occasional repeats into the wall-clocked
 /// encoder so a static window can start, stop and synchronise with audio without a repaint.
 /// </summary>
@@ -24,18 +24,28 @@ internal sealed class WindowFrames : IDisposable
     private readonly int width, height;
     private readonly Rectangle client;
     private readonly CaptureTarget target;
-    public string Size => $"{width}x{height}";
+    private readonly DesktopMatte? matte;
+    public string Size => matte==null?$"{width}x{height}":$"{client.Width}x{client.Height}";
     public string Filter => $"crop={client.Width}:{client.Height}:{client.X}:{client.Y},setsar=1";
 
     public WindowFrames(CaptureTarget target)
     {
         this.target = target;
         var bounds = target.CurrentBounds();
-        if (!target.IsWindow || bounds.IsEmpty || !GraphicsCaptureSession.IsSupported())
+        if ((!target.IsWindow&&!target.MaskDesktop) || bounds.IsEmpty || !GraphicsCaptureSession.IsSupported())
             throw new NotSupportedException("无法使用 Windows 图形捕获。");
         var interop = GraphicsCaptureItem.As<ICaptureInterop>();
         Guid id = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
-        var pointer = interop.CreateForWindow(target.Window,ref id);
+        var display=Rectangle.Empty;
+        nint pointer;
+        if(target.IsWindow)pointer=interop.CreateForWindow(target.Window,ref id);
+        else
+        {
+            display=System.Windows.Forms.Screen.FromRectangle(bounds).Bounds;
+            nint monitor=MonitorFromPoint(bounds.Location,0);
+            if(monitor==0||!display.Contains(bounds))throw new IOException("显示器布局已变化，请重新选择录制范围。");
+            pointer=interop.CreateForMonitor(monitor,ref id);
+        }
         try { item = GraphicsCaptureItem.FromAbi(pointer); }
         finally { Marshal.Release(pointer); }
         var size = item.Size;
@@ -43,17 +53,26 @@ internal sealed class WindowFrames : IDisposable
         height = size.Height;
         if (width < bounds.Width || height < bounds.Height || (long)width*height>67_108_864)
             throw new InvalidOperationException("目标窗口的可录制大小已经变化。");
-        Marshal.ThrowExceptionForHR(DwmGetWindowAttribute(target.Window,9,out var frame,16));
-        int x = Math.Clamp(bounds.Left - frame.Left, 0, width-bounds.Width);
-        int y = Math.Clamp(bounds.Top - frame.Top, 0, height-bounds.Height);
-        client = new(x, y, bounds.Width, bounds.Height);
+        if(target.IsWindow)
+        {
+            Marshal.ThrowExceptionForHR(DwmGetWindowAttribute(target.Window,9,out var frame,16));
+            int x = Math.Clamp(bounds.Left - frame.Left, 0, width-bounds.Width);
+            int y = Math.Clamp(bounds.Top - frame.Top, 0, height-bounds.Height);
+            client = new(x, y, bounds.Width, bounds.Height);
+        }
+        else
+        {
+            if(width!=display.Width||height!=display.Height)throw new IOException("显示器大小已变化，请重新选择录制范围。");
+            client=new(Point.Empty,bounds.Size);
+            matte=new(target,display,DesktopWallpaper.Read(display,bounds));
+        }
         device = CreateDevice();
         try
         {
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device,
                 DirectXPixelFormat.B8G8R8A8UIntNormalized, 3, size);
             session = pool.CreateCaptureSession(item);
-            session.IsCursorCaptureEnabled = target.Cursor;
+            session.IsCursorCaptureEnabled = target.Cursor&&matte==null;
         }
         catch { Dispose(); throw; }
     }
@@ -90,10 +109,10 @@ internal sealed class WindowFrames : IDisposable
                     }
                 }
                 double elapsed = clock.Elapsed.TotalSeconds;
-                if (changed || (haveFrame && elapsed-last >= .08))
+                if (changed || (haveFrame && elapsed-last >= (matte!=null&&target.Cursor?1d/fps:.08)))
                 {
                     last = elapsed;
-                    await pipe.WriteAsync(pixels).ConfigureAwait(false);
+                    await pipe.WriteAsync(matte?.Apply(pixels)??pixels).ConfigureAwait(false);
                 }
                 if (target.CurrentBounds().IsEmpty) break;
                 int wait = haveFrame ? (int)Math.Max(1,(1d/fps-(clock.Elapsed.TotalSeconds-last))*1000-2) : 3;
@@ -145,6 +164,7 @@ internal sealed class WindowFrames : IDisposable
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left,Top,Right,Bottom; }
+    [DllImport("user32.dll")] private static extern nint MonitorFromPoint(Point location,uint flags);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint hwnd,int code,out Rect rect,int size);
     [DllImport("d3d11.dll")] private static extern int D3D11CreateDevice(nint adapter,int driver,nint software,
         uint flags,nint levels,int count,uint sdk,out nint device,nint feature,nint context);
