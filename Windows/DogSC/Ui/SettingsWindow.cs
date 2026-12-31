@@ -147,6 +147,8 @@ internal sealed partial class SettingsWindow : Window
                 Add(Sky.Button("清空最近项目列表",()=>{P.Recents.Clear();P.Save();Page(4);},"Soft","clock"));
                 break;
             case 5:
+                Section("连接剪辑助手");
+                Add(host.ConnectionPanel(this,true,()=>Page(5)));
                 Section("本地字幕与口播分析");
                 Text("使用电脑上的 Whisper 模型识别口播。请核对自动识别与英文翻译中的人名、数字和专业术语。");
                 Add(Sky.LinkRow("字幕模型",string.IsNullOrEmpty(P.SpeechModel)?"自动查找":Path.GetFileName(P.SpeechModel),"folder",()=>

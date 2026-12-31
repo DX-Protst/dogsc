@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         {
             toastDelay.Stop();exportTimer.Stop();preparation.Dispose();Previews.Dispose();ClearDraft();draft?.Dispose();
             lifetime.Cancel();
+            ResetAssistant();
             timer.Stop();
             ReleaseShortcut();
             ShutdownShell();

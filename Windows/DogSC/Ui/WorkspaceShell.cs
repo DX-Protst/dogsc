@@ -156,6 +156,7 @@ public partial class MainWindow
         try{prefs.ShowDialog();}
         finally{Workspace.Opacity=1;Prefs.Save();bar?.RefreshFace();}
         LoadModel();ApplyTheme();RefreshShortcutHints();
+        if(drawer==DrawerPage.Assistant)RebuildShelf();
         if(prefs.Replay)Home(true);
     }
     internal void SelectAndRecord()

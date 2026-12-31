@@ -66,6 +66,11 @@ internal sealed class Preferences
     public string Starred {get;set;}="";
     public Guid? UsePresetCrop {get;set;}
     public string SpeechModel {get;set;}="";
+    public AssistantKind Assistant {get;set;}
+    public bool AssistantFrames {get;set;}
+    public Dictionary<AssistantKind,string> CliPaths {get;set;}=[];
+    public Dictionary<AssistantKind,string> CliModels {get;set;}=[];
+    public Dictionary<AssistantKind,string> CliEfforts {get;set;}=[];
     public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DogSC","Windows");
     private static string Location=>Path.Combine(Root,"settings.json");
     public static Preferences Load()
@@ -77,6 +82,8 @@ internal sealed class Preferences
                 JsonSerializer.Deserialize<Preferences>(File.ReadAllText(Location)) is {} p)
             {
                 if(!Enum.IsDefined(p.Mode))p.Mode=SourceMode.Display;
+                if(!Enum.IsDefined(p.Assistant))p.Assistant=AssistantKind.None;
+                p.CliPaths??=[];p.CliModels??=[];p.CliEfforts??=[];
                 if(!Enum.IsDefined(p.Encoder))p.Encoder=EncoderKind.Automatic;
                 if(p.Codec is not (FormatKind.H264 or FormatKind.Hevc or FormatKind.ProRes))p.Codec=FormatKind.Hevc;
                 if(p.Countdown is not (3 or 5))p.Countdown=0;

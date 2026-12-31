@@ -143,6 +143,7 @@ public partial class MainWindow
         {
             await ProjectFile.SaveAsync(movie,dest,token);
             projectPath=dest;saved=movie;Prefs.Remember(dest);ok=true;
+            conversations?.Save(dest);
             Previews.Attach(movie,projectPath);
             preparation.Connect(projectPath);
             ClearDraft();RefreshState();

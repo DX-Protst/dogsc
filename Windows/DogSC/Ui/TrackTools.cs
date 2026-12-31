@@ -130,6 +130,12 @@ public partial class MainWindow
         trackMenu!.Visibility=Visible(ActualWidth>1000);
         duplicateTool!.Visibility=freezeTool!.Visibility=Visible(ActualWidth>955);
         splitButton!.Visibility=deleteTool!.Visibility=Visible(ActualWidth>898);
+        if(assistantRunning)
+        {
+            aiTool!.Width=ActualWidth<980?27:80;
+            if(aiTool.Width<50&&aiTool.Content is not ActivityBars||aiTool.Width>50&&aiTool.Content is not StackPanel)ShowAssistantControl(true);
+            return;
+        }
         if(ActualWidth<980)
         {
             aiTool!.Content=new Symbol("sparkle",18,"Accent");aiTool.Width=27;

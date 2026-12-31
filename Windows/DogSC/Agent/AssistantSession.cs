@@ -26,6 +26,7 @@ internal sealed partial class AssistantSession
     internal Movie? Written {get;private set;}
     internal int UndoDepth {get;private set;}
     internal List<AgentChange> Edits {get;}=[];
+    internal List<AgentFile> CreatedFiles {get;}=[];
     internal string Workspace=>workspace;
     internal string Revision=>revision;
     internal AssistantSession(MainWindow host,string workspace,bool shareFrames,IEnumerable<AgentFile>? attachments=null,bool external=false)
@@ -52,6 +53,7 @@ internal sealed partial class AssistantSession
         foreach(var item in film.Library)Handle(item.Path);
         foreach(var clip in film.Scenes)Handle(clip.Edit.Motion?.File??clip.Source.Video.Path);
         foreach(var node in film.Items)if(node.File!=null)Handle(node.File);
+        foreach(var entry in Soundtrack.Library)Handle(Soundtrack.Get(entry.Key));
     }
     private static Exception Stale()=>new InvalidOperationException("时间线已更改，请重新读取时间线并核对片段、字幕和标记。");
     private void Verify(Movie film,CancellationToken ct)
@@ -95,6 +97,7 @@ internal sealed partial class AssistantSession
                     _=>throw new InvalidOperationException("暂不支持此项操作。")
                 };
                 Verify(movie,ct);read|=name is "project_summary" or "timeline_get" or "subtitles_get" or "timeline_inspect" or "settings_get" or "media_list";
+                if(answer.Files!=null)CreatedFiles.AddRange(answer.Files);
                 Activity?.Invoke(new(tool.Caption,times,Read:true,Finished:true));
                 return answer;
             }

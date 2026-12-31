@@ -13,6 +13,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if(args is ["--fake-cli",..])return AssistantTests.FakeCli(args);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources = new ResourceDictionary { Source = new Uri("/DogSC.Windows;component/Styles.xaml", UriKind.Relative) };
         app.Startup += async (_, _) =>
@@ -21,6 +22,7 @@ internal static class Program
             var temp = Directory.CreateTempSubdirectory("dogsc-win-check-");
             Soundtrack.Root=Path.Combine(temp.FullName,"music");
             RenderStorage.Root=Path.Combine(temp.FullName,"cache");
+            Conversations.Root=Path.Combine(temp.FullName,"assistant");
             MotionDocument.DataFolder=Path.Combine(temp.FullName,"motion");
             try
             {

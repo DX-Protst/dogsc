@@ -319,7 +319,7 @@ public sealed partial class TimelineView:FrameworkElement
         g.DrawGeometry(B("FocusInk"),null,marker);
         g.DrawEllipse(B("Sheet"),null,new(head,MarkHeight+9),2.1,2.1);
         g.Pop();
-        DrawSeam(g);DrawOverview(g);
+        DrawSeam(g);DrawOverview(g);DrawAssistant(g);
     }
 
     private void DrawRuler(DrawingContext g)

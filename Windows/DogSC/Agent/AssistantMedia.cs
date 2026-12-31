@@ -69,7 +69,7 @@ internal sealed partial class AssistantSession
             await using(var stream=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,true))
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(source),ct);
             _=await MotionDocument.ReadAsync(file,ct);
-            Handle(file);film=AddFile(film,file,label);
+            Handle(file);CreatedFiles.Add(new(file));film=AddFile(film,file,label);
             if(name=="html_update")
             {
                 string id=args.Text("id");

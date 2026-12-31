@@ -8,6 +8,92 @@ namespace DogSC.Windows;
 
 internal static class AssistantTests
 {
+    // Simulate only local CLI wire formats. No credentials, browser or remote request.
+    internal static int FakeCli(string[] args)
+    {
+        Console.InputEncoding=Console.OutputEncoding=new System.Text.UTF8Encoding(false);
+        if(args.Contains("--version")){Console.WriteLine("mock 1.2.3");return 0;}
+        AssistantKind kind=Enum.Parse<AssistantKind>(args[1]);
+        if(args.Length<5)
+        {
+            Console.WriteLine(kind switch{AssistantKind.Codex=>"Logged in using a fixture",
+                AssistantKind.Claude=>"{\"loggedIn\":true}",_=>"Gemini 1"});
+            return 0;
+        }
+        string text=Console.In.ReadToEnd();
+        if(text.Split("Current user request:").Last().Contains("wait-fixture")){Thread.Sleep(8000);return 3;}
+        if(kind==AssistantKind.Antigravity)
+        {
+            if(!File.Exists(Path.Combine(".agents","mcp_config.json")))return 4;
+            text=JsonSerializer.Deserialize<JsonElement>(text).Field("message").List("content")[0].Text("text");
+        }
+        if(!text.Contains("你好")||args.Any(a=>a.Contains("你好")))return 5;
+        object answer=kind switch
+        {
+            AssistantKind.Codex=>new{type="item.completed",item=new{type="agent_message",text="收到编辑请求"}},
+            AssistantKind.Claude=>new{type="result",result="收到编辑请求",is_error=false},
+            _=>new{@event="result",result=new{status="SUCCESS",response="收到编辑请求"}}
+        };
+        Console.WriteLine(JsonSerializer.Serialize(answer));return 0;
+    }
+    private static async Task Cli(AssistantSession session)
+    {
+        foreach(var kind in AssistantCli.Providers)
+        {
+            var executable=new CliProgram(Path.Combine(AppContext.BaseDirectory,"Checks.exe"),["--fake-cli",kind.ToString()]);
+            var cli=await AssistantCli.Check(kind,null,default,executable);
+            Check(cli.Status==CliStatus.Ready&&cli.Version=="1.2.3",kind+" login detection");
+            string answer=await AssistantCli.Ask(cli,session,"你好\n\" & %",[],"","",_=>{},default);
+            Check(answer=="收到编辑请求",kind+" stdin and JSON response");
+            using var timeout=new CancellationTokenSource(300);
+            await Rejected(()=>AssistantCli.Ask(cli,session,"wait-fixture",[],"","",_=>{},timeout.Token),"interrupt CLI");
+            Check(timeout.IsCancellationRequested,"stopped by user");
+        }
+        Console.WriteLine("PASS isolated mock CLI processes for Codex, Claude and Antigravity: status, Unicode stdin, JSON stream and cancellation");
+    }
+    private static async Task ChatUi(MainWindow editor,string project,string preview)
+    {
+        void Save(string name)=>UiChecks.SaveLayout(editor.Drawer,Path.Combine(preview,"chat-"+name+".png"),2);
+        editor.Connections[AssistantKind.Codex]=new(AssistantKind.Codex,CliStatus.Ready,"1.2.3",
+            new CliProgram(Path.Combine(AppContext.BaseDirectory,"Checks.exe"),["--fake-cli","Codex"]));
+        editor.ShowPage(DrawerPage.Assistant);
+        await Task.Delay(250);Save("setup");
+        editor.Prefs.Assistant=AssistantKind.Codex;editor.ShowPage(DrawerPage.Assistant);
+        await Task.Delay(100);Save("empty");
+        var quick=editor.ShowQuickPrompt();
+        UiChecks.SaveLayout(quick,Path.Combine(preview,"quick.png"),2);quick.Close();
+        editor.AskAssistant("你好，wait-fixture");editor.AskAssistant("你好，第二条");
+        Check(editor.AssistantWorking&&editor.QueueLength==1,"queue and keep first");
+        editor.Rail.AssistantActivity(new("检查画面",[new(1.4,1.4)],Lane.Picture,3,5,true,Image:[1]));
+        await Task.Delay(450);Save("waiting");
+        UiChecks.SaveLayout(editor.Rail,Path.Combine(preview,"chat-rail.png"));
+        editor.CancelAssistant();
+        await UiChecks.WaitFor(()=>!editor.AssistantWorking,"stop mock work");
+        Check(editor.QueueLength==0&&editor.Chat.Messages[^1].Text=="已停止","stop clears queue");
+        editor.AskAssistant("你好，第三条");editor.AskAssistant("你好，第四条");
+        await UiChecks.WaitFor(()=>editor.Chat.Messages.Count==6&&!editor.AssistantWorking,"continue queued turn");
+        Check(editor.Chat.Messages[^1].Text=="收到编辑请求","mock chat result "+editor.Chat.Messages[^1].Text);
+        editor.Prefs.Assistant=AssistantKind.Local;editor.ShowPage(DrawerPage.Assistant);
+        editor.AskAssistant("添加标题 开头文字");
+        await UiChecks.WaitFor(()=>!editor.AssistantWorking,"local turn");
+        if(editor.Document!.Tracks.Locked.Contains(Lane.Title))
+        {
+            Check(editor.Chat.Messages[^1].Text.Contains("锁定"),"local error status");
+            var film=editor.Document;
+            editor.Apply(film with{Tracks=film.Tracks.Toggle(Lane.Title,true)},0,"");
+            editor.AskAssistant("添加标题 开头文字");
+            await UiChecks.WaitFor(()=>!editor.AssistantWorking,"editable turn");
+        }
+        Check(editor.Document.Items.Any(e=>e.Kind==ElementKind.Title&&e.Title.Text=="开头文字"),"local title committed");
+        var line=editor.Chat.Messages[^1];
+        Check(line.Session?.CanUndo==true&&line.Steps.Count>0,"review changes card");
+        await Task.Delay(250);
+        editor.ShelfScroll.ScrollToEnd();Save("result");
+        Check(Conversations.Open(project).Current.Messages.Count==editor.Chat.Messages.Count,"saved chat history");
+        editor.ConnectBridge();Check(editor.ExternalConfig!=null,"opt-in external access");
+        editor.DisableBridge();Check(editor.ExternalConfig==null,"disconnect external");
+        Console.WriteLine("PASS setup, quick prompt, cancel, queue, history on disk, local editing and result card");
+    }
     private static async Task Pipe(MainWindow editor,string root)
     {
         var session=new AssistantSession(editor,root,true,external:true);
@@ -125,6 +211,8 @@ internal static class AssistantTests
         Check(editor.Document==manual,"no change on blocked operation");
         Console.WriteLine($"PASS {available.Length} tool schemas, scoped media, frames, voice, markers, graphics, transactional edits, one undo, stale data and locks");
         await Pipe(editor,root);
+        await Cli(locked);
+        await ChatUi(editor,project,preview);
         editor.Close();Sky.Reduce=prior;
     }
 }

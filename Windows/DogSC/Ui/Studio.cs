@@ -152,7 +152,7 @@ public partial class MainWindow
         ShelfBar.Visibility=ShelfFilter.Visibility=Visible(drawer==DrawerPage.Media);
         ShelfScroll.Padding=drawer==DrawerPage.Media?new Thickness(0,5,0,12):new Thickness(13,12,13,12);
         TextPanel.Visibility=Visible(drawer==DrawerPage.Subtitles);
-        AssistPanel.Visibility=Visible(drawer==DrawerPage.Assistant);
+        AssistPanel.Visibility=Visible(drawer==DrawerPage.Assistant&&Prefs.Assistant==AssistantKind.Local&&offlinePanel);
         switch(drawer)
         {
             case DrawerPage.Media:MediaShelf();break;
@@ -167,6 +167,7 @@ public partial class MainWindow
 
     private void ResetStudio()
     {
+        ResetAssistant();
         ForgetMany();
         picked=default;pane=Pane.Canvas;
         assets.Clear();inProgress.Clear();ResetShelf();
